@@ -5,6 +5,12 @@
 import { saveFile, getFilesForOrder, pruneUnreferencedFiles, deleteFile, lastOrderFilesReadout } from '../file-store';
 
 const HOUR = 60 * 60 * 1000;
+
+// The memory fallback reports itself (reportKeptInMemory); keep those reports
+// off the network in these tests.
+const realFetch = global.fetch;
+beforeAll(() => { global.fetch = jest.fn(() => Promise.resolve(new Response(null, { status: 204 }))) as unknown as typeof fetch; });
+afterAll(() => { global.fetch = realFetch; });
 const photo = (name: string) => new File(['x'], name, { type: 'image/jpeg', lastModified: 1 });
 
 describe('pruneUnreferencedFiles', () => {
