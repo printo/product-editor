@@ -50,12 +50,21 @@ USER_AGENT = 'ProductEditor-PhotoFetch/1.0'
 class PhotoFetchError(Exception):
     """A fetch that was refused or failed. `status` is the HTTP status to
     answer with; `detail` is safe to show the caller (it never repeats the
-    link's query string, which may carry a signature)."""
+    link's query string, which may carry a signature). `upstream_status` is
+    what the photo's own host answered, when it answered at all."""
 
-    def __init__(self, detail: str, status: int = 400):
+    def __init__(self, detail: str, status: int = 400, upstream_status: int | None = None):
         super().__init__(detail)
         self.detail = detail
         self.status = status
+        self.upstream_status = upstream_status
+
+    @property
+    def host_refused_photo(self) -> bool:
+        """The host was reached and said no to this one photo (an expired
+        link, a file that is gone). Its fault or the link's, not this
+        server's, and not a sign the host is down."""
+        return self.upstream_status is not None and 400 <= self.upstream_status < 500
 
 
 def _split_hosts(text) -> list[str]:
@@ -156,7 +165,10 @@ def fetch_photo(url, *, allowed_hosts, dest_path: str, max_bytes: int,
         if 300 <= response.status_code < 400:
             raise PhotoFetchError('The photo link redirects, and redirects are not followed.', status=502)
         if response.status_code != 200:
-            raise PhotoFetchError(f"'{host}' answered {response.status_code} for this photo.", status=502)
+            raise PhotoFetchError(
+                f"'{host}' answered {response.status_code} for this photo.",
+                status=502, upstream_status=response.status_code,
+            )
 
         declared = response.headers.get('Content-Length')
         if declared and declared.isdigit() and int(declared) > max_bytes:

@@ -729,7 +729,17 @@ class UploadFromUrlView(APIView):
         except PhotoFetchError as exc:
             shutil.rmtree(staging_dir, ignore_errors=True)
             logger.warning("Photo fetch refused for order %s (%s): %s", order_id, shown, exc.detail)
-            return Response({'detail': exc.detail}, status=exc.status)
+            # The audit row outlives the container log, so it names the order
+            # and the photo (never the link's query string).
+            request._request._audit_error = f"order {order_id} ({shown}): {exc.detail}"[:1000]
+            response = Response({'detail': exc.detail}, status=exc.status)
+            if exc.host_refused_photo:
+                # Django logs every 5xx as an error, which raises an alert. A
+                # host saying no to one photo is not a fault here; the warning
+                # above and the audit row record it. A host that cannot be
+                # reached at all still alerts.
+                response._has_been_logged = True
+            return response
 
         filename = safe_entry_name(request.data.get('filename') or name_from_url(url))
 
