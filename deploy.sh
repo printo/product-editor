@@ -405,17 +405,22 @@ else
 
   # ── nginx config syntax check ───────────────────────────────────────────────
   # Catches typos before we restart the proxy and 502 the world.
+  # The check must see every file nginx.conf names, so these are the proxy
+  # service's own mounts in docker-compose.yml. Add a mount there, add it here:
+  # without trust/ this gate refused every deploy once nginx.conf named the
+  # origin-pull CA (2026-11-29), with the live proxy serving fine.
   print_action "Validating proxy/nginx/nginx.conf syntax..."
-  if docker run --rm \
-    -v "$(pwd)/proxy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-    -v "$(pwd)/proxy/nginx/certs:/etc/nginx/certs:ro" \
+  NGINX_CHECK_MOUNTS=(
+    -v "$(pwd)/proxy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"
+    -v "$(pwd)/proxy/nginx/certs:/etc/nginx/certs:ro"
+    -v "$(pwd)/proxy/nginx/trust:/etc/nginx/trust:ro"
+  )
+  if docker run --rm "${NGINX_CHECK_MOUNTS[@]}" \
     nginx:1.31.9-alpine nginx -t >/dev/null 2>&1; then
     print_status "nginx.conf is valid"
   else
     print_error "nginx.conf failed validation — running nginx -t for details:"
-    docker run --rm \
-      -v "$(pwd)/proxy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-      -v "$(pwd)/proxy/nginx/certs:/etc/nginx/certs:ro" \
+    docker run --rm "${NGINX_CHECK_MOUNTS[@]}" \
       nginx:1.31.9-alpine nginx -t || true
     exit 1
   fi
