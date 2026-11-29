@@ -197,6 +197,23 @@ class UploadFromUrlTest(TestCase):
         self.assertEqual(UploadedFile.objects.count(), 0)
         self.assertEqual(self._staging_left(), [])
 
+    def test_a_photo_its_host_refuses_is_recorded_with_its_order_and_raises_no_error(self):
+        from api.models import APIRequest
+        with self.assertNoLogs('django.request', level='ERROR'):
+            res, _ = self._post(response=_Response(status=403))
+        self.assertEqual(res.status_code, 502, res.content)
+        reason = APIRequest.objects.filter(endpoint__contains='upload/from-url').latest('created_at').error_message
+        self.assertIn(self.order, reason)
+        self.assertIn(f'{HOST}/user/20261105_IMG_1234.jpg', reason)
+        self.assertIn('answered 403', reason)
+        self.assertNotIn('secret-token', reason)
+
+    def test_a_host_that_cannot_be_reached_or_fails_still_raises_an_error(self):
+        for response, error in ((None, ConnectionError('down')), (_Response(status=503), None)):
+            with self.assertLogs('django.request', level='ERROR'):
+                res, _ = self._post(response=response, error=error)
+            self.assertEqual(res.status_code, 502, res.content)
+
     @override_settings(MAX_UPLOAD_FILE_SIZE=100)
     def test_the_size_limit_is_enforced_while_reading(self):
         res, _ = self._post(response=_Response(_jpeg((400, 400))))
