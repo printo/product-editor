@@ -127,13 +127,22 @@ function tx(mode: IDBTransactionMode): Promise<IDBObjectStore> {
 
 /** Runs one write and resolves only once its transaction has committed. A
  *  request can succeed and the transaction still abort afterwards; then
- *  nothing was stored, so "saved" must wait for the commit. */
+ *  nothing was stored, so "saved" must wait for the commit.
+ *
+ *  It fails only when the transaction aborts, and with the real error. A
+ *  failed request reaches the transaction's error event while the
+ *  transaction has no error of its own yet (it gets one when it aborts, a
+ *  moment later), so rejecting there would reject with nothing: a full device
+ *  would no longer be told apart from any other failure. */
 function commitWrite(run: (store: IDBObjectStore) => void): Promise<void> {
   return openDb().then(db => new Promise<void>((resolve, reject) => {
     const txn = db.transaction(STORE, "readwrite");
+    let requestError: unknown = null;
     txn.oncomplete = () => resolve();
-    txn.onerror = () => reject(txn.error);
-    txn.onabort = () => reject(txn.error ?? new Error("IndexedDB transaction aborted"));
+    txn.onerror = event => {
+      requestError = (event.target as IDBRequest | null)?.error ?? requestError;
+    };
+    txn.onabort = () => reject(txn.error ?? requestError ?? new Error("IndexedDB transaction aborted"));
     run(txn.objectStore(STORE));
   }));
 }
