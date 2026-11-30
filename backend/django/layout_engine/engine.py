@@ -12,7 +12,9 @@ from PIL import Image, ImageOps, ImageDraw, ImageChops, ImageFilter
 from services.google_fonts import FontUnavailable
 from services.layout_frames import LayoutHasNoFrames
 from services.image_loader import MAX_IMAGE_PIXELS, open_source_rgba, srgb_profile_bytes
-from services.print_sheet import ARTWORK_MASK, FRAME_MASK, resolve_mask_slots, resolve_print_box
+from services.print_sheet import (
+    ARTWORK_MASK, FRAME_MASK, resolve_mask_slots, resolve_print_box, transparent_background,
+)
 
 # The storefront mock: the customer preview at web size. Mirrored by the
 # download-time fallback in api/views/downloads.py — keep in sync.
@@ -256,10 +258,29 @@ class LayoutEngine:
         return mask_img
 
     @staticmethod
-    def _mock_image(canvas: Image.Image, frame_mask) -> Image.Image:
+    def _mock_image(canvas: Image.Image, frame_mask, print_box=None) -> Image.Image:
         """The customer preview the mock is made from: the FULL canvas as
         composited (artwork mask included) with the frame picture on top.
-        Always a fresh RGB copy, so it survives the print being cropped."""
+        Always a fresh RGB copy, so it survives the print being cropped.
+
+        A see-through canvas (printSheet.background 'transparent') is the
+        design alone, so the product picture goes UNDER it and shows wherever
+        nothing prints. When the print is cropped to `print_box`, the picture
+        is drawn once more on top with that box cut out, hiding anything
+        outside it exactly as the print file leaves it out."""
+        if canvas.mode == "RGBA":
+            mock = Image.new("RGBA", canvas.size, (255, 255, 255, 255))
+            if frame_mask is not None:
+                mock.alpha_composite(frame_mask)
+            mock.alpha_composite(canvas)
+            if frame_mask is not None and print_box is not None:
+                top = frame_mask.copy()
+                top.paste((0, 0, 0, 0), print_box)
+                mock.alpha_composite(top)
+                top.close()
+            flat = mock.convert("RGB")
+            mock.close()
+            return flat
         if frame_mask is None:
             return canvas.convert("RGB")
         rgba = canvas.convert("RGBA")
@@ -428,6 +449,22 @@ class LayoutEngine:
         layer.putalpha(alpha)
         mask.close()
 
+    @staticmethod
+    def _composite_onto(base: Image.Image, layer: Image.Image, pos: tuple) -> None:
+        """`layer` over `base` (both RGBA) at `pos`, clipped to `base`.
+
+        Used where the base may be see-through: `paste(layer, pos, layer)`
+        onto transparent pixels squares the alpha and darkens the colour of
+        every soft edge, which prints as a dark fringe on the product."""
+        x, y = int(pos[0]), int(pos[1])
+        sx, sy = max(0, -x), max(0, -y)
+        dx, dy = max(0, x), max(0, y)
+        w = min(layer.width - sx, base.width - dx)
+        h = min(layer.height - sy, base.height - dy)
+        if w <= 0 or h <= 0:
+            return
+        base.alpha_composite(layer, dest=(dx, dy), source=(sx, sy, sx + w, sy + h))
+
     def _render_paper_mat(self, canvas: Image.Image, frames: list, surface_def: dict, paper_rgb: tuple) -> None:
         """
         Paint the customer's paper/mat colour over the whole canvas EXCEPT the
@@ -524,6 +561,7 @@ class LayoutEngine:
         text: str,
         target_w: int,
         target_h: int,
+        straight_alpha: bool = False,
     ) -> None:
         """
         Draw a centred caption near the bottom of the frame, above the photo.
@@ -546,9 +584,15 @@ class LayoutEngine:
         start_y = center_y - (line_h * len(lines)) // 2 + line_h // 2
         cx = target_w // 2
 
-        draw = ImageDraw.Draw(layer)
+        # On a see-through sheet the text is drawn on its own layer, already
+        # in the text's colour, so its soft edges keep that colour.
+        target = Image.new("RGBA", layer.size, (42, 42, 42, 0)) if straight_alpha else layer
+        draw = ImageDraw.Draw(target)
         for i, line in enumerate(lines):
             draw.text((cx, start_y + i * line_h), line, font=font, fill=(42, 42, 42, 255), anchor="mm")
+        if straight_alpha:
+            layer.alpha_composite(target)
+            target.close()
 
     @staticmethod
     def _wrap_caption_lines(text: str, font, max_w: int) -> List[str]:
@@ -602,7 +646,7 @@ class LayoutEngine:
         color = frame.get("captionColor") or "#2a2a2a"
         return {"x": x, "y": y, "w": w, "font_px": max(1, int(round(font_px))), "align": align, "color": color}
 
-    def _draw_caption_box(self, canvas: Image.Image, text: str, box: dict) -> None:
+    def _draw_caption_box(self, canvas: Image.Image, text: str, box: dict, straight_alpha: bool = False) -> None:
         """Draw an explicitly-placed caption on the full canvas (unclipped), wrapped
         to the box width and aligned. Mirrors the browser Textbox placement."""
         from services.fonts import get_font
@@ -616,7 +660,8 @@ class LayoutEngine:
             rgb = self._parse_hex_color(box["color"])
         except Exception:
             rgb = (42, 42, 42)
-        draw = ImageDraw.Draw(canvas)
+        target = Image.new("RGBA", canvas.size, (*rgb[:3], 0)) if straight_alpha else canvas
+        draw = ImageDraw.Draw(target)
         line_h = int(box["font_px"] * 1.25)
         x, y, w = box["x"], box["y"], box["w"]
         align = box["align"]
@@ -628,6 +673,9 @@ class LayoutEngine:
                 draw.text((x + w, ly), line, font=font, fill=rgb, anchor="ra")
             else:
                 draw.text((x, ly), line, font=font, fill=rgb, anchor="la")
+        if straight_alpha:
+            canvas.alpha_composite(target)
+            target.close()
 
     def _composite_canvas(
         self,
@@ -640,10 +688,20 @@ class LayoutEngine:
         uploaded_files: Optional[dict] = None,
         background: Optional[str] = None,
         paper_color: Optional[str] = None,
+        transparent: bool = False,
     ) -> Image.Image:
         """
         Composite one canvas from a batch of image file paths.
         Returns a flat RGB PIL Image — all transparency resolved, mask applied.
+
+        transparent (printSheet.background 'transparent'): the product is
+        printed straight onto its material, so the sheet is RGBA and stays
+        see-through wherever the customer placed nothing. The background
+        colour, the paper mat and the 'border' fill are all "white unless
+        chosen" and every saved card carries an explicit white, so none of
+        them can say "nothing here": on such a sheet they are not drawn.
+        Neither is the blur fill, which is on by default and would print a
+        solid rectangle behind a logo with a transparent background.
 
         background (optional): customer's canvas background colour ('#rrggbb'),
         shown beneath the frames and through any transparent image areas.
@@ -669,7 +727,11 @@ class LayoutEngine:
 
         # Bottom layer: the customer's background colour (white by default).
         bg_rgb = self._parse_hex_color(background)
-        canvas = Image.new("RGB", (canvas_w, canvas_h), bg_rgb)
+        if transparent:
+            canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+            paper_color = None
+        else:
+            canvas = Image.new("RGB", (canvas_w, canvas_h), bg_rgb)
 
         # Free-placed captions (ops-positioned) are collected during the frame
         # loop and drawn at canvas level afterwards. px_per_mm == dpi/25.4.
@@ -703,7 +765,10 @@ class LayoutEngine:
             pan_y = float(tx.get('offset_y') or 0.0)
             # WYSIWYG per-frame extras (fill sides + caption). Absent for legacy
             # callers, so their output stays byte-identical.
-            fill_style = tx.get('fill_style') or None
+            # A see-through sheet takes no fill: 'border' is white unless
+            # chosen, and a blur would print a solid rectangle behind a logo
+            # whose own background is transparent.
+            fill_style = None if transparent else (tx.get('fill_style') or None)
             caption_text = (tx.get('caption') or '').strip()
             caption_on = bool(tx.get('caption_enabled')) and bool(caption_text)
 
@@ -739,6 +804,14 @@ class LayoutEngine:
                         img = img.transpose(Image.Transpose.ROTATE_180)
                     else:  # 270
                         img = img.transpose(Image.Transpose.ROTATE_90)   # rotate(-270)
+                elif transparent:
+                    # Turned with its colour weighted by its alpha, so the
+                    # edge pixels keep the photo's colour instead of mixing
+                    # with the black of the empty corners.
+                    turned = img.convert("RGBa").rotate(-rotation, expand=True, resample=Image.Resampling.BICUBIC)
+                    img.close()
+                    img = turned.convert("RGBA")
+                    turned.close()
                 else:
                     img = img.rotate(-rotation, expand=True, resample=Image.Resampling.BICUBIC)
 
@@ -793,7 +866,10 @@ class LayoutEngine:
                     )
                 if fill_src is not None:
                     fill_src.close()
-                layer.paste(img, (rel_x, rel_y), img)
+                if transparent:
+                    self._composite_onto(layer, img, (rel_x, rel_y))
+                else:
+                    layer.paste(img, (rel_x, rel_y), img)
             else:
                 # Cover: crop to frame, then shift by editor pan offset.
                 offset_x = max(0, (new_w - target_w) // 2 - int(pan_x))
@@ -806,7 +882,10 @@ class LayoutEngine:
                 # every cover-fit frame whose source already aligned.
                 if crop_box != (0, 0, img.width, img.height):
                     img = img.crop(crop_box)
-                layer.paste(img, (0, 0), img)
+                if transparent:
+                    self._composite_onto(layer, img, (0, 0))
+                else:
+                    layer.paste(img, (0, 0), img)
 
             # Per-frame caption. If the ops author positioned it (any caption*
             # field set on the layout frame), defer to a canvas-level draw below
@@ -822,14 +901,17 @@ class LayoutEngine:
                     ))
                 else:
                     try:
-                        self._draw_frame_caption(layer, caption_text, target_w, target_h)
+                        self._draw_frame_caption(layer, caption_text, target_w, target_h, straight_alpha=transparent)
                     except Exception:
                         logger.exception("Caption render failed for frame %d; skipping caption", idx)
 
             # Clip to the frame's rounded/circular shape (no-op for square frames),
             # matching the browser preview so print == what the customer saw.
             self._apply_frame_shape_mask(layer, frame, surface_def)
-            canvas.paste(layer, (frame["x"], frame["y"]), layer)
+            if transparent:
+                self._composite_onto(canvas, layer, (frame["x"], frame["y"]))
+            else:
+                canvas.paste(layer, (frame["x"], frame["y"]), layer)
             layer.close()
             del layer
             img.close()
@@ -851,7 +933,7 @@ class LayoutEngine:
         # were already drawn inside their frame layer above.
         for _cap_text, _cap_box in deferred_captions:
             try:
-                self._draw_caption_box(canvas, _cap_text, _cap_box)
+                self._draw_caption_box(canvas, _cap_text, _cap_box, straight_alpha=transparent)
             except Exception:
                 logger.exception("Free caption render failed; skipping")
 
@@ -864,6 +946,7 @@ class LayoutEngine:
                 from services.overlay_renderer import render_overlays
                 canvas = render_overlays(
                     canvas, overlays, canvas_w, canvas_h, uploaded_files or {},
+                    keep_alpha=transparent,
                 )
             except FontUnavailable:
                 raise  # retried by the render task — never print in another font
@@ -930,14 +1013,17 @@ class LayoutEngine:
             if mask_img.size != (canvas_w, canvas_h):
                 resized_mask = mask_img.resize((canvas_w, canvas_h), Image.Resampling.LANCZOS)
                 mask_was_resized = True
-            canvas_rgba = canvas.convert("RGBA")
-            canvas_rgba.alpha_composite(resized_mask)
-            new_canvas = canvas_rgba.convert("RGB")
-            canvas.close()
-            canvas_rgba.close()
+            if transparent:
+                canvas.alpha_composite(resized_mask)
+            else:
+                canvas_rgba = canvas.convert("RGBA")
+                canvas_rgba.alpha_composite(resized_mask)
+                new_canvas = canvas_rgba.convert("RGB")
+                canvas.close()
+                canvas_rgba.close()
+                canvas = new_canvas
             if mask_was_resized:
                 resized_mask.close()
-            canvas = new_canvas
 
         return canvas
 
@@ -1023,6 +1109,17 @@ class LayoutEngine:
         # area. An empty box raises here, before any photo is touched.
         print_box = resolve_print_box(surface_def)
 
+        # A product printed straight onto its material gets a see-through PNG
+        # (services/print_sheet.py). A PDF page is a JPEG stream with no
+        # alpha, and the submit refuses PDF for such a layout, so a PDF that
+        # still reaches here prints on white as it always has. Calendars
+        # never carry the setting; the check is a second guard.
+        transparent = (
+            transparent_background(surface_def)
+            and export_format != "pdf"
+            and not surface_def.get("calendars")
+        )
+
         # ── Filename resolution (P7.1 — PRD §11.6) ─────────────────────────
         # When display_label is provided, use it as the file stem. Sanitize for
         # filesystem safety (keeps spaces; PRD example is "January 2026.png").
@@ -1053,11 +1150,12 @@ class LayoutEngine:
             canvas = self._composite_canvas(
                 surface_def, [], fit_mode, mask_img,
                 overlays=surface_def.get("overlays") or None,
+                transparent=transparent,
             )
             stem = sanitized_label if use_label else f"{layout_name}{suffix}_1"
             ext = "pdf" if export_format == "pdf" else "png"
             out_path = os.path.join(self.exports_dir, f"{stem}.{ext}")
-            mock = self._mock_image(canvas, frame_mask_img)
+            mock = self._mock_image(canvas, frame_mask_img, print_box)
             canvas = self._crop_to_print_box(canvas, print_box)
             self._write_output_atomic(canvas, out_path, mock_image=mock)
             mock.close()
@@ -1103,6 +1201,7 @@ class LayoutEngine:
                 overlays=merged_overlays, uploaded_files=uploaded_files,
                 background=(batch_bg or {}).get("bg"),
                 paper_color=(batch_bg or {}).get("paper"),
+                transparent=transparent,
             )
 
             # Stem resolution:
@@ -1119,7 +1218,7 @@ class LayoutEngine:
             out_path = os.path.join(self.exports_dir, f"{stem}.{ext}")
             # The mock is the customer preview — the full canvas with the
             # frame picture on top — taken before the print is cropped.
-            mock = self._mock_image(canvas, frame_mask_img)
+            mock = self._mock_image(canvas, frame_mask_img, print_box)
             canvas = self._crop_to_print_box(canvas, print_box)
             self._write_output_atomic(canvas, out_path, mock_image=mock)
             mock.close()

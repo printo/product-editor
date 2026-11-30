@@ -70,9 +70,15 @@ def render_overlays(
     canvas_w_px: int,
     canvas_h_px: int,
     uploaded_files: Optional[dict[str, str]] = None,
+    keep_alpha: bool = False,
 ) -> Image.Image:
     """
     Draw text / shape / image overlays onto `canvas` in place.
+
+    keep_alpha: `canvas` is an RGBA sheet that stays see-through where
+    nothing is placed (printSheet.background 'transparent'). Text and turned
+    overlays are then blended so their soft edges keep their own colour;
+    drawn the usual way onto transparent pixels they would mix with black.
 
     Args:
         canvas: PIL Image (mode RGB). Mutated in place; also returned for
@@ -102,11 +108,11 @@ def render_overlays(
         try:
             otype = o.get("type")
             if otype == "text":
-                _draw_text(rgba, o, canvas_w_px, canvas_h_px)
+                _draw_text(rgba, o, canvas_w_px, canvas_h_px, keep_alpha)
             elif otype == "shape":
-                _draw_shape(rgba, o, canvas_w_px, canvas_h_px)
+                _draw_shape(rgba, o, canvas_w_px, canvas_h_px, keep_alpha)
             elif otype == "image":
-                _paste_image(rgba, o, canvas_w_px, canvas_h_px, uploaded_files)
+                _paste_image(rgba, o, canvas_w_px, canvas_h_px, uploaded_files, keep_alpha)
             else:
                 logger.warning("Unknown overlay type: %r — skipping", otype)
         except FontUnavailable:
@@ -250,7 +256,7 @@ def _cap(value: float, cw: int, ch: int, factor: float) -> float:
     return min(value, factor * max(cw, ch))
 
 
-def _draw_text(canvas: Image.Image, o: dict, cw: int, ch: int) -> None:
+def _draw_text(canvas: Image.Image, o: dict, cw: int, ch: int, keep_alpha: bool = False) -> None:
     """Render a `TextOverlay` onto canvas (assumed RGBA mode)."""
     text = str(o.get("text") or "")
     if not text:
@@ -286,7 +292,7 @@ def _draw_text(canvas: Image.Image, o: dict, cw: int, ch: int) -> None:
     placed = layout_text(lines, font_size_px, box_width, align, measure)
     rotation = float(o.get("rotation") or 0.0)
 
-    if abs(rotation) < 0.5:
+    if abs(rotation) < 0.5 and not keep_alpha:
         draw = ImageDraw.Draw(canvas)
         for line, dx, dy in placed:
             if line:
@@ -308,12 +314,15 @@ def _draw_text(canvas: Image.Image, o: dict, cw: int, ch: int) -> None:
         return
     pad = max(4, font_size_px // 4)
     ox, oy = math.floor(left) - pad, math.floor(top) - pad
-    strip = Image.new("RGBA", (math.ceil(right) - ox + pad, math.ceil(bottom) - oy + pad), (0, 0, 0, 0))
+    # On a see-through sheet the strip starts in the text's own colour at
+    # zero alpha, so a glyph's soft edge is that colour, only fainter.
+    strip_fill = (*color[:3], 0) if keep_alpha else (0, 0, 0, 0)
+    strip = Image.new("RGBA", (math.ceil(right) - ox + pad, math.ceil(bottom) - oy + pad), strip_fill)
     strip_draw = ImageDraw.Draw(strip)
     for line, dx, dy in placed:
         if line:
             strip_draw.text((round(dx - ox), round(dy - oy)), line, font=font, fill=color, anchor="ls")
-    _composite_rotated(canvas, strip, (-ox, -oy), (x_f, y_f), rotation)
+    _composite_rotated(canvas, strip, (-ox, -oy), (x_f, y_f), rotation, keep_alpha)
     strip.close()
 
 
@@ -383,7 +392,7 @@ def shape_geometry(
     }
 
 
-def _draw_shape(canvas: Image.Image, o: dict, cw: int, ch: int) -> None:
+def _draw_shape(canvas: Image.Image, o: dict, cw: int, ch: int, keep_alpha: bool = False) -> None:
     """Render a `ShapeOverlay` onto canvas (assumed RGBA mode)."""
     shape_type = str(o.get("shapeType") or "rect")
     if shape_def(shape_type) is None and not o.get("svgPath"):
@@ -450,7 +459,7 @@ def _draw_shape(canvas: Image.Image, o: dict, cw: int, ch: int) -> None:
         pivot = (sx + sw / 2.0, sy + sh / 2.0)
     else:
         pivot = (sx, sy)
-    _composite_rotated(canvas, strip, (pivot[0] - ox, pivot[1] - oy), pivot, rotation)
+    _composite_rotated(canvas, strip, (pivot[0] - ox, pivot[1] - oy), pivot, rotation, keep_alpha)
     strip.close()
 
 
@@ -463,6 +472,7 @@ def _paste_image(
     cw: int,
     ch: int,
     uploaded_files: dict[str, str],
+    keep_alpha: bool = False,
 ) -> None:
     """Render an `ImageOverlay` onto canvas (assumed RGBA mode)."""
     path = _resolve_image_path(o, uploaded_files)
@@ -501,7 +511,7 @@ def _paste_image(
 
     # Both previews place the image with originX/originY 'left'/'top', so it
     # rotates around its top-left corner, which stays at (x, y).
-    _composite_rotated(canvas, img, (0, 0), (x_f, y_f), rotation)
+    _composite_rotated(canvas, img, (0, 0), (x_f, y_f), rotation, keep_alpha)
     img.close()
 
 
@@ -511,6 +521,7 @@ def _composite_rotated(
     pivot_in_img: tuple[float, float],
     pivot_on_canvas: tuple[float, float],
     rotation: float,
+    keep_alpha: bool = False,
 ) -> None:
     """Rotate `img` clockwise by `rotation` degrees around `pivot_in_img` and
     composite it so that point lands on `pivot_on_canvas`.
@@ -526,7 +537,14 @@ def _composite_rotated(
         canvas.alpha_composite(img, (round(cx - px), round(cy - py)))
         return
 
-    rotated = img.rotate(-rotation, expand=True, resample=Image.Resampling.BICUBIC)
+    if keep_alpha:
+        # Turned with colour weighted by alpha, so an edge pixel keeps the
+        # overlay's colour instead of mixing with the black of empty pixels.
+        weighted = img.convert("RGBa").rotate(-rotation, expand=True, resample=Image.Resampling.BICUBIC)
+        rotated = weighted.convert("RGBA")
+        weighted.close()
+    else:
+        rotated = img.rotate(-rotation, expand=True, resample=Image.Resampling.BICUBIC)
     # With expand=True, PIL keeps the image's centre at the centre of the
     # expanded output, so find where the pivot went relative to that centre.
     rad = math.radians(rotation)

@@ -1,5 +1,5 @@
 import { getFrameFillBehavior } from '../frame-display';
-import { nearestQuarterTurn } from '../frame-fill';
+import { fillStateFor, nearestQuarterTurn } from '../frame-fill';
 
 describe('getFrameFillBehavior', () => {
   it('fills behind a photo of the frame’s own shape too: turned, shrunk or moved it leaves a gap', () => {
@@ -37,5 +37,24 @@ describe('nearestQuarterTurn — the turn the blurred fill is drawn at', () => {
     // in services/tests/test_frame_fill.py.
     expect([0, 44, 45, 89, 135, 160, 314, 315, 359, 360, -30, -46].map(nearestQuarterTurn))
       .toEqual([0, 0, 90, 90, 180, 180, 270, 0, 0, 0, 0, 270]);
+  });
+});
+
+describe('fillStateFor — a see-through layout', () => {
+  const border = { fitMode: 'contain' as const, fillStyle: 'border' as const };
+  const blur = { fitMode: 'contain' as const, fillStyle: 'blur' as const };
+
+  it('drops the border fill, which is white unless a colour was chosen', () => {
+    expect(fillStateFor(border, true).fillStyle).toBeUndefined();
+  });
+
+  it('drops the blur too: it would print a solid rectangle behind a see-through logo', () => {
+    expect(fillStateFor(blur, true).fillStyle).toBeUndefined();
+    expect(blur.fillStyle).toBe('blur');
+  });
+
+  it('changes nothing on a layout that prints on white', () => {
+    expect(fillStateFor(border, false)).toBe(border);
+    expect(fillStateFor(blur, false)).toBe(blur);
   });
 });

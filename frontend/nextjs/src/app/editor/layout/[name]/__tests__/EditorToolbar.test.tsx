@@ -1,7 +1,7 @@
 import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { HeaderProvider, useHeader } from '@/context/HeaderContext';
-import { EditorToolbar, useDashboardHeader } from '../EditorToolbar';
+import { EditorToolbar, everySideSeeThrough, useDashboardHeader } from '../EditorToolbar';
 import type { SurfaceState } from '../types';
 
 type Props = ComponentProps<typeof EditorToolbar>;
@@ -146,5 +146,38 @@ describe('useDashboardHeader', () => {
     const { result } = renderHook(() => { useDashboardHeader('tok', router); return useHeader(); }, { wrapper });
     expect(result.current.title).toBe('');
     expect(result.current.rightActions).toBeNull();
+  });
+});
+
+describe('EditorToolbar — a product printed on a transparent background', () => {
+  const CLEAR = { mode: 'bleed', background: 'transparent' };
+  const side = (key: string, printSheet?: unknown) => ({ key, def: { printSheet } }) as unknown as SurfaceState;
+
+  it('has no Blur Effect button: nothing is filled in behind a photo there', () => {
+    setup({ layout: { name: 'tote', displayName: 'Tote', printSheet: CLEAR } });
+    expect(screen.queryByRole('button', { name: 'Toggle blur effect' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+  });
+
+  it('keeps the button on every other layout', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'Toggle blur effect' })).toBeInTheDocument();
+  });
+
+  it('a front/back product keeps it while any side still prints on white', () => {
+    const layout = { name: 'tee', displayName: 'Tee', printSheet: CLEAR };
+    const { unmount } = setup({ layout, surfaceStates: [side('front', CLEAR), side('back', { mode: 'canvas' })] });
+    expect(screen.getByRole('button', { name: 'Toggle blur effect' })).toBeInTheDocument();
+    unmount();
+    setup({ layout, surfaceStates: [side('front', CLEAR), side('back', CLEAR)] });
+    expect(screen.queryByRole('button', { name: 'Toggle blur effect' })).toBeNull();
+  });
+
+  it('everySideSeeThrough reads the sides when there are any, else the layout', () => {
+    expect(everySideSeeThrough({ printSheet: CLEAR }, [])).toBe(true);
+    expect(everySideSeeThrough({}, [])).toBe(false);
+    expect(everySideSeeThrough(null, [])).toBe(false);
+    expect(everySideSeeThrough({}, [side('front', CLEAR), side('back', CLEAR)])).toBe(true);
+    expect(everySideSeeThrough({ printSheet: CLEAR }, [side('front'), side('back', CLEAR)])).toBe(false);
   });
 });

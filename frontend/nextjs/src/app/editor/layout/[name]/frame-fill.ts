@@ -64,6 +64,18 @@ export function frameBaseScale(
 }
 
 /**
+ * On a see-through layout (printSheet.background 'transparent') no fill is
+ * drawn behind a photo, as the print draws none (engine.py): the 'border'
+ * fill is "white unless a colour was chosen", and the blur, which is on by
+ * default, would print a solid rectangle behind a logo whose own background
+ * is transparent. The Blur controls are hidden there too; a card keeps
+ * whatever `fillStyle` it carries, it is just not used.
+ */
+export function fillStateFor<T extends FrameFillState>(fs: T, seeThrough: boolean): T {
+  return seeThrough && fs.fillStyle ? { ...fs, fillStyle: undefined } : fs;
+}
+
+/**
  * Build the fill object that sits BEHIND a contain-mode frame photo, filling the
  * whitespace a contained photo leaves. Returns null when no fill applies (cover
  * mode, no style chosen, or the photo already fills the frame).

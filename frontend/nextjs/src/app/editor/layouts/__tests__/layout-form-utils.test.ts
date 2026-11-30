@@ -1,6 +1,6 @@
 import {
   buildLayoutFormData, EMPTY_SLOT, framesFromData, framesOutOfBounds, gridFrames, mapFramesForSave,
-  readUnitPref, round2, UNIT_PREF_KEY, WHOLE_CANVAS, type LayoutFormState,
+  printSheetJson, printSheetStateFrom, readUnitPref, round2, UNIT_PREF_KEY, WHOLE_CANVAS, type LayoutFormState,
 } from '../layout-form-utils';
 
 const BASE: LayoutFormState = {
@@ -117,5 +117,19 @@ describe('readUnitPref', () => {
     expect(readUnitPref()).toBe('in');
     localStorage.setItem(UNIT_PREF_KEY, 'cm');
     expect(readUnitPref()).toBe('mm');
+  });
+});
+
+describe('the Print file box: transparent background', () => {
+  it('saves the setting beside the mode only when it is ticked', () => {
+    expect(printSheetJson({ mode: 'bleed', transparent: true })).toEqual({ mode: 'bleed', background: 'transparent' });
+    expect(printSheetJson({ mode: 'bleed', transparent: false })).toEqual({ mode: 'bleed' });
+    expect(printSheetJson({ mode: 'canvas' })).toEqual({ mode: 'canvas' });
+  });
+
+  it('reads it back from a saved layout', () => {
+    expect(printSheetStateFrom({ mode: 'bleed', background: 'transparent' })).toEqual({ mode: 'bleed', transparent: true });
+    expect(printSheetStateFrom({ mode: 'bleed' })).toEqual({ mode: 'bleed' });
+    expect(printSheetStateFrom(undefined)).toEqual({ mode: 'canvas' });
   });
 });

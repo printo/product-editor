@@ -43,6 +43,12 @@ import math
 from typing import Any, Optional
 
 PRINT_SHEET_MODES = ("canvas", "bleed")
+# `printSheet.background`: what the print file holds where the customer placed
+# nothing. Absent (and 'white') is the opaque white sheet every layout has
+# always printed. 'transparent' is for a product printed straight onto its
+# material (a bag, a shirt, most gifts): no ink goes down there, so the PNG is
+# see-through there and every preview shows the product picture through it.
+PRINT_SHEET_BACKGROUNDS = ("white", "transparent")
 FRAME_MASK = "frameMaskUrl"
 ARTWORK_MASK = "artworkMaskUrl"
 
@@ -175,12 +181,30 @@ def print_sheet_mode(block: dict) -> str:
     return "canvas"
 
 
+def transparent_background(block: dict) -> bool:
+    """True when the block prints on a see-through background
+    (`printSheet.background == 'transparent'`). Twin of
+    `transparentBackground` in frontend/nextjs/src/lib/print-sheet.ts."""
+    sheet = block.get("printSheet") if isinstance(block, dict) else None
+    return isinstance(sheet, dict) and sheet.get("background") == "transparent"
+
+
+def any_transparent_background(definition: dict) -> bool:
+    """True when any side of a generic layout prints on a see-through
+    background. Calendars and books never do."""
+    if not isinstance(definition, dict) or uses_single_mask(definition):
+        return False
+    return any(transparent_background(block) for _, block in surface_blocks(definition))
+
+
 def validate_print_sheet(block: dict) -> Optional[dict]:
     """A cleaned `printSheet` for storage, or None when the block has none.
 
     Raises ValueError with an ops-readable message for anything but
-    `{mode: 'canvas' | 'bleed'}`: the bleed area always comes from the photo
-    windows, so a rectangle of any kind is refused rather than stored.
+    `{mode: 'canvas' | 'bleed', background?: 'white' | 'transparent'}`: the
+    bleed area always comes from the photo windows, so a rectangle of any
+    kind is refused rather than stored. `background` is stored only when it
+    is 'transparent', so a layout without it keeps the shape it always had.
     """
     sheet = block.get("printSheet")
     if sheet is None:
@@ -190,13 +214,19 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
     mode = sheet.get("mode", "canvas")
     if mode not in PRINT_SHEET_MODES:
         raise ValueError("printSheet.mode must be 'canvas' (the whole canvas) or 'bleed' (the bleed area).")
-    extra = sorted(k for k in sheet if k != "mode")
+    extra = sorted(k for k in sheet if k not in ("mode", "background"))
     if extra:
         raise ValueError(
-            "printSheet takes only `mode`; the bleed area always comes from the photo "
-            f"windows (unexpected: {', '.join(extra)})."
+            "printSheet takes only `mode` and `background`; the bleed area always comes "
+            f"from the photo windows (unexpected: {', '.join(extra)})."
         )
-    return {"mode": mode}
+    background = sheet.get("background", "white")
+    if background not in PRINT_SHEET_BACKGROUNDS:
+        raise ValueError("printSheet.background must be 'white' or 'transparent'.")
+    cleaned = {"mode": mode}
+    if background == "transparent":
+        cleaned["background"] = "transparent"
+    return cleaned
 
 
 def windows_bleed_box_px(frames: list, canvas: dict) -> Optional[tuple[int, int, int, int]]:

@@ -11,6 +11,7 @@ const logGroupEnd      = _DEV ? () => console.groupEnd()                       :
 
 import React, { useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { resolveMaskSlots } from '@/lib/mask-slots';
+import { seeThroughPrintBoxPx, transparentBackground } from '@/lib/print-sheet';
 import { computePinch, pointerDistance, pointerMidpoint, type PinchStart } from './pinch-utils';
 import {
   Canvas, FabricImage, Textbox, Point, Path,
@@ -23,7 +24,7 @@ import {
 } from 'fabric';
 import type { CanvasItem, FrameState } from './types';
 import { ARTWORK_LABEL } from './template-authoring';
-import { buildFrameFill, buildFrameCaption, rotatedBounds, frameBaseScale, nearestQuarterTurn } from './frame-fill';
+import { buildFrameFill, buildFrameCaption, fillStateFor, rotatedBounds, frameBaseScale, nearestQuarterTurn } from './frame-fill';
 import { captionOverridesFromMm } from '@/lib/caption-layout';
 import type { LayerSelection } from './LayersPanel';
 import { getShapeDef } from '@/lib/shape-catalog';
@@ -538,6 +539,11 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
     if (isEditingRef.current) return;
 
+    // Printed straight onto the product (printSheet.background
+    // 'transparent'): no background or paper colour, no 'border' fill, and
+    // the frame picture goes underneath as the product.
+    const seeThrough = transparentBackground(layout?.printSheet);
+
     const currentOverlayCount = editingCanvas.overlays.length;
     const currentFrameCount = editingCanvas.frames.length;
     // An image's src is part of it: re-uploading an image that couldn't be
@@ -624,7 +630,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
           paperObj.set({ path: tempPath.path });
         }
         paperObj.set({
-          fill: editingCanvas.paperColor || '#ffffff',
+          fill: seeThrough ? 'transparent' : (editingCanvas.paperColor || '#ffffff'),
           shadow: isTransforming 
             ? new Shadow({ color: 'rgba(0,0,0,0.15)', blur: 25, offsetX: 0, offsetY: 0 }) 
             : undefined,
@@ -657,7 +663,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       });
 
       const bgObj = objs.find((o: any) => o[BG_KEY]);
-      if (bgObj) bgObj.set({ fill: editingCanvas.bgColor || '#ffffff' });
+      if (bgObj) bgObj.set({ fill: seeThrough ? '#ffffff' : (editingCanvas.bgColor || '#ffffff') });
 
       const frameObjs = objs
         .filter((o: any) => o.__fabricEditor === 'frame')
@@ -710,7 +716,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         const oldFill = objs.find(o => o.__fabricEditor === 'frameFill' && o.__frameIdx === idx);
         if (oldFill && oldFill.__fillRotation !== fillTurn) {
           const newFill = buildFrameFill(
-            frameState, { fx: clip.fx, fy: clip.fy, fw: clip.fw, fh: clip.fh, fr: clip.fr ?? 0 }, imgW, imgH,
+            fillStateFor(frameState, seeThrough), { fx: clip.fx, fy: clip.fy, fw: clip.fw, fh: clip.fh, fr: clip.fr ?? 0 }, imgW, imgH,
             img.getElement() as CanvasImageSource, editingCanvas.paperColor,
           );
           fc.remove(oldFill);
@@ -749,7 +755,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       left: 0, top: 0,
       originX: 'left', originY: 'top',
       width: canvasW, height: canvasH,
-      fill: editingCanvas.bgColor || '#ffffff',
+      fill: seeThrough ? '#ffffff' : (editingCanvas.bgColor || '#ffffff'),
       selectable: false, evented: false,
     });
     bgRect.__bgLayer = true;
@@ -904,7 +910,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         // below, relative to each photo — see "Fill / caption z-order".
         const _geom = { fx, fy, fw, fh, fr };
         const fillObj = buildFrameFill(
-          frameState, _geom, imgW, imgH,
+          fillStateFor(frameState, seeThrough), _geom, imgW, imgH,
           img.getElement() as CanvasImageSource, editingCanvas.paperColor,
         );
         img.__clipRect = { fx, fy, fw, fh, fr };
@@ -949,7 +955,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       );
     }
     const paperOverlay = new Path(_paperPathStr, {
-      left: 0, top: 0, originX: 'left', originY: 'top', fill: editingCanvas.paperColor || '#ffffff',
+      left: 0, top: 0, originX: 'left', originY: 'top',
+      fill: seeThrough ? 'transparent' : (editingCanvas.paperColor || '#ffffff'),
       selectable: false, evented: false, fillRule: 'evenodd',
       shadow: isTransforming 
         ? new Shadow({ color: 'rgba(0,0,0,0.15)', blur: 25, offsetX: 0, offsetY: 0 }) 
@@ -1061,7 +1068,16 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     const { frameMaskUrl, artworkMaskUrl } = resolveMaskSlots(layout);
     // crossOrigin, as in fabric-renderer.ts: the mask is served from the CDN,
     // and without it the picture taints the canvas, so every toDataURL throws.
-    const loadMask = (src: string, role: 'artwork' | 'frame') => FabricImage.fromURL(src, { crossOrigin: 'anonymous' }).then(maskImg => {
+    //
+    // On a see-through layout (printSheet.background 'transparent') the frame
+    // picture is the product itself: it goes UNDER everything, just above the
+    // white base, and shows wherever the customer placed nothing. It is drawn
+    // on top as well only on a Bleed area print, with the bleed area cut out
+    // of it, hiding whatever the print file leaves out (engine.py _mock_image).
+    const seeThroughBox = seeThrough
+      ? seeThroughPrintBoxPx(layout?.printSheet, { width: canvasW, height: canvasH }, frames, layout?.canvas?.width)
+      : null;
+    const loadMask = (src: string, role: 'artwork' | 'frame' | 'product') => FabricImage.fromURL(src, { crossOrigin: 'anonymous' }).then(maskImg => {
       if (fc !== fabricRef.current || buildGenRef.current !== gen) return;
       const scaleX = canvasW / maskImg.width!;
       const scaleY = canvasH / maskImg.height!;
@@ -1072,7 +1088,15 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       maskImg.set({
         left: 0, top: 0, originX: 'left', originY: 'top', scaleX, scaleY,
         selectable: false, evented: false, opacity: 1,
+        // Hidden until the stack has settled and it can be put at the bottom.
+        visible: role !== 'product',
       });
+      if (role === 'frame' && seeThroughBox) {
+        maskImg.clipPath = new Rect({
+          left: seeThroughBox.x, top: seeThroughBox.y, width: seeThroughBox.width, height: seeThroughBox.height,
+          originX: 'left', originY: 'top', absolutePositioned: true, inverted: true,
+        });
+      }
       maskImg.__fabricEditor = 'mask'; maskImg.__maskRole = role; fc.add(maskImg);
     });
     if (artworkMaskUrl) log(`  [Mask:artwork] Loading from: ${artworkMaskUrl}`);
@@ -1080,7 +1104,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     if (!artworkMaskUrl && !frameMaskUrl) log('  [Mask] No mask in either slot — skipping mask overlay');
     const maskPromise = Promise.all([
       artworkMaskUrl ? loadMask(artworkMaskUrl, 'artwork') : Promise.resolve(),
-      frameMaskUrl ? loadMask(frameMaskUrl, 'frame') : Promise.resolve(),
+      frameMaskUrl && (!seeThrough || seeThroughBox) ? loadMask(frameMaskUrl, 'frame') : Promise.resolve(),
+      frameMaskUrl && seeThrough ? loadMask(frameMaskUrl, 'product') : Promise.resolve(),
     ]).then(() => {
       if (fc !== fabricRef.current || buildGenRef.current !== gen) return;
       for (const role of ['artwork', 'frame'] as const) {
@@ -1130,6 +1155,15 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
           .filter(o => o.__fabricEditor === 'mask' && o.__maskRole === role)
           .forEach(o => fc.bringObjectToFront(o));
       }
+      // The product picture of a see-through layout: directly above the
+      // white base, under every photo, fill, guide and overlay.
+      fc.getObjects()
+        .filter(o => o.__fabricEditor === 'mask' && o.__maskRole === 'product')
+        .forEach(o => {
+          const base = fc.getObjects().findIndex(b => b.__bgLayer);
+          fc.moveObjectTo(o, base + 1);
+          o.set({ visible: true });
+        });
 
       logGroupEnd(); // close 🔨 Full Rebuild group
       const { width: cW, height: cH } = containerSize;

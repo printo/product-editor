@@ -1,5 +1,6 @@
 'use client';
 
+import { transparentBackground } from '@/lib/print-sheet';
 import React, { useEffect, useId, useState, useRef } from 'react';
 import { Minus, Plus, AlignLeft, AlignCenter, AlignRight, Trash2, Type, ImagePlus, Image, Sparkles, RotateCw, AlignCenterHorizontal, AlignCenterVertical, CheckCircle2, AlertTriangle, Layers, Palette } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -318,6 +319,11 @@ export function CanvasEditorSidebar({
   // recovered), so the first tab follows the selection too.
   const [activeAddTab, setActiveAddTab] = useState<TabKey>(() => tabForSelection(selectedLayer) ?? 'text');
   const isPhone = useIsPhone();
+  // A product printed straight onto its material has no background colour
+  // and no Blur Effect: where nothing is placed, nothing prints
+  // (printSheet.background).
+  const seeThrough = transparentBackground(layout?.printSheet);
+  const addTabs = seeThrough ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
   const [phoneView, setPhoneView] = useState<PhoneView>(() => (tabForSelection(selectedLayer) ? 'add' : 'photo'));
 
   // ── Auto-switch tab when overlay is selected on canvas ───────────────────
@@ -575,7 +581,7 @@ export function CanvasEditorSidebar({
                 setPhoneView('photo');
                 if (selectedLayer.type !== 'frame' && selectedLayer.type !== 'canvas' && !addedImageSelected) setSelectedLayer({ type: 'frame', index: 0 });
               }} />
-            {ADD_TABS.map(tab => (
+            {addTabs.map(tab => (
               <SheetTab phone key={tab.key} label={tab.label} icon={PHONE_TAB_ICONS[tab.key]}
                 active={phoneView === 'add' && activeAddTab === tab.key}
                 onClick={() => { setActiveAddTab(tab.key); setPhoneView('add'); }} />
@@ -703,7 +709,7 @@ export function CanvasEditorSidebar({
                   frame leaves whitespace; in cover mode it's hidden and alignment
                   takes the whole row. On a phone they stack, one per line. */}
               <div className="flex flex-col gap-2 pt-2 md:flex-row md:items-start md:gap-4 md:pt-4 border-t border-slate-50">
-                {frame.fitMode === 'contain' && (() => {
+                {frame.fitMode === 'contain' && !seeThrough && (() => {
                   const fillOn = frame.fillStyle === 'blur';
                   return (
                     <div className="min-w-0 flex-1 flex items-center gap-3 md:block md:space-y-2">
@@ -840,7 +846,7 @@ export function CanvasEditorSidebar({
           {/* Tab bar (on a phone it is the pinned row above) */}
           {!isPhone && (
           <div className="flex items-center p-1 bg-slate-50 rounded-lg border border-slate-100">
-            {ADD_TABS.map(tab => (
+            {addTabs.map(tab => (
               <SheetTab key={tab.key} label={tab.label} icon={tab.icon}
                 active={activeAddTab === tab.key} onClick={() => setActiveAddTab(tab.key)} />
             ))}
@@ -851,7 +857,7 @@ export function CanvasEditorSidebar({
           <div className="min-h-[80px] w-full">
 
             {/* ── Background tab ────────────────────────────────────────── */}
-            {activeAddTab === 'background' && (
+            {activeAddTab === 'background' && !seeThrough && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-lg shadow-sm hover:border-indigo-100 transition-all group">
                   <div className="space-y-0.5">

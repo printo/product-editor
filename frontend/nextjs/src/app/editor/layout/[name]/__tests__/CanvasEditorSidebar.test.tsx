@@ -32,6 +32,37 @@ function setup(
   return props;
 }
 
+describe('CanvasEditorSidebar — a product printed on a transparent background', () => {
+  const seeThrough = {
+    canvas: { width: 1200, height: 1800 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }],
+    printSheet: { mode: 'bleed', background: 'transparent' },
+  };
+
+  it('offers no background colour: where nothing is placed, nothing prints', () => {
+    setup([], { type: 'frame', index: 0 }, canvasWith([]), { layout: seeThrough });
+    expect(screen.queryByRole('button', { name: 'BG' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Text' })).toBeInTheDocument();
+  });
+
+  it('offers no Blur Effect either, where every other layout does in Fit', () => {
+    const fit: CanvasItem = { ...canvasWith([]), frames: [{ ...canvasWith([]).frames[0], fitMode: 'contain' }] };
+    setup([], { type: 'frame', index: 0 }, fit, { layout: seeThrough });
+    expect(screen.queryByText('Blur Effect')).toBeNull();
+    expect(screen.getByText('Image Alignment')).toBeInTheDocument();
+  });
+
+  it('keeps Blur Effect in Fit on every other layout', () => {
+    const fit: CanvasItem = { ...canvasWith([]), frames: [{ ...canvasWith([]).frames[0], fitMode: 'contain' }] };
+    setup([], { type: 'frame', index: 0 }, fit);
+    expect(screen.getByText('Blur Effect')).toBeInTheDocument();
+  });
+
+  it('keeps the BG tab on every other layout', () => {
+    setup([], { type: 'frame', index: 0 });
+    expect(screen.getByRole('button', { name: 'BG' })).toBeInTheDocument();
+  });
+});
+
 describe('CanvasEditorSidebar — an added image that could not be loaded', () => {
   it('opens on its Image settings and says it won’t print', () => {
     setup([lost]);

@@ -11,6 +11,7 @@ import { UNPRINTABLE_HELP } from './EditorNotices';
 import { restoreNoteForCard, type RestoredPhotoStatus } from './restored-photos';
 import type { CanvasItem, SurfaceState } from './types';
 import { useQuickRailBelow } from './useQuickRailBelow';
+import { transparentBackground } from '@/lib/print-sheet';
 
 type CardTarget = { idx: number; surfaceKey: string | null } | null;
 
@@ -39,7 +40,7 @@ const QUICK_ROW_CLASS = 'flex flex-wrap justify-end gap-1.5 px-2 py-2 [--touch-h
 
 /** What every card needs from the page: drag and pan, the quick actions, tap-to-swap. */
 export type CardProps = {
-  layout: { canvas?: { width?: number; height?: number }; frames?: unknown[] };
+  layout: { canvas?: { width?: number; height?: number }; frames?: unknown[]; printSheet?: unknown };
   dragOverIdx: CardTarget;
   setDragOverIdx: Dispatch<SetStateAction<CardTarget>>;
   repositionMode: boolean;
@@ -174,6 +175,9 @@ export function SurfaceCard({
           />
         </div>
         */}
+        {/* No Blur on a side printed on a transparent background: nothing is
+            filled in behind a photo there (frame-fill.ts fillStateFor). */}
+        {!transparentBackground(surface.def.printSheet) && (
         <button
           onClick={(e) => { e.stopPropagation(); handleQuickToggleBlur(0, surface.key); }}
           aria-label="Blur effect" aria-pressed={surfaceCanvas?.frames.some(f => f.fillStyle === 'blur') ?? false}
@@ -187,6 +191,7 @@ export function SurfaceCard({
         >
           <Droplets className="w-3.5 h-3.5" />
         </button>
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -382,6 +387,7 @@ export function CanvasCard({
           <ImagePlus className="w-3.5 h-3.5" />
         </button>
       )}
+      {!transparentBackground(layout.printSheet) && (
       <button
         onClick={(e) => { e.stopPropagation(); handleQuickToggleBlur(idx); }}
         aria-label="Blur effect" aria-pressed={canvas.frames.some(f => f.fillStyle === 'blur')}
@@ -395,6 +401,7 @@ export function CanvasCard({
       >
         <Droplets className="w-3.5 h-3.5" />
       </button>
+      )}
       <button
         onClick={(e) => {
           e.stopPropagation();

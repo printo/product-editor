@@ -175,6 +175,17 @@ included, at the canvas's own proportions, so it is the right image for a cart
 or order preview. `file_count` counts the same files as before. A layout that
 prints its whole canvas is unchanged, byte for byte.
 
+**A print PNG can have a transparent background (as of Nov 30, 2026).** For a
+product printed straight onto its material (bags, garments, many gifts) we can
+switch a layout to a transparent background. Its print PNG is then RGBA and
+see-through wherever the customer placed nothing, so no white box is printed;
+the mock (`2_mock/`) stays an ordinary JPEG showing the design on the product.
+It is set per layout by our ops team, every other layout is unchanged, and
+nothing in the webhook or the URLs differs. If your pipeline flattens PNGs,
+flatten these onto the product colour, not white or black. `export_format:
+"pdf"` is refused with a 400 for such a layout, because a PDF page cannot be
+see-through.
+
 **The uploads part and `restore.json`** (as of Nov 2026). Product Editor keeps
 nothing past its retention (`expires_at` on the webhook). If you want a customer
 to reopen or reorder a design after that, keep your own copy of the uploads

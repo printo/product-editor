@@ -373,7 +373,16 @@ class RenderJobDownloadView(APIView):
                     im.load()
                     if im.format not in ('PNG', 'JPEG', 'JPG', 'TIFF', 'WEBP'):
                         return None
-                    rgb = im.convert('RGB')
+                    if im.mode in ('RGBA', 'LA') or 'transparency' in im.info:
+                        # A see-through print (printSheet.background
+                        # 'transparent'): on white, not the black a bare
+                        # convert('RGB') makes of transparent pixels.
+                        rgba = im.convert('RGBA')
+                        white = Image.new('RGBA', rgba.size, (255, 255, 255, 255))
+                        white.alpha_composite(rgba)
+                        rgb = white.convert('RGB')
+                    else:
+                        rgb = im.convert('RGB')
                     rgb.thumbnail(
                         (MOCK_LONG_EDGE, MOCK_LONG_EDGE),
                         Image.Resampling.LANCZOS,
