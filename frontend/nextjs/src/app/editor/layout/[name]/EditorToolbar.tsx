@@ -67,6 +67,17 @@ type Props = {
   onOpenTemplates?: () => void;
 };
 
+/** True when no side of the product can take a Blur fill: every side prints
+ *  on a transparent background (printSheet.background). The sides are the
+ *  surfaces of a front/back product, else the layout itself. */
+export function everySideSeeThrough(
+  layout: { printSheet?: unknown } | null,
+  surfaceStates: ReadonlyArray<{ def?: { printSheet?: unknown } }>,
+): boolean {
+  const sheets = surfaceStates.length ? surfaceStates.map(s => s.def?.printSheet) : [layout?.printSheet];
+  return sheets.every(transparentBackground);
+}
+
 /** The editor toolbar: logo and product name, the Add Photos box, Fit/Cover,
  *  Blur Effect, and Download (dashboard) or Save & Continue (embed). Pinned
  *  under the top bar by useStickyToolbar. */
@@ -211,8 +222,9 @@ export function EditorToolbar({
               photos are still being processed: a click mid-processing raced
               the card builder and left some cards blurred and some not. */}
           {/* No Blur Effect on a product printed on a transparent background:
-              nothing is filled in behind a photo there. */}
-          {!transparentBackground(layout?.printSheet) && (
+              nothing is filled in behind a photo there. On a front/back
+              product it stays while any side still prints on white. */}
+          {!everySideSeeThrough(layout, surfaceStates) && (
           <button
             disabled={isProcessing}
             onClick={() => { blurFillUserToggledRef.current = true; setGlobalBlurFill(v => !v); }}

@@ -265,3 +265,29 @@ describe('SurfaceCard', () => {
     expect(props.handleDrop).toHaveBeenCalledWith(expect.anything(), 0, 'back');
   });
 });
+
+describe('CanvasGrid — a product printed on a transparent background', () => {
+  const CLEAR = { mode: 'bleed', background: 'transparent' };
+  const clearSide = (key: string, label: string): SurfaceState => {
+    const s = surface(key, label);
+    return { ...s, def: { ...s.def, printSheet: CLEAR } } as SurfaceState;
+  };
+
+  it('a card has no Blur button, and keeps its other quick actions', () => {
+    const props = cardProps({ layout: { canvas: { width: 1200, height: 1800 }, frames: [{}], printSheet: CLEAR } });
+    render(<CanvasGrid canvases={[canvas()]} surfaceStates={[]} {...props} />);
+    expect(screen.queryByRole('button', { name: 'Blur effect' })).toBeNull();
+    expect(screen.getByTitle('Replace Photo')).toBeInTheDocument();
+  });
+
+  it('every other layout keeps the Blur button on its cards', () => {
+    render(<CanvasGrid canvases={[canvas()]} surfaceStates={[]} {...cardProps()} />);
+    expect(screen.getByRole('button', { name: 'Blur effect' })).toBeInTheDocument();
+  });
+
+  it('on a front/back product only the transparent side loses it', () => {
+    const sides = [clearSide('front', 'Front'), surface('back', 'Back')];
+    render(<CanvasGrid canvases={[canvas()]} surfaceStates={sides} {...cardProps()} />);
+    expect(screen.getAllByRole('button', { name: 'Blur effect' })).toHaveLength(1);
+  });
+});

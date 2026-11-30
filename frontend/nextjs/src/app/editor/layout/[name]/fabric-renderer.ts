@@ -202,10 +202,12 @@ export async function renderCanvas(
                (usedLayout.frames?.length > 0 ? usedLayout.frames : [{ x: 0, y: 0, width: canvasW / multiplier, height: canvasH / multiplier }]);
 
   // A product printed straight onto its material (printSheet.background
-  // 'transparent'). An isExport render (imposition) keeps its white sheet.
+  // 'transparent'). An isExport render (the print-sheet imposition) follows
+  // the same rule as the print: no background or paper colour and no fill,
+  // on a see-through canvas, and never the product picture.
   const sheetRaw = usedLayout.printSheet ?? usedLayout.surfaces?.[0]?.printSheet;
-  const seeThrough = !isExport && transparentBackground(sheetRaw);
-  const seeThroughBox = seeThrough
+  const seeThrough = transparentBackground(sheetRaw);
+  const seeThroughBox = seeThrough && !isExport
     ? seeThroughPrintBoxPx(sheetRaw, { width: canvasW, height: canvasH }, frames, canvasW / multiplier)
     : null;
 
@@ -216,7 +218,7 @@ export async function renderCanvas(
   const fabricCanvas = new Canvas(canvasEl, {
     width: canvasW,
     height: canvasH,
-    backgroundColor: seeThrough ? '#ffffff' : (canvasItem.bgColor || '#ffffff'),
+    backgroundColor: seeThrough ? (isExport ? 'transparent' : '#ffffff') : (canvasItem.bgColor || '#ffffff'),
     renderOnAddRemove: false, // batch — we render once at the end
   });
 
@@ -247,7 +249,7 @@ export async function renderCanvas(
       fabricCanvas.add(maskImg);
     } catch { /* ignore failed mask */ }
   };
-  if (seeThrough && frameMaskUrl && includeMask) await addMask(frameMaskUrl);
+  if (seeThrough && frameMaskUrl && includeMask && !isExport) await addMask(frameMaskUrl);
 
   // Pre-compute frame rects once — reused by the image loop, paper mask, outline loop, and label loop
   const pxPerMm = (canvasW / multiplier) / (usedLayout.canvas?.widthMm || 1);
