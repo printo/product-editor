@@ -7,6 +7,12 @@
  *                        every window grown by its bleed, so the print follows
  *                        the windows wherever ops move them
  *
+ * `background: 'transparent'` beside the mode is for a product printed
+ * straight onto its material (a bag, a shirt, most gifts): no ink goes down
+ * where the customer placed nothing, so the print PNG is see-through there
+ * and every preview shows the product picture through it. Absent means the
+ * white sheet every layout has always printed.
+ *
  * Nothing is ever typed: what prints is exactly what the customer's windows
  * show. The print itself is cut by the server (`services/print_sheet.py`);
  * this module only reads the setting and works out the rectangle the ops
@@ -19,6 +25,7 @@ export type PrintSheetMode = 'canvas' | 'bleed';
 
 export interface PrintSheet {
   mode: PrintSheetMode;
+  background?: 'transparent';
 }
 
 export interface MmRect { xMm: number; yMm: number; widthMm: number; heightMm: number }
@@ -55,9 +62,19 @@ export function printSheetMode(raw: unknown): PrintSheetMode {
   return raw && typeof raw === 'object' && (raw as Record<string, unknown>).mode === 'bleed' ? 'bleed' : 'canvas';
 }
 
+/**
+ * True when the layout (or surface) prints on a see-through background.
+ * Twin of `transparent_background` in services/print_sheet.py.
+ */
+export function transparentBackground(raw: unknown): boolean {
+  return !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).background === 'transparent';
+}
+
 /** A clean sheet from whatever a layout carries; `canvas` when absent or unreadable. */
 export function readPrintSheet(raw: unknown): PrintSheet {
-  return { mode: printSheetMode(raw) };
+  const sheet: PrintSheet = { mode: printSheetMode(raw) };
+  if (transparentBackground(raw)) sheet.background = 'transparent';
+  return sheet;
 }
 
 export function printSheetLabel(raw: unknown): string {
@@ -102,6 +119,34 @@ export function printSheetAreaPx(raw: unknown, canvas: CanvasSize, windows: Wind
   const top = Math.min(...rects.map(r => r.y));
   const right = Math.max(...rects.map(r => r.x + r.width));
   const bottom = Math.max(...rects.map(r => r.y + r.height));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/**
+ * On a see-through layout, the rectangle of the canvas the print file holds,
+ * in the caller's canvas pixels: the bleed area on a Bleed area print, null
+ * on a Whole canvas print (the file is the whole canvas). The previews draw
+ * the product picture once more on top with this rectangle cut out, hiding
+ * whatever the print file leaves out. `windows` may be fractions of the
+ * canvas or already pixels of a canvas `sourceWidth` wide (the layout's own
+ * size), as a layout stores either.
+ */
+export function seeThroughPrintBoxPx(
+  raw: unknown, canvas: CanvasSize, windows: WindowFraction[], sourceWidth?: number,
+): PxRect | null {
+  if (!transparentBackground(raw) || printSheetMode(raw) !== 'bleed' || !windows.length) return null;
+  const k = sourceWidth && sourceWidth > 0 ? canvas.width / sourceWidth : 1;
+  const rects = windows.map(w => {
+    const fraction = w.width <= 1 && w.height <= 1;
+    return fraction
+      ? { x: w.x * canvas.width, y: w.y * canvas.height, width: w.width * canvas.width, height: w.height * canvas.height }
+      : { x: w.x * k, y: w.y * k, width: w.width * k, height: w.height * k };
+  });
+  const left = Math.max(0, Math.min(...rects.map(r => r.x)));
+  const top = Math.max(0, Math.min(...rects.map(r => r.y)));
+  const right = Math.min(canvas.width, Math.max(...rects.map(r => r.x + r.width)));
+  const bottom = Math.min(canvas.height, Math.max(...rects.map(r => r.y + r.height)));
+  if (right - left <= 0 || bottom - top <= 0) return null;
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 

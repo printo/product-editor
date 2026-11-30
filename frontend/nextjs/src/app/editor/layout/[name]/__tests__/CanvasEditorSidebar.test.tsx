@@ -32,6 +32,24 @@ function setup(
   return props;
 }
 
+describe('CanvasEditorSidebar — a product printed on a transparent background', () => {
+  const seeThrough = {
+    canvas: { width: 1200, height: 1800 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }],
+    printSheet: { mode: 'bleed', background: 'transparent' },
+  };
+
+  it('offers no background colour: where nothing is placed, nothing prints', () => {
+    setup([], { type: 'frame', index: 0 }, canvasWith([]), { layout: seeThrough });
+    expect(screen.queryByRole('button', { name: 'BG' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Text' })).toBeInTheDocument();
+  });
+
+  it('keeps the BG tab on every other layout', () => {
+    setup([], { type: 'frame', index: 0 });
+    expect(screen.getByRole('button', { name: 'BG' })).toBeInTheDocument();
+  });
+});
+
 describe('CanvasEditorSidebar — an added image that could not be loaded', () => {
   it('opens on its Image settings and says it won’t print', () => {
     setup([lost]);

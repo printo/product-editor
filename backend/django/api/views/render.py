@@ -13,6 +13,7 @@ from rest_framework import serializers as drf_serializers
 from services.storage import get_storage
 from services.layout_frames import SUBMIT_REFUSED, surfaces_without_frames
 from services.layout_orientation import apply_orientation
+from services.print_sheet import any_transparent_background
 from services.order_qty import calendar_qty_summary, count_placed_photos, qty_summary, qty_violation
 from services.restore_manifest import normalise_restore_payload
 from ..permissions import IsAuthenticatedWithAPIKey, CanGenerateLayouts
@@ -39,6 +40,22 @@ def _refuse_unprintable_layout(layout_name, layout_def, order_id):
         layout_name, ', '.join(missing), order_id,
     )
     return Response({'detail': SUBMIT_REFUSED}, status=status.HTTP_400_BAD_REQUEST)
+
+
+PDF_REFUSED_ON_TRANSPARENT = (
+    "This product prints on a transparent background, which a PDF cannot carry. "
+    "Use export_format 'png'."
+)
+
+
+def _refuse_pdf_on_transparent(layout_def, export_format):
+    """400 when a PDF is asked of a layout that prints see-through
+    (`printSheet.background: 'transparent'`): a PDF page here is a JPEG
+    stream with no alpha, so it would silently print the white the setting
+    exists to remove."""
+    if export_format == 'pdf' and any_transparent_background(layout_def):
+        return Response({'detail': PDF_REFUSED_ON_TRANSPARENT}, status=status.HTTP_400_BAD_REQUEST)
+    return None
 
 
 class GenerateLayoutView(APIView):
@@ -182,7 +199,11 @@ class GenerateLayoutView(APIView):
             except ValidationError as e:
                 return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-            refused = _refuse_unprintable_layout(layout_name, _read_layout_def(layout_name), order_id)
+            direct_layout_def = _read_layout_def(layout_name)
+            refused = (
+                _refuse_unprintable_layout(layout_name, direct_layout_def, order_id)
+                or _refuse_pdf_on_transparent(direct_layout_def, export_format)
+            )
             if refused is not None:
                 return refused
 
@@ -680,7 +701,10 @@ class EditorRenderView(APIView):
         # so the webhook carries the same qty_summary shape for them too.
         placed = count_placed_photos(canvases_payload)
         layout_def = _read_layout_def(layout_name)
-        refused = _refuse_unprintable_layout(layout_name, layout_def, order_id)
+        refused = (
+            _refuse_unprintable_layout(layout_name, layout_def, order_id)
+            or _refuse_pdf_on_transparent(layout_def, export_format)
+        )
         if refused is not None:
             return refused
         order_qty_summary = calendar_qty_summary(

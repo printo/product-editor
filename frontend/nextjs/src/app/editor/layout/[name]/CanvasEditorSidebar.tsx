@@ -1,5 +1,6 @@
 'use client';
 
+import { transparentBackground } from '@/lib/print-sheet';
 import React, { useEffect, useId, useState, useRef } from 'react';
 import { Minus, Plus, AlignLeft, AlignCenter, AlignRight, Trash2, Type, ImagePlus, Image, Sparkles, RotateCw, AlignCenterHorizontal, AlignCenterVertical, CheckCircle2, AlertTriangle, Layers, Palette } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -318,6 +319,9 @@ export function CanvasEditorSidebar({
   // recovered), so the first tab follows the selection too.
   const [activeAddTab, setActiveAddTab] = useState<TabKey>(() => tabForSelection(selectedLayer) ?? 'text');
   const isPhone = useIsPhone();
+  // A product printed straight onto its material has no background colour:
+  // where nothing is placed, nothing prints (printSheet.background).
+  const addTabs = transparentBackground(layout?.printSheet) ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
   const [phoneView, setPhoneView] = useState<PhoneView>(() => (tabForSelection(selectedLayer) ? 'add' : 'photo'));
 
   // ── Auto-switch tab when overlay is selected on canvas ───────────────────
@@ -575,7 +579,7 @@ export function CanvasEditorSidebar({
                 setPhoneView('photo');
                 if (selectedLayer.type !== 'frame' && selectedLayer.type !== 'canvas' && !addedImageSelected) setSelectedLayer({ type: 'frame', index: 0 });
               }} />
-            {ADD_TABS.map(tab => (
+            {addTabs.map(tab => (
               <SheetTab phone key={tab.key} label={tab.label} icon={PHONE_TAB_ICONS[tab.key]}
                 active={phoneView === 'add' && activeAddTab === tab.key}
                 onClick={() => { setActiveAddTab(tab.key); setPhoneView('add'); }} />
@@ -840,7 +844,7 @@ export function CanvasEditorSidebar({
           {/* Tab bar (on a phone it is the pinned row above) */}
           {!isPhone && (
           <div className="flex items-center p-1 bg-slate-50 rounded-lg border border-slate-100">
-            {ADD_TABS.map(tab => (
+            {addTabs.map(tab => (
               <SheetTab key={tab.key} label={tab.label} icon={tab.icon}
                 active={activeAddTab === tab.key} onClick={() => setActiveAddTab(tab.key)} />
             ))}
@@ -851,7 +855,7 @@ export function CanvasEditorSidebar({
           <div className="min-h-[80px] w-full">
 
             {/* ── Background tab ────────────────────────────────────────── */}
-            {activeAddTab === 'background' && (
+            {activeAddTab === 'background' && addTabs === ADD_TABS && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-lg shadow-sm hover:border-indigo-100 transition-all group">
                   <div className="space-y-0.5">

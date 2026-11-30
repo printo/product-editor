@@ -427,7 +427,7 @@ export function LayoutEditorModal({
                   hint="Outside the print areas — shown in every preview and the mock, never printed"
                   slot={activeFrameMask}
                   inputRef={frameMaskInputRef}
-                  warning={maskWarning}
+                  warning={activePrintSheet.transparent ? undefined : maskWarning}
                   onPick={(file) => { setActiveFrameMask({ url: activeFrameMask.url, file }); checkMaskTransparency(file); }}
                   onRemove={() => setConfirmMaskRemove(true)}
                 />
@@ -564,6 +564,22 @@ export function LayoutEditorModal({
                     ? 'The file is cut to the bleed area: the box around the print areas plus their Bleed, the rose dashed line in the preview. It moves with them.'
                     : 'The file is the whole canvas, edge to edge: the rose dashed line around the preview.'}
                 </p>
+                <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    checked={!!activePrintSheet.transparent}
+                    onChange={e => setActivePrintSheet(p => ({ ...p, transparent: e.target.checked }))}
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-slate-700">Transparent background</span>
+                    <span className="block text-[10px] text-slate-500">
+                      For products printed straight onto the material (bags, shirts, most gifts). The PNG is
+                      see-through wherever the customer placed nothing, and the frame picture shows there in every
+                      preview, so it needs no hole. Customers get no background colour, and PDF is not offered.
+                    </span>
+                  </span>
+                </label>
               </div>
 
             </div>

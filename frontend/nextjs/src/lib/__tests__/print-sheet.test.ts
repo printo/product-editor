@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   boxKey, boxLabelIn, inches, printAreaBoxMm, printSheetAreaMm, printSheetAreaPx, printSheetLabel, printSheetMode, readPrintSheet,
-  windowBoxMm, windowsBleedAreaMm,
+  seeThroughPrintBoxPx, transparentBackground, windowBoxMm, windowsBleedAreaMm,
 } from '../print-sheet';
 
 // Two windows as the ops editor holds them (visible rect + bleed).
@@ -111,5 +111,42 @@ describe('the window box a template is keyed on (parity with services/print_shee
     expect(inches(7.62)).toBe('0.3');
     expect(inches(5)).toBe('0.2');
     expect(boxKey(null)).toBeNull();
+  });
+});
+
+describe('a see-through print (printed straight onto the product)', () => {
+  const frames = [{ x: 0.2, y: 0.2, width: 0.6, height: 0.6 }];
+
+  it('is read from `background`, and only the word transparent switches it on', () => {
+    expect(transparentBackground({ mode: 'bleed', background: 'transparent' })).toBe(true);
+    expect(transparentBackground({ mode: 'bleed', background: 'white' })).toBe(false);
+    expect(transparentBackground({ mode: 'bleed' })).toBe(false);
+    expect(transparentBackground(undefined)).toBe(false);
+  });
+
+  it('is kept by readPrintSheet, and a layout without it reads exactly as before', () => {
+    expect(readPrintSheet({ mode: 'bleed', background: 'transparent' })).toEqual({ mode: 'bleed', background: 'transparent' });
+    expect(readPrintSheet({ mode: 'canvas', background: 'transparent' })).toEqual({ mode: 'canvas', background: 'transparent' });
+    expect(readPrintSheet({ mode: 'bleed' })).toEqual({ mode: 'bleed' });
+    expect(readPrintSheet({ mode: 'bleed', background: 'white' })).toEqual({ mode: 'bleed' });
+  });
+
+  it('cuts the bleed area out of the top copy of the product picture on a Bleed area print', () => {
+    expect(seeThroughPrintBoxPx({ mode: 'bleed', background: 'transparent' }, { width: 1000, height: 1500 }, frames))
+      .toEqual({ x: 200, y: 300, width: 600, height: 900 });
+  });
+
+  it('draws no top copy on a Whole canvas print, where everything on the canvas prints', () => {
+    expect(seeThroughPrintBoxPx({ mode: 'canvas', background: 'transparent' }, { width: 1000, height: 1500 }, frames)).toBeNull();
+  });
+
+  it('is nothing at all for a layout that prints on white', () => {
+    expect(seeThroughPrintBoxPx({ mode: 'bleed' }, { width: 1000, height: 1500 }, frames)).toBeNull();
+  });
+
+  it('reads print areas stored in pixels, scaled to a smaller card', () => {
+    const px = [{ x: 200, y: 300, width: 600, height: 900 }];
+    expect(seeThroughPrintBoxPx({ mode: 'bleed', background: 'transparent' }, { width: 500, height: 750 }, px, 1000))
+      .toEqual({ x: 100, y: 150, width: 300, height: 450 });
   });
 });

@@ -71,6 +71,8 @@ export interface LayoutConfig {
 /** The "Print file" choice as the form holds it. */
 export interface PrintSheetState {
   mode: PrintSheetMode;
+  /** Printed straight onto the product: the file is see-through where nothing is placed. */
+  transparent?: boolean;
 }
 
 export interface SurfaceEditorState {
@@ -198,9 +200,13 @@ export const frameSlotFromData = (block: unknown): MaskSlotSource => ({
   file: null,
 });
 
-export const printSheetStateFrom = (raw: unknown): PrintSheetState => ({ mode: readPrintSheet(raw).mode });
+export const printSheetStateFrom = (raw: unknown): PrintSheetState => {
+  const sheet = readPrintSheet(raw);
+  return sheet.background === 'transparent' ? { mode: sheet.mode, transparent: true } : { mode: sheet.mode };
+};
 
-export const printSheetJson = (s: PrintSheetState): PrintSheet => ({ mode: s.mode });
+export const printSheetJson = (s: PrintSheetState): PrintSheet =>
+  s.transparent ? { mode: s.mode, background: 'transparent' } : { mode: s.mode };
 
 /** Everything the save needs from the form. */
 export interface LayoutFormState {

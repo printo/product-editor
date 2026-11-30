@@ -1,8 +1,9 @@
 import { Canvas, Rect, FabricImage, Textbox, FabricText, Path } from 'fabric';
 import { resolveMaskSlots } from '@/lib/mask-slots';
+import { seeThroughPrintBoxPx, transparentBackground } from '@/lib/print-sheet';
 import type { CanvasItem } from './types';
 import { createShapeFromOverlay, updateRelativeClipPath, changeDpiDataUrl } from '@/lib/fabric-utils';
-import { buildFrameFill, buildFrameCaption } from './frame-fill';
+import { buildFrameFill, buildFrameCaption, fillStateFor } from './frame-fill';
 import { captionOverridesFromMm } from '@/lib/caption-layout';
 import { canvasText, loadOverlayFonts, overlayFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
@@ -200,6 +201,14 @@ export async function renderCanvas(
   const frames = (usedLayout.canvas?.width ? usedLayout.frames : usedLayout.surfaces?.[0]?.frames) || 
                (usedLayout.frames?.length > 0 ? usedLayout.frames : [{ x: 0, y: 0, width: canvasW / multiplier, height: canvasH / multiplier }]);
 
+  // A product printed straight onto its material (printSheet.background
+  // 'transparent'). An isExport render (imposition) keeps its white sheet.
+  const sheetRaw = usedLayout.printSheet ?? usedLayout.surfaces?.[0]?.printSheet;
+  const seeThrough = !isExport && transparentBackground(sheetRaw);
+  const seeThroughBox = seeThrough
+    ? seeThroughPrintBoxPx(sheetRaw, { width: canvasW, height: canvasH }, frames, canvasW / multiplier)
+    : null;
+
   // Create an off-screen Fabric canvas
   const canvasEl = document.createElement('canvas');
   canvasEl.width = canvasW;
@@ -207,11 +216,39 @@ export async function renderCanvas(
   const fabricCanvas = new Canvas(canvasEl, {
     width: canvasW,
     height: canvasH,
-    backgroundColor: canvasItem.bgColor || '#ffffff',
+    backgroundColor: seeThrough ? '#ffffff' : (canvasItem.bgColor || '#ffffff'),
     renderOnAddRemove: false, // batch — we render once at the end
   });
 
   try {
+  // A see-through layout: the product picture is the bottom layer and shows
+  // wherever the customer placed nothing, as the mock draws it (engine.py
+  // _mock_image). The background and paper colours are not drawn.
+  const { frameMaskUrl, artworkMaskUrl } = resolveMaskSlots(usedLayout);
+  const addMask = async (src: string, cutOut?: { x: number; y: number; width: number; height: number } | null) => {
+    try {
+      const maskImg = await FabricImage.fromURL(src, { crossOrigin: 'anonymous' });
+      maskImg.set({
+        left: 0,
+        top: 0,
+        originX: 'left',
+        originY: 'top',
+        scaleX: canvasW / maskImg.width!,
+        scaleY: canvasH / maskImg.height!,
+        selectable: false,
+        evented: false,
+      });
+      if (cutOut) {
+        maskImg.clipPath = new Rect({
+          left: cutOut.x, top: cutOut.y, width: cutOut.width, height: cutOut.height,
+          originX: 'left', originY: 'top', absolutePositioned: true, inverted: true,
+        });
+      }
+      fabricCanvas.add(maskImg);
+    } catch { /* ignore failed mask */ }
+  };
+  if (seeThrough && frameMaskUrl && includeMask) await addMask(frameMaskUrl);
+
   // Pre-compute frame rects once — reused by the image loop, paper mask, outline loop, and label loop
   const pxPerMm = (canvasW / multiplier) / (usedLayout.canvas?.widthMm || 1);
   type FrameRect = { fx: number; fy: number; fw: number; fh: number; fr: number };
@@ -310,7 +347,7 @@ export async function renderCanvas(
       // editor and this thumbnail/print renderer can never draw them differently.
       const _geom = { fx, fy, fw, fh, fr };
       const fillObj = buildFrameFill(
-        frameState, _geom, imgW, imgH,
+        fillStateFor(frameState, seeThrough), _geom, imgW, imgH,
         fabricImg.getElement() as CanvasImageSource, canvasItem.paperColor,
       );
       if (fillObj) fabricCanvas.add(fillObj); // behind the photo
@@ -353,7 +390,7 @@ export async function renderCanvas(
     evented: false,
     fillRule: 'evenodd',
   });
-  fabricCanvas.add(paperOverlay);
+  if (!seeThrough) fabricCanvas.add(paperOverlay);
 
   // ── Frame shape outlines — preview only, never exported ───────────────────
   // A thin stroke-only rect drawn on top of the paper mask so users can see
@@ -473,25 +510,15 @@ export async function renderCanvas(
   // (outside the bleed area) is preview only — an isExport render (quick
   // download, imposition) leaves it out, exactly as the print never carries
   // it. Artwork first, frame picture on top.
-  const addMask = async (src: string) => {
-    try {
-      const maskImg = await FabricImage.fromURL(src, { crossOrigin: 'anonymous' });
-      maskImg.set({
-        left: 0,
-        top: 0,
-        originX: 'left',
-        originY: 'top',
-        scaleX: canvasW / maskImg.width!,
-        scaleY: canvasH / maskImg.height!,
-        selectable: false,
-        evented: false,
-      });
-      fabricCanvas.add(maskImg);
-    } catch { /* ignore failed mask */ }
-  };
-  const { frameMaskUrl, artworkMaskUrl } = resolveMaskSlots(usedLayout);
+  //
+  // On a see-through layout the frame picture is already underneath; it is
+  // drawn again here only on a Bleed area print, with the bleed area cut out
+  // of it, so whatever the print file leaves out is hidden.
   if (artworkMaskUrl && (includeMask || isExport)) await addMask(artworkMaskUrl);
-  if (frameMaskUrl && includeMask && !isExport) await addMask(frameMaskUrl);
+  if (frameMaskUrl && includeMask && !isExport) {
+    if (!seeThrough) await addMask(frameMaskUrl);
+    else if (seeThroughBox) await addMask(frameMaskUrl, seeThroughBox);
+  }
 
   // ── Render and export ───────────────────────────────────────────────────────
   fabricCanvas.renderAll();

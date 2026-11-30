@@ -64,6 +64,16 @@ export function frameBaseScale(
 }
 
 /**
+ * On a see-through layout (printSheet.background 'transparent') the 'border'
+ * fill is not drawn: it is "white unless a colour was chosen", and the print
+ * leaves it out because nothing can tell the two apart (engine.py). Blur is
+ * part of the design and stays.
+ */
+export function fillStateFor<T extends FrameFillState>(fs: T, seeThrough: boolean): T {
+  return seeThrough && fs.fillStyle === 'border' ? { ...fs, fillStyle: undefined } : fs;
+}
+
+/**
  * Build the fill object that sits BEHIND a contain-mode frame photo, filling the
  * whitespace a contained photo leaves. Returns null when no fill applies (cover
  * mode, no style chosen, or the photo already fills the frame).
