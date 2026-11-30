@@ -319,9 +319,11 @@ export function CanvasEditorSidebar({
   // recovered), so the first tab follows the selection too.
   const [activeAddTab, setActiveAddTab] = useState<TabKey>(() => tabForSelection(selectedLayer) ?? 'text');
   const isPhone = useIsPhone();
-  // A product printed straight onto its material has no background colour:
-  // where nothing is placed, nothing prints (printSheet.background).
-  const addTabs = transparentBackground(layout?.printSheet) ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
+  // A product printed straight onto its material has no background colour
+  // and no Blur Effect: where nothing is placed, nothing prints
+  // (printSheet.background).
+  const seeThrough = transparentBackground(layout?.printSheet);
+  const addTabs = seeThrough ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
   const [phoneView, setPhoneView] = useState<PhoneView>(() => (tabForSelection(selectedLayer) ? 'add' : 'photo'));
 
   // ── Auto-switch tab when overlay is selected on canvas ───────────────────
@@ -707,7 +709,7 @@ export function CanvasEditorSidebar({
                   frame leaves whitespace; in cover mode it's hidden and alignment
                   takes the whole row. On a phone they stack, one per line. */}
               <div className="flex flex-col gap-2 pt-2 md:flex-row md:items-start md:gap-4 md:pt-4 border-t border-slate-50">
-                {frame.fitMode === 'contain' && (() => {
+                {frame.fitMode === 'contain' && !seeThrough && (() => {
                   const fillOn = frame.fillStyle === 'blur';
                   return (
                     <div className="min-w-0 flex-1 flex items-center gap-3 md:block md:space-y-2">
@@ -855,7 +857,7 @@ export function CanvasEditorSidebar({
           <div className="min-h-[80px] w-full">
 
             {/* ── Background tab ────────────────────────────────────────── */}
-            {activeAddTab === 'background' && addTabs === ADD_TABS && (
+            {activeAddTab === 'background' && !seeThrough && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-lg shadow-sm hover:border-indigo-100 transition-all group">
                   <div className="space-y-0.5">

@@ -64,13 +64,15 @@ export function frameBaseScale(
 }
 
 /**
- * On a see-through layout (printSheet.background 'transparent') the 'border'
- * fill is not drawn: it is "white unless a colour was chosen", and the print
- * leaves it out because nothing can tell the two apart (engine.py). Blur is
- * part of the design and stays.
+ * On a see-through layout (printSheet.background 'transparent') no fill is
+ * drawn behind a photo, as the print draws none (engine.py): the 'border'
+ * fill is "white unless a colour was chosen", and the blur, which is on by
+ * default, would print a solid rectangle behind a logo whose own background
+ * is transparent. The Blur controls are hidden there too; a card keeps
+ * whatever `fillStyle` it carries, it is just not used.
  */
 export function fillStateFor<T extends FrameFillState>(fs: T, seeThrough: boolean): T {
-  return seeThrough && fs.fillStyle === 'border' ? { ...fs, fillStyle: undefined } : fs;
+  return seeThrough && fs.fillStyle ? { ...fs, fillStyle: undefined } : fs;
 }
 
 /**

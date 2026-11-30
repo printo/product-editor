@@ -155,7 +155,10 @@ def test_white_the_customer_never_chose_does_not_print():
         assert img.getpixel((500, 750)) == RED + (255,)
 
 
-def test_blur_fill_still_prints_edge_to_edge():
+def test_blur_does_not_print_either():
+    """Blur Effect is on by default, and behind a logo with a transparent
+    background it would print a solid blurred rectangle. A see-through sheet
+    takes no fill; the editor hides the control."""
     work = tempfile.mkdtemp(prefix="pe-clear-")
     wide = _solid(work, "wide.png", RED, size=(600, 300))
     (out,) = _render(
@@ -163,7 +166,20 @@ def test_blur_fill_still_prints_edge_to_edge():
         frame_transforms=[{"fit_mode": "contain", "fill_style": "blur"}],
     )
     img = Image.open(out)
-    assert img.getpixel((300, 20))[3] == 255
+    assert img.getpixel((300, 450)) == RED + (255,)
+    assert img.getpixel((300, 20))[3] == 0
+    assert img.getpixel((300, 880))[3] == 0
+
+
+def test_blur_still_prints_on_a_layout_without_the_setting():
+    work = tempfile.mkdtemp(prefix="pe-clear-")
+    wide = _solid(work, "wide.png", RED, size=(600, 300))
+    (out,) = _render(
+        work, _layout(printSheet={"mode": "bleed"}), [wide],
+        frame_transforms=[{"fit_mode": "contain", "fill_style": "blur"}],
+    )
+    img = Image.open(out)
+    assert img.mode == "RGB"
     assert _near(img.getpixel((300, 20)), RED)
 
 

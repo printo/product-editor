@@ -48,11 +48,13 @@ describe('fillStateFor — a see-through layout', () => {
     expect(fillStateFor(border, true).fillStyle).toBeUndefined();
   });
 
-  it('keeps the blur, which is part of the design', () => {
-    expect(fillStateFor(blur, true)).toBe(blur);
+  it('drops the blur too: it would print a solid rectangle behind a see-through logo', () => {
+    expect(fillStateFor(blur, true).fillStyle).toBeUndefined();
+    expect(blur.fillStyle).toBe('blur');
   });
 
   it('changes nothing on a layout that prints on white', () => {
     expect(fillStateFor(border, false)).toBe(border);
+    expect(fillStateFor(blur, false)).toBe(blur);
   });
 });

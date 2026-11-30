@@ -700,6 +700,8 @@ class LayoutEngine:
         colour, the paper mat and the 'border' fill are all "white unless
         chosen" and every saved card carries an explicit white, so none of
         them can say "nothing here": on such a sheet they are not drawn.
+        Neither is the blur fill, which is on by default and would print a
+        solid rectangle behind a logo with a transparent background.
 
         background (optional): customer's canvas background colour ('#rrggbb'),
         shown beneath the frames and through any transparent image areas.
@@ -763,7 +765,10 @@ class LayoutEngine:
             pan_y = float(tx.get('offset_y') or 0.0)
             # WYSIWYG per-frame extras (fill sides + caption). Absent for legacy
             # callers, so their output stays byte-identical.
-            fill_style = tx.get('fill_style') or None
+            # A see-through sheet takes no fill: 'border' is white unless
+            # chosen, and a blur would print a solid rectangle behind a logo
+            # whose own background is transparent.
+            fill_style = None if transparent else (tx.get('fill_style') or None)
             caption_text = (tx.get('caption') or '').strip()
             caption_on = bool(tx.get('caption_enabled')) and bool(caption_text)
 
@@ -854,8 +859,6 @@ class LayoutEngine:
                     rel_x <= 0 and rel_y <= 0
                     and rel_x + new_w >= target_w and rel_y + new_h >= target_h
                 )
-                if transparent and fill_style == 'border':
-                    fill_style = None
                 if fill_style and (odd_angle or not covers):
                     self._paint_frame_fill(
                         layer, fill_src if fill_src is not None else img,

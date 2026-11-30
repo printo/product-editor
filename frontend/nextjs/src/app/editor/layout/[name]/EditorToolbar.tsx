@@ -1,5 +1,6 @@
 'use client';
 
+import { transparentBackground } from '@/lib/print-sheet';
 import { useEffect, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
 import { clsx } from 'clsx';
 import { ArrowLeft, Check, Download, Droplets, LayoutTemplate as TemplateIcon, Loader2, Plus, SendHorizonal } from 'lucide-react';
@@ -41,7 +42,7 @@ type Props = {
   embedToken: string | null;
   orderId: string;
   parentOrigin: string;
-  layout: { name?: string; displayName?: string } | null;
+  layout: { name?: string; displayName?: string; printSheet?: unknown } | null;
   layoutName: string;
   files: File[];
   surfaceStates: SurfaceState[];
@@ -209,6 +210,9 @@ export function EditorToolbar({
           {/* Both whole-design toggles rewrite every card, so they wait while
               photos are still being processed: a click mid-processing raced
               the card builder and left some cards blurred and some not. */}
+          {/* No Blur Effect on a product printed on a transparent background:
+              nothing is filled in behind a photo there. */}
+          {!transparentBackground(layout?.printSheet) && (
           <button
             disabled={isProcessing}
             onClick={() => { blurFillUserToggledRef.current = true; setGlobalBlurFill(v => !v); }}
@@ -226,6 +230,7 @@ export function EditorToolbar({
             {/* Icon only between md and lg, where the row is tightest. */}
             <span className="whitespace-nowrap md:hidden lg:inline">Blur Effect</span>
           </button>
+          )}
           {templateCount > 0 && onOpenTemplates && (
             <button
               disabled={isProcessing}

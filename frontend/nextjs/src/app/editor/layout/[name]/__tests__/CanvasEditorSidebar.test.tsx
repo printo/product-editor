@@ -44,6 +44,19 @@ describe('CanvasEditorSidebar — a product printed on a transparent background'
     expect(screen.getByRole('button', { name: 'Text' })).toBeInTheDocument();
   });
 
+  it('offers no Blur Effect either, where every other layout does in Fit', () => {
+    const fit: CanvasItem = { ...canvasWith([]), frames: [{ ...canvasWith([]).frames[0], fitMode: 'contain' }] };
+    setup([], { type: 'frame', index: 0 }, fit, { layout: seeThrough });
+    expect(screen.queryByText('Blur Effect')).toBeNull();
+    expect(screen.getByText('Image Alignment')).toBeInTheDocument();
+  });
+
+  it('keeps Blur Effect in Fit on every other layout', () => {
+    const fit: CanvasItem = { ...canvasWith([]), frames: [{ ...canvasWith([]).frames[0], fitMode: 'contain' }] };
+    setup([], { type: 'frame', index: 0 }, fit);
+    expect(screen.getByText('Blur Effect')).toBeInTheDocument();
+  });
+
   it('keeps the BG tab on every other layout', () => {
     setup([], { type: 'frame', index: 0 });
     expect(screen.getByRole('button', { name: 'BG' })).toBeInTheDocument();
