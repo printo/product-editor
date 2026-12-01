@@ -73,3 +73,74 @@ export function allocateFilesToSurfaces<T extends { def?: { frames?: unknown[] }
     return slice;
   });
 }
+
+type SideLike = {
+  key: string;
+  def?: { frames?: unknown[] } | null;
+  canvases: ReadonlyArray<{ frames: ReadonlyArray<{ originalFile?: File | null; fileId?: string; fileName?: string }> }>;
+};
+
+/**
+ * The customer's own photos on one side, in frame order, each once, and how
+ * many print areas are still free. A side handed one photo for two print
+ * areas shows it in both (planFrameSlots' wrap-around) but holds ONE photo,
+ * so it still has a free area. A side holding a photo that is not on this
+ * device (a lost or never-restored file) is left as it is: it counts as full.
+ */
+export function sidePhotos(side: SideLike): { photos: File[]; open: number } {
+  const capacity = surfaceFrameCount(side.def);
+  const frames = side.canvases[0]?.frames;
+  if (!frames) return { photos: [], open: capacity };
+  if (frames.some(f => !f.originalFile && (f.fileId || f.fileName))) return { photos: [], open: 0 };
+  const photos: File[] = [];
+  for (const f of frames) if (f.originalFile && !photos.includes(f.originalFile)) photos.push(f.originalFile);
+  return { photos, open: Math.max(0, capacity - photos.length) };
+}
+
+/**
+ * Add Photos on a product of separate sides (a set of magnets, a front and a
+ * back): the picked photos go into the free print areas, side by side in
+ * order, and a side's photos already there stay first and untouched. Returns
+ * the full new photo list for each side that was handed something, how many
+ * photos were used (the first ones picked) and whether any side had a photo
+ * before.
+ */
+export function planAddToSides<T extends SideLike>(
+  sides: ReadonlyArray<T>,
+  picked: ReadonlyArray<File>,
+): { filesFor: Map<string, File[]>; used: number; sidesFilled: number; hadPhotos: boolean } {
+  const filesFor = new Map<string, File[]>();
+  let used = 0;
+  let hadPhotos = false;
+  for (const side of sides) {
+    const { photos, open } = sidePhotos(side);
+    if (side.canvases.length > 0) hadPhotos = true;
+    const take = Math.min(open, picked.length - used);
+    if (take <= 0) continue;
+    filesFor.set(side.key, [...photos, ...picked.slice(used, used + take)]);
+    used += take;
+  }
+  return { filesFor, used, sidesFilled: filesFor.size, hadPhotos };
+}
+
+/** Whether every print area of every side holds a photo of its own. */
+export function everySideFull(sides: ReadonlyArray<SideLike>): boolean {
+  return sides.length > 0 && sides.every(s => sidePhotos(s).open === 0);
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The notice after Add Photos on a product of separate sides; null when
+ *  every picked photo was used. */
+export function addToSidesNotice(picked: number, used: number, sidesFilled: number, hadPhotos: boolean): string | null {
+  const left = picked - used;
+  if (left <= 0) return null;
+  if (used === 0) {
+    return 'All your cards already have a photo, so nothing was added. To change one, tap the bin on that card, then tap the empty card.';
+  }
+  const leftOut = `${plural(left, 'photo', 'photos')} didn't fit.`;
+  if (!hadPhotos) {
+    return `We used the first ${used === 1 ? 'photo' : `${used} photos`} you picked. ${leftOut}`;
+  }
+  return `We added ${plural(used, 'photo', 'photos')} to the empty ${sidesFilled === 1 ? 'card' : 'cards'}. ${leftOut} To change a photo, tap the bin on that card, then tap the empty card.`;
+}

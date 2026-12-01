@@ -47,7 +47,7 @@ export type FileIdOf = (file: File) => string | undefined;
 export function useAutosaveAndRestore({
   layout, layoutLoading, layoutName, orderId, apiBase, getAuthHeaders, normalizedLayoutState,
   canvases, setCanvases, setFiles, surfaceStatesRef, setSurfaceStates, activeSurfaceKey, activeSurfaceKeyRef, setActiveSurfaceKey,
-  frontCoverCanvases, backCoverCanvases,
+  frontCoverCanvases, backCoverCanvases, surfaceStates,
   setGlobalFitMode, setGlobalBlurFill, getFileUrl, skipNextGenerateRef,
   isCalendarProduct, calendarTheme, setCalendarTheme, calendarType, setCalendarType, genzPalette, setGenzPalette,
   calendarCells, setCalendarCells, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPagesRef, setBookHiddenPages,
@@ -67,6 +67,8 @@ export function useAutosaveAndRestore({
   /** A calendar's cover sheets' cards; a change saves the design (see the cover trigger). */
   frontCoverCanvases?: CanvasItem[];
   backCoverCanvases?: CanvasItem[];
+  /** Every side, so a change to a side other than the page's own is saved too. */
+  surfaceStates?: SurfaceState[];
   setSurfaceStates: Setter<SurfaceState[]>;
   activeSurfaceKey: string;
   activeSurfaceKeyRef: Ref<string>;
@@ -373,6 +375,26 @@ export function useAutosaveAndRestore({
     return cancelAutosave;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frontCoverCanvases, backCoverCanvases]);
+
+  // Trigger: a side other than the page's own. A product of separate sides
+  // fills a side's photo without making it the page's side (Add Photos into
+  // the empty sides, or the picker opened by tapping an empty side), so that
+  // never touches `canvases`; without this it stayed unsaved until the next
+  // edit of the page's side. No cleanup: a re-run that saves nothing must not
+  // cancel a save another trigger has scheduled.
+  const sideCanvasesRef = useRef<CanvasItem[][] | null>(null);
+  useEffect(() => {
+    if (!surfaceStates || surfaceStates.length < 2) return;
+    const now = surfaceStates.map(s => s.canvases);
+    const before = sideCanvasesRef.current;
+    sideCanvasesRef.current = now;
+    if (!before || !orderId || !layout || !restoreSettled || isRestoringRef.current) return;
+    const activeKey = activeSurfaceKeyRef.current;
+    const changed = now.length !== before.length
+      || surfaceStates.some((s, i) => s.key !== activeKey && now[i] !== before[i]);
+    if (changed) scheduleAutosave();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surfaceStates]);
 
   // Trigger: the template choice. Picking one before any photo (the picker
   // is the first step on a fresh design) touches no canvas, so without this

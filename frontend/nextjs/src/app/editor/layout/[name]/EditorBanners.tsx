@@ -13,6 +13,9 @@ type Props = {
   storageBlocked: boolean;
   setStorageBlocked: Dispatch<SetStateAction<boolean>>;
   uploadWarning: string | null;
+  /** What Add Photos left out on a product of separate sides (useFileIntake). */
+  sidesNotice?: string | null;
+  onDismissSidesNotice?: () => void;
   setUploadWarning: Dispatch<SetStateAction<string | null>>;
   colorWarning: string | null;
   setColorWarning: Dispatch<SetStateAction<string | null>>;
@@ -34,7 +37,7 @@ const STORAGE_FULL_TEXT = "This device's storage is full, so your photos can't b
  *  upload, colour and unsupported-file warnings, and the under-quantity banner. */
 export function EditorBanners({
   swapSource, setSwapSource, persistDegraded, setPersistDegraded, storageBlocked, setStorageBlocked,
-  uploadWarning, setUploadWarning, colorWarning, setColorWarning, unsupportedWarning, setUnsupportedWarning,
+  uploadWarning, sidesNotice = null, onDismissSidesNotice, setUploadWarning, colorWarning, setColorWarning, unsupportedWarning, setUnsupportedWarning,
   qtyUnder, setQtyUnder, headerHeight, toolbarHeight, setShowAutoFillPicker, setPickerSelected, uploadInputRef,
 }: Props) {
   // Read out by the page's announcer (lib/announcer.tsx): a banner that mounts
@@ -43,6 +46,7 @@ export function EditorBanners({
   useAnnounceWhen(swapSource ? 'Tap another photo to swap' : null);
   useAnnounceWhen(storageBlocked ? STORAGE_BLOCKED_TEXT : persistDegraded ? STORAGE_FULL_TEXT : null);
   useAnnounceWhen(uploadWarning);
+  useAnnounceWhen(sidesNotice);
   useAnnounceWhen(colorWarning ? `CMYK to RGB colour shift. ${colorWarning}` : null);
   useAnnounceWhen(unsupportedWarning ? `Unsupported file. ${unsupportedWarning}` : null);
   useAnnounceWhen(qtyUnder ? `${qtyUnder.uploaded} of ${qtyUnder.needed} images uploaded. Upload ${qtyUnder.needed - qtyUnder.uploaded} more photo${qtyUnder.needed - qtyUnder.uploaded !== 1 ? 's' : ''}, or repeat from the images already uploaded.` : null);
@@ -81,8 +85,21 @@ export function EditorBanners({
           </button>
         </div>
       )}
+      {sidesNotice && !uploadWarning && (
+        // Normal case and a readable size: it says which photos were left out
+        // and what to do instead, so it has to be read, not glanced at.
+        <div className="fixed top-24 right-4 left-4 sm:left-auto sm:right-8 z-[200000] sm:max-w-sm bg-white/95 backdrop-blur-2xl border border-amber-300/60 p-1.5 pl-4 rounded-xl shadow-2xl shadow-amber-900/10 flex items-start gap-3 group">
+          <div className="w-7 h-7 mt-1 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-3.5 h-3.5" />
+          </div>
+          <span className="flex-1 text-sm font-medium text-amber-950 leading-snug py-1.5">{sidesNotice}</span>
+          <button onClick={() => onDismissSidesNotice?.()} aria-label="Dismiss notice" className="p-2 hover:bg-amber-50 rounded-lg transition-all shrink-0">
+            <X className="w-3.5 h-3.5 text-amber-500" />
+          </button>
+        </div>
+      )}
       {colorWarning && (
-        <div className={`fixed ${uploadWarning ? 'top-44' : 'top-24'} right-8 z-[200001] max-w-sm bg-white/90 backdrop-blur-2xl border border-orange-300/60 p-1.5 pl-4 rounded-xl shadow-2xl shadow-orange-900/10 flex items-start gap-3 group`}>
+        <div className={`fixed ${uploadWarning || sidesNotice ? 'top-44' : 'top-24'} right-8 z-[200001] max-w-sm bg-white/90 backdrop-blur-2xl border border-orange-300/60 p-1.5 pl-4 rounded-xl shadow-2xl shadow-orange-900/10 flex items-start gap-3 group`}>
           <div className="w-7 h-7 mt-0.5 rounded-lg bg-orange-500/10 text-orange-600 flex items-center justify-center shrink-0">
             <span className="text-[13px] font-black">⚠</span>
           </div>

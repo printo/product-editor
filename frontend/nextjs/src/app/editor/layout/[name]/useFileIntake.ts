@@ -1,7 +1,7 @@
 'use client';
 
 import { sideCount } from '@/lib/calendar-covers';
-import { useRef, useState, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
 import type React from 'react';
 import { convertAndPartitionFiles, convertHeicFileIfNeeded, isHeicFile } from '@/lib/heic-convert';
 import { detectJpegColorSpace, isImageComplete } from '@/lib/image-utils';
@@ -11,7 +11,7 @@ import { resolvePageCount, type BookLayoutLike } from '@/lib/book-layout';
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { reconcilePageCount } from './book-pages';
 import { countCanvasesLosingEdits } from './canvas-merge';
-import { allocateFilesToSurfaces, surfaceFrameCount, totalSurfaceCapacity } from './surface-allocation';
+import { addToSidesNotice, allocateFilesToSurfaces, planAddToSides, sidePhotos, surfaceFrameCount, totalSurfaceCapacity } from './surface-allocation';
 import type { CanvasItem, FitMode, SurfaceState } from './types';
 import type { SavedTemplate } from './layout-template';
 
@@ -35,7 +35,7 @@ export function useFileIntake({
   bookHiddenPagesRef, bookOverflowDecidedRef, pendingBookOverflow, setPendingBookOverflow, orderQty, qtyUnder, setQtyUnder,
   intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache, generateCanvasesForLayout, skipNextGenerateRef,
   expandPdfPages, serverHeicConvert, setHeicConverting, setIsProcessing, setError, setColorWarning, setUploadWarning,
-  setUnsupportedWarning, templateRef,
+  setUnsupportedWarning, templateRef, activeSurfaceKeyRef,
 }: {
   layout: any;
   files: File[];
@@ -74,6 +74,8 @@ export function useFileIntake({
   setColorWarning: Setter<string | null>;
   setUploadWarning: Setter<string | null>;
   setUnsupportedWarning: Setter<string | null>;
+  /** The page's side as it is now (the prop is the side when the pick began). */
+  activeSurfaceKeyRef?: Ref<string>;
   /** The layout template in force; its decoration never counts as an edit to lose. */
   templateRef?: Ref<SavedTemplate | null>;
 }) {
@@ -89,6 +91,18 @@ export function useFileIntake({
   // held pending the customer's Keep-anyway / Remove decision (see handleFileChange).
   const [pendingTruncated, setPendingTruncated] = useState<{ all: File[]; bad: File[] } | null>(null);
   const [showAutoFillPicker, setShowAutoFillPicker] = useState(false);
+  // What Add Photos did on a product of separate sides, when some photos were
+  // left out. Its own notice and its own timer: the upload warning's 5 s
+  // timers from earlier picks would cut it short.
+  const [sidesNotice, setSidesNotice] = useState<string | null>(null);
+  const sidesNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showSidesNotice = (text: string | null) => {
+    if (sidesNoticeTimerRef.current) clearTimeout(sidesNoticeTimerRef.current);
+    sidesNoticeTimerRef.current = null;
+    setSidesNotice(text);
+    if (text) sidesNoticeTimerRef.current = setTimeout(() => setSidesNotice(null), 15000);
+  };
+  useEffect(() => () => { if (sidesNoticeTimerRef.current) clearTimeout(sidesNoticeTimerRef.current); }, []);
   const [pickerSelected, setPickerSelected] = useState<Set<number>>(new Set());
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -118,11 +132,10 @@ export function useFileIntake({
     // is meant to APPEND onto whatever's already on the canvas, filling the
     // next empty frame slots and spilling into new canvases once the current
     // one is full — not replace canvas 1's photo with whatever was just
-    // picked. Multi-surface layouts are excluded: a pick there re-deals the
-    // whole selection across the surfaces (one photo per print area, see
-    // allocateFilesToSurfaces) rather than appending onto a "next canvas",
-    // because each surface is a fixed physical side, not an extendable page
-    // run. Picking again therefore still REPLACES the whole product's photos.
+    // picked. Multi-surface layouts are excluded: each surface is a fixed
+    // physical side, not an extendable page run, so the new pick alone is
+    // handed on. A product of separate sides puts it into the free print
+    // areas only (addToOpenSides); a book still re-deals every page.
     const allFiles = sideCount(surfaceStates) > 1 ? newlyPicked : [...files, ...newlyPicked];
 
     // Catch truncated / incomplete photos up-front. A file cut off during
@@ -151,6 +164,10 @@ export function useFileIntake({
   // separate setBookPageCount + re-render) or this run would still see the
   // pre-extend page count.
   const processSelectedFiles = async (allFiles: File[], extendToPageCount?: number) => {
+    if (sideCount(surfaceStates) > 1 && !isBookProduct && normalizedLayoutState) {
+      await addToOpenSides(allFiles);
+      return;
+    }
     // Revoke any URLs from the previous batch — start the new selection clean.
     createdObjectURLs.current.forEach(url => URL.revokeObjectURL(url));
     createdObjectURLs.current.clear();
@@ -296,6 +313,75 @@ export function useFileIntake({
     setFiles(allFiles);
   };
 
+  // ── Add Photos on a product of separate sides ─────────────────────────────
+  // A set of magnets, a front and a back: the pick goes into the print areas
+  // that have no photo of their own yet, side by side in order, and a side's
+  // photos already there are never touched. Re-dealing the pick over every
+  // side used to empty the customer's other sides with no warning
+  // (2026-12-01). What does not fit is left out (decision: Kannan) and the
+  // notice says how to change a side's photo instead. Nothing here revokes
+  // object URLs: the other sides' photos and added images still use theirs.
+  const addToOpenSides = async (picked: File[]) => {
+    const plan = planAddToSides(surfaceStates, picked);
+    showSidesNotice(addToSidesNotice(picked.length, plan.used, plan.sidesFilled, plan.hadPhotos));
+    if (plan.used === 0) return;
+    const used = picked.slice(0, plan.used);
+
+    setColorWarning(null);
+    const colorSpaces = await Promise.all(used.map(f => detectJpegColorSpace(f)));
+    const cmykFiles = used.filter((_, i) => colorSpaces[i] === 'CMYK');
+    if (cmykFiles.length > 0) {
+      setColorWarning(
+        `${cmykFiles.length === 1 ? `"${cmykFiles[0].name}"` : `${cmykFiles.length} files`} use CMYK colour (ISOCoated). Colours may shift — convert to sRGB for accurate on-screen preview.`
+      );
+    }
+
+    setIsProcessing(true);
+    setError(null);
+    const built = new Map<string, { files: File[]; canvases: CanvasItem[] }>();
+    for (const s of surfaceStates) {
+      const sideFiles = plan.filesFor.get(s.key);
+      if (!sideFiles) continue;
+      const surfaceLayout = {
+        ...normalizedLayoutState!._raw,
+        canvas: s.def.canvas,
+        frames: s.def.frames,
+        maskUrl: s.def.maskUrl,
+        maskOnExport: s.def.maskOnExport,
+        frameMaskUrl: s.def.frameMaskUrl,
+        artworkMaskUrl: s.def.artworkMaskUrl,
+      };
+      // A part-filled side keeps its photo's edits: the identity merge reuses
+      // them for the photo already there.
+      const canvases = await generateCanvasesForLayout(surfaceLayout, sideFiles, s.globalFitMode, s.canvases);
+      built.set(s.key, { files: sideFiles, canvases });
+    }
+    // Written only to the sides this pick filled, and only while they still
+    // hold the photos planned on: a side that gained a photo meanwhile (its
+    // own picker, a second pick) is left as it now is.
+    const plannedPhotos = new Map(surfaceStates.map(s => [s.key, sidePhotos(s).photos]));
+    const unchanged = (s: SurfaceState) => {
+      const was = plannedPhotos.get(s.key) ?? [];
+      const now = sidePhotos(s).photos;
+      return now.length === was.length && now.every((f, i) => f === was[i]) && (s.canvases.length > 0) === (was.length > 0);
+    };
+    setSurfaceStates(prev => prev.map(s => {
+      const next = built.get(s.key);
+      return next && unchanged(s) ? { ...s, ...next } : s;
+    }));
+    // The page's own side, read now (the customer may have opened another
+    // side while the photos were drawn), takes its new cards directly.
+    const activeKey = activeSurfaceKeyRef?.current ?? activeSurfaceKey;
+    const active = built.get(activeKey);
+    const activeNow = surfaceStatesRef.current.find(s => s.key === activeKey);
+    if (active && activeNow && unchanged({ ...activeNow, canvases: canvasesRef.current })) {
+      skipNextGenerateRef.current = true;
+      setFiles(active.files);
+      setCanvases(active.canvases);
+    }
+    setIsProcessing(false);
+  };
+
   // ── Per-frame photo replace (Phase 3) ─────────────────────────────────────
   // Replaces exactly one frame slot's File; the identity merge in the
   // generators recomputes just that slot (fresh orientation + smartcrop, no
@@ -436,6 +522,7 @@ export function useFileIntake({
 
   return {
     pendingOverFiles, setPendingOverFiles, pendingRepick, setPendingRepick, replacePhotoInputRef,
+    sidesNotice, dismissSidesNotice: () => showSidesNotice(null),
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
     handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles,

@@ -145,7 +145,9 @@ describe('useFileIntake — Add Photos', () => {
     expect(result.current.surfaceStates.map(s => names(s.files))).toEqual([['f.jpg'], ['b.jpg']]);
     expect(names(result.current.files)).toEqual(['b.jpg']);
     expect(result.current.canvases[0].dataUrl).toBe('data:b.jpg');
-    expect(result.current.uploadWarning).toBe('Only 2 images were selected.');
+    // A first pick into a blank design: how many were used, no advice about the bin.
+    expect(result.current.sidesNotice).toBe("We used the first 2 photos you picked. 1 photo didn't fit.");
+    expect(result.current.uploadWarning).toBeNull();
     expect(result.current.isProcessing).toBe(false);
   });
 });

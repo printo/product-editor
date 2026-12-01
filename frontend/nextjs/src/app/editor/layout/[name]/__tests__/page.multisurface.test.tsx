@@ -13,7 +13,7 @@
  */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FakeBackend, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
+import { BOOK_LAYOUT, FakeBackend, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
 import type { CanvasItem } from '../types';
 
 jest.setTimeout(30000);
@@ -219,4 +219,156 @@ it('choosing an empty side inside the canvas editor keeps the editor open and fi
   await user.upload(replaceInput, makePhoto('two.jpg'));
   await waitFor(() => expect(within(sideCard(2)).getByRole('img')).toBeInTheDocument());
   expect(mockModalMounts.at(-1)?.surface).toBe('magnet_1');
+});
+
+
+// ── Add Photos on a product of separate sides ─────────────────────────────
+// It used to deal the new pick out from the first side again and empty every
+// other side, with no warning (2026-12-01). Now it fills only the free print
+// areas and leaves out what does not fit, saying so (decision: Kannan).
+
+type SavedState = { surfaces?: Array<{ key: string; canvases: Array<{ frames: Array<{ fileName?: string; rotation?: number }> }> }> };
+const lastSaved = (): SavedState | undefined =>
+  (backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').at(-1)?.body as { editor_state?: SavedState })?.editor_state;
+/** Which photo is in each print area of each side, as the autosave last wrote it. */
+function savedPhotos(): Record<string, Array<string | null>> {
+  return Object.fromEntries((lastSaved()?.surfaces ?? []).map(s => [s.key, s.canvases[0]?.frames.map(f => f.fileName ?? null) ?? []]));
+}
+const FULL = 'All your cards already have a photo, so nothing was added. To change one, tap the bin on that card, then tap the empty card.';
+
+async function addPhotos(...names: string[]) {
+  await userEvent.setup().upload(photoInput(), names.map(n => makePhoto(n)));
+}
+async function editorReady() {
+  renderEditor();
+  await waitFor(() => expect(backend.callsTo('editor/init')).toHaveLength(1));
+  await waitFor(() => expect(photoInput()).toBeTruthy());
+}
+
+describe('Add Photos on a set of magnets', () => {
+  it('fills the empty magnets and leaves the filled one alone', async () => {
+    await oneSideFilled();
+    await addPhotos('two.jpg', 'three.jpg');
+    await waitFor(() => expect(savedPhotos()).toEqual({
+      magnet_1: ['one.jpg'], magnet_2: ['two.jpg'], magnet_3: ['three.jpg'], magnet_4: [],
+    }), { timeout: 8000 });
+    expect(screen.queryByText(/didn't fit|nothing was added/i)).toBeNull();
+  });
+
+  it('with more photos than empty magnets, adds what fits and says what was left out', async () => {
+    await oneSideFilled();
+    await addPhotos('two.jpg', 'three.jpg', 'four.jpg', 'five.jpg');
+    expect(await screen.findByText(
+      "We added 3 photos to the empty cards. 1 photo didn't fit. To change a photo, tap the bin on that card, then tap the empty card.",
+    )).toBeInTheDocument();
+    await waitFor(() => expect(savedPhotos()).toEqual({
+      magnet_1: ['one.jpg'], magnet_2: ['two.jpg'], magnet_3: ['three.jpg'], magnet_4: ['four.jpg'],
+    }), { timeout: 8000 });
+  });
+
+  it('a first pick of too many photos uses the first ones, with no advice about the bin', async () => {
+    await editorReady();
+    await addPhotos('a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg');
+    expect(await screen.findByText("We used the first 4 photos you picked. 2 photos didn't fit.")).toBeInTheDocument();
+    await waitFor(() => expect(savedPhotos()).toEqual({
+      magnet_1: ['a.jpg'], magnet_2: ['b.jpg'], magnet_3: ['c.jpg'], magnet_4: ['d.jpg'],
+    }), { timeout: 8000 });
+  });
+
+  it('once every magnet has a photo, the Add Photos box is no longer a picker, and a pick changes nothing', async () => {
+    await oneSideFilled();
+    expect(screen.getByRole('button', { name: /Add Photos/i })).toBeInTheDocument();
+    await addPhotos('two.jpg', 'three.jpg', 'four.jpg');
+    await waitFor(() => expect(savedPhotos().magnet_4).toEqual(['four.jpg']), { timeout: 8000 });
+    expect(screen.queryByRole('button', { name: /Add Photos/i })).toBeNull();
+    expect(screen.getByText('Every card has a photo')).toBeInTheDocument();
+    const putsBefore = backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').length;
+
+    // The hidden input is still on the page (the empty state and drop use it).
+    await addPhotos('six.jpg', 'seven.jpg');
+    expect(await screen.findByText(FULL)).toBeInTheDocument();
+    await new Promise(r => setTimeout(r, 2500));
+    expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').length).toBe(putsBefore);
+    for (const n of [1, 2, 3, 4]) expect(within(sideCard(n)).getByRole('img')).toBeInTheDocument();
+  });
+
+  it('the side last opened in the editor keeps its edits when it is not given a photo', async () => {
+    await oneSideFilled();
+    const user = userEvent.setup();
+    // Open Magnet 1 (makes it the page's side), close, then turn it.
+    await user.click(sideCard(1));
+    await screen.findByRole('dialog', { name: 'canvas editor' });
+    await user.keyboard('{Escape}');
+    await user.click(within(sideColumn(1)).getByTitle('Rotate 90°'));
+    await waitFor(() => expect(lastSaved()?.surfaces?.find(s => s.key === 'magnet_1')?.canvases[0].frames[0].rotation).toBe(90), { timeout: 8000 });
+
+    await addPhotos('two.jpg');
+    await waitFor(() => expect(savedPhotos().magnet_2).toEqual(['two.jpg']), { timeout: 8000 });
+    const m1 = lastSaved()?.surfaces?.find(s => s.key === 'magnet_1')?.canvases[0].frames[0];
+    expect(m1?.fileName).toBe('one.jpg');
+    expect(m1?.rotation).toBe(90);
+  });
+
+  it('a magnet whose photo is not on this device is left alone', async () => {
+    const lostFrame = { id: 0, originalFile: null, fileId: 'f-lost', fileName: 'lost.jpg', fileSize: 1000, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover' };
+    backend.savedEditorState = {
+      layoutName: LAYOUT_NAME, activeSurfaceKey: 'magnet_1', template: null,
+      surfaces: [
+        { key: 'magnet_1', canvases: [{ id: 0, frames: [lostFrame], overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null }], globalFitMode: 'cover' },
+        { key: 'magnet_2', canvases: [], globalFitMode: 'cover' },
+        { key: 'magnet_3', canvases: [], globalFitMode: 'cover' },
+        { key: 'magnet_4', canvases: [], globalFitMode: 'cover' },
+      ],
+    };
+    await editorReady();
+    await waitFor(() => expect(sideCard(1)).toHaveAccessibleName('Edit Magnet 1'));
+    await addPhotos('new.jpg');
+    await waitFor(() => expect(savedPhotos().magnet_2).toEqual(['new.jpg']), { timeout: 8000 });
+    expect(savedPhotos().magnet_1).toEqual(['lost.jpg']);
+  });
+});
+
+it('a front and back product: the second pick goes on the back', async () => {
+  backend.layout = {
+    name: LAYOUT_NAME, displayName: 'Card', type: 'product',
+    surfaces: [
+      { key: 'front', label: 'Front', canvas: square, frames: [{ id: 'f', x: 0, y: 0, width: 1, height: 1 }] },
+      { key: 'back', label: 'Back', canvas: square, frames: [{ id: 'b', x: 0, y: 0, width: 1, height: 1 }] },
+    ],
+  };
+  await editorReady();
+  await addPhotos('front.jpg');
+  await waitFor(() => expect(savedPhotos()).toEqual({ front: ['front.jpg'], back: [] }), { timeout: 8000 });
+  await addPhotos('back.jpg');
+  await waitFor(() => expect(savedPhotos()).toEqual({ front: ['front.jpg'], back: ['back.jpg'] }), { timeout: 8000 });
+});
+
+it('a side with two print areas given one photo still takes a second', async () => {
+  backend.layout = {
+    name: LAYOUT_NAME, displayName: 'Pair', type: 'product',
+    surfaces: [
+      { key: 'pair', label: 'Pair', canvas: square, frames: [
+        { id: 'l', x: 0, y: 0, width: 0.5, height: 1 }, { id: 'r', x: 0.5, y: 0, width: 0.5, height: 1 },
+      ] },
+      { key: 'single', label: 'Single', canvas: square, frames: [{ id: 's', x: 0, y: 0, width: 1, height: 1 }] },
+    ],
+  };
+  await editorReady();
+  await addPhotos('one.jpg');
+  // One photo for two areas shows in both until a second arrives.
+  await waitFor(() => expect(savedPhotos()).toEqual({ pair: ['one.jpg', 'one.jpg'], single: [] }), { timeout: 8000 });
+  await addPhotos('two.jpg');
+  await waitFor(() => expect(savedPhotos()).toEqual({ pair: ['one.jpg', 'two.jpg'], single: [] }), { timeout: 8000 });
+  expect(screen.queryByText(/didn't fit|nothing was added/i)).toBeNull();
+});
+
+it('a book still re-deals every page on Add Photos (unchanged on purpose)', async () => {
+  backend.layout = { ...BOOK_LAYOUT, name: LAYOUT_NAME } as unknown as Record<string, unknown>;
+  await editorReady();
+  await addPhotos('a.jpg', 'b.jpg');
+  await waitFor(() => expect(savedPhotos().cover).toEqual(['a.jpg']), { timeout: 8000 });
+  await addPhotos('c.jpg');
+  await waitFor(() => expect(savedPhotos().cover).toEqual(['c.jpg']), { timeout: 8000 });
+  expect(Object.values(savedPhotos()).flat()).not.toContain('b.jpg');
+  expect(screen.queryByText(/didn't fit|nothing was added/i)).toBeNull();
 });
