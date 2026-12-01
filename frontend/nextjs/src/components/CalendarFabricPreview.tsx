@@ -20,6 +20,7 @@
 
 import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { Canvas, Rect, FabricText, FabricImage, type FabricObject } from 'fabric';
+import { maskFileUrl } from '@/lib/svg-mask-size';
 import {
   createCenterGuides,
   createGridLines,
@@ -554,15 +555,23 @@ export function CalendarFabricPreview({
     const existing = fc.getObjects().find((o: any) => o.__calPreview && o.__fabricEditor === 'mask');
     if (existing) fc.remove(existing);
 
-    const src = maskFile ? URL.createObjectURL(maskFile) : maskUrl ?? null;
-    if (!src) return;
+    if (!maskFile && !maskUrl) return;
 
     const scale = getScale();
     const cw = widthMm * scale;
     const ch = heightMm * scale;
 
-    FabricImage.fromURL(src).then((img) => {
-      if (!fabricRef.current) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    (maskFile ? maskFileUrl(maskFile) : Promise.resolve(maskUrl as string)).then((src) => {
+      if (maskFile) objectUrl = src;
+      if (cancelled) {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        return null;
+      }
+      return FabricImage.fromURL(src);
+    }).then((img) => {
+      if (!img || cancelled || !fabricRef.current) return;
       img.scaleToWidth(cw);
       img.scaleToHeight(ch);
       img.set({ left: 0, top: 0, originX: 'left', originY: 'top',
@@ -574,7 +583,8 @@ export function CalendarFabricPreview({
     }).catch(() => {/* silently ignore broken URLs */});
 
     return () => {
-      if (maskFile && src) URL.revokeObjectURL(src);
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [maskFile, maskUrl, widthMm, heightMm, getScale]);
 
