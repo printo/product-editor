@@ -3,7 +3,7 @@
 import type React from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { clsx } from 'clsx';
-import { AlertTriangle, ArrowLeftRight, Droplets, ImagePlus, Layout, Loader2, Maximize, Pencil, RotateCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Droplets, ImagePlus, Layout, Loader2, Maximize, Pencil, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { LazyImg } from '@/components/LazyImg';
 import type { LowDpiFrame } from '@/lib/dpi-utils';
 import { FEW_CARDS, activatesCard, canvasCardWidthClass, canvasCardStyle, isLostLocalImage, photoZoneOf, surfaceCardStyle } from './editor-utils';
@@ -144,6 +144,11 @@ export function SurfaceCard({
     const cw = surface.def.canvas?.width || 1200;
     const ch = surface.def.canvas?.height || 1800;
     const surfaceCanvas = surface.canvases[0] || null;
+    // A side with no photo yet: tapping it opens the photo picker for that side
+    // (useCardActions' onEmptySide), so it says "Add photo", always visible
+    // (a phone shows no hover), and carries none of the photo actions.
+    const isEmpty = !surfaceCanvas;
+    const sideName = surface.label || surface.key;
     const fewSides = sideCount <= FEW_CARDS;
     const rail = (
       <div className={railBelow ? QUICK_ROW_CLASS : QUICK_RAIL_CLASS}>
@@ -243,7 +248,7 @@ export function SurfaceCard({
       >
         <div className="flex items-center justify-between px-1">
           <h3 className="text-xs font-black text-slate-900 uppercase tracking-tight truncate">{surface.label}</h3>
-          <button onClick={() => openEditor(0, surface.key)} className="touch-hit [--touch-hit:-11px_-6px] text-[9px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-100 uppercase tracking-wide">Edit</button>
+          <button onClick={() => openEditor(0, surface.key)} className="touch-hit [--touch-hit:-11px_-6px] text-[9px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-100 uppercase tracking-wide">{isEmpty ? 'Add' : 'Edit'}</button>
         </div>
         <div className={clsx(
           "bg-white rounded-xl border-2 transition-all overflow-hidden cursor-pointer group/card relative",
@@ -253,7 +258,7 @@ export function SurfaceCard({
         )} onClick={() => handleCardClick(0, surface.key)}
           role="button"
           tabIndex={0}
-          aria-label={`Edit ${surface.label || surface.key}`}
+          aria-label={isEmpty ? `Add a photo to ${sideName}` : `Edit ${sideName}`}
           onKeyDown={(e) => { if (activatesCard(e)) { e.preventDefault(); handleCardClick(0, surface.key); } }}
         >
           <div
@@ -269,8 +274,15 @@ export function SurfaceCard({
             onPointerCancel={handlePanEnd}
           >
             <div className="absolute inset-0 group/photo">
-              {surfaceCanvas?.dataUrl ? <img src={surfaceCanvas.dataUrl} className="absolute inset-0 w-full h-full object-fill" alt={surface.label} /> : <div className="absolute inset-0 flex items-center justify-center text-slate-300"><Layout className="w-10 h-10 opacity-20" /></div>}
-              {!repositionMode && <EditHint />}
+              {isEmpty ? (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-indigo-600">
+                  <span className="flex items-center justify-center w-10 h-10 rounded-full bg-white shadow-sm ring-1 ring-indigo-100 group-hover/card:bg-indigo-50 transition-colors">
+                    <Plus className="w-5 h-5" aria-hidden />
+                  </span>
+                  <span className="text-[11px] font-bold uppercase tracking-wide">Add photo</span>
+                </div>
+              ) : surfaceCanvas.dataUrl ? <img src={surfaceCanvas.dataUrl} className="absolute inset-0 w-full h-full object-fill" alt={surface.label} /> : <div className="absolute inset-0 flex items-center justify-center text-slate-300"><Layout className="w-10 h-10 opacity-20" /></div>}
+              {!repositionMode && !isEmpty && <EditHint />}
             </div>
 
             {restoreNote(surfaceCanvas, `${surface.key}:0`, restoreProps) ?? (surfaceCanvas?.frames.some(f => (f.fileId || f.fileName) && !f.originalFile) ? (
@@ -317,9 +329,9 @@ export function SurfaceCard({
               </div>
             ))}
 
-            {!railBelow && rail}
+            {!railBelow && !isEmpty && rail}
           </div>
-          {railBelow && rail}
+          {railBelow && !isEmpty && rail}
           <div className="px-3 py-2 flex items-center justify-between bg-white border-t border-slate-50">
             <span className="text-[10px] font-bold text-slate-500">{surface.def.canvas?.widthMm}×{surface.def.canvas?.heightMm}mm</span>
           </div>

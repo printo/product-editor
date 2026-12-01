@@ -112,7 +112,8 @@ beforeEach(() => {
   mockModalMounts.length = 0;
 });
 
-const sideCard = (n: number) => screen.getByRole('button', { name: `Edit Magnet ${n}` });
+const sideCard = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Edit|Add a photo to) Magnet ${n}$`) });
+const sideColumn = (n: number) => sideCard(n).closest('div.shrink-0') as HTMLElement;
 const photoInput = () => document.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
 
 async function oneSideFilled() {
@@ -125,6 +126,15 @@ async function oneSideFilled() {
 
 it('choosing an empty side keeps every side on screen and asks for its photo', async () => {
   await oneSideFilled();
+  // An empty side says what tapping it does, and offers no photo actions.
+  expect(screen.getByRole('button', { name: 'Add a photo to Magnet 2' })).toHaveTextContent(/Add photo/i);
+  expect(within(sideColumn(2)).getByRole('button', { name: 'Add' })).toBeInTheDocument();
+  expect(within(sideColumn(2)).queryByTitle('Remove Photo')).toBeNull();
+  expect(within(sideColumn(2)).queryByTitle('Rotate 90°')).toBeNull();
+  // A side with a photo is unchanged.
+  expect(screen.getByRole('button', { name: 'Edit Magnet 1' })).toBeInTheDocument();
+  expect(within(sideColumn(1)).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  expect(within(sideColumn(1)).getByTitle('Remove Photo')).toBeInTheDocument();
   const user = userEvent.setup();
   const replaceInput = document.querySelector<HTMLInputElement>('input[type="file"]:not([multiple])')!;
   const pick = jest.spyOn(replaceInput, 'click');
@@ -157,11 +167,11 @@ it('removing the photo of the side last edited keeps the other sides on screen',
   await user.click(sideCard(3));
   await screen.findByRole('dialog', { name: 'canvas editor' });
   await user.keyboard('{Escape}');
-  const magnet3 = sideCard(3).closest('div.shrink-0') as HTMLElement;
-  await user.click(within(magnet3).getByTitle('Remove Photo'));
+  await user.click(within(sideColumn(3)).getByTitle('Remove Photo'));
   await user.click(await screen.findByRole('button', { name: 'Remove' }));
 
-  await waitFor(() => expect(within(sideCard(3)).queryByRole('img')).toBeNull());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Add a photo to Magnet 3' })).toBeInTheDocument());
+  expect(within(sideCard(3)).queryByRole('img')).toBeNull();
   for (const n of [1, 2, 3, 4]) expect(sideCard(n)).toBeInTheDocument();
   expect(within(sideCard(1)).getByRole('img')).toBeInTheDocument();
 });
@@ -189,4 +199,24 @@ it('the canvas editor always opens at the size of the side it edits', async () =
     expect(`${m.width}x${m.height}`).toBe(sizeOf[m.surface]);
     expect(m.card.frames[0].originalFile?.name).toBe(m.surface === 'magnet_1' ? 'one.jpg' : 'four.jpg');
   }
+});
+
+it('choosing an empty side inside the canvas editor keeps the editor open and fills that side', async () => {
+  await oneSideFilled();
+  const user = userEvent.setup();
+  const replaceInput = document.querySelector<HTMLInputElement>('input[type="file"]:not([multiple])')!;
+  const pick = jest.spyOn(replaceInput, 'click');
+
+  await user.click(sideCard(1));
+  await screen.findByRole('dialog', { name: 'canvas editor' });
+  await user.click(screen.getByRole('button', { name: 'Side Magnet 2' }));
+
+  // The editor stays on Magnet 1 (its unsaved edits are not thrown away)...
+  expect(pick).toHaveBeenCalled();
+  expect(screen.getByRole('dialog', { name: 'canvas editor' })).toBeInTheDocument();
+  expect(mockModalMounts.at(-1)?.surface).toBe('magnet_1');
+  // ...and the picked photo lands on Magnet 2 behind it.
+  await user.upload(replaceInput, makePhoto('two.jpg'));
+  await waitFor(() => expect(within(sideCard(2)).getByRole('img')).toBeInTheDocument());
+  expect(mockModalMounts.at(-1)?.surface).toBe('magnet_1');
 });
