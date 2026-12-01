@@ -2,8 +2,9 @@
  * `?edit=<layout>` opens the editor on that layout; with `&import=1` and an
  * import under way for it, the editor also shows the design's pictures and
  * Save carries the import on. Read once and taken off the address;
- * useEditInAddress puts `?edit=` back while that layout stays open (without
- * `import=1`, so a reload reopens the layout but not the import).
+ * useEditInAddress puts it back while that layout stays open, so a reload
+ * reopens the layout (and the import, which is kept in the tab's storage).
+ * A name that does not load is reported through `onMissing`.
  * Moved out of page.tsx unchanged (docs/LAYOUTS_PAGE_SPLIT_PLAN.md, step 3).
  */
 import { useEffect, useRef } from 'react';
@@ -19,9 +20,10 @@ export type ImportGuide = { url: string; widthMm: number; heightMm: number };
 
 export function useEditFromAddress(
   status: string,
-  openEditModal: (name: string) => unknown,
+  openEditModal: (name: string) => Promise<boolean>,
   setImportFor: (name: string) => void,
   setImportGuide: (guide: ImportGuide | null) => void,
+  onMissing: (name: string) => void,
 ) {
   const openedFromAddress = useRef(false);
   useEffect(() => {
@@ -38,7 +40,7 @@ export function useEditFromAddress(
         ? { url: URL.createObjectURL(new Blob([session.guideSvg], { type: 'image/svg+xml' })), widthMm: session.guideMm.width, heightMm: session.guideMm.height }
         : null);
     }
-    void openEditModal(name);
+    void openEditModal(name).then((opened) => { if (!opened) onMissing(name); });
     // openEditModal only sets state; it is recreated every render, and the
     // page's own once-only rule is the ref above.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -599,6 +599,8 @@ describe('the address: ?edit= and the design import', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Update Layout' })).toBeTruthy());
     expect(readImportSession).toHaveBeenCalledWith('classic_4x6');
     expect(previewPropsRef.current?.guide).toEqual({ url: 'blob:guide', widthMm: 100, heightMm: 150 });
+    // A reload part-way through comes back to the import, not a plain edit.
+    expect(window.location.search).toBe('?edit=classic_4x6&import=1');
     await saveEditor();
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/editor/layouts/templates?import=continue'));
     expect(backend.callsTo('ops/layouts', 'GET')).toHaveLength(1);
@@ -650,10 +652,29 @@ describe('the address: ?edit= and the design import', () => {
     expect(isLayoutNameForAddress('bad name')).toBe(false);
   });
 
+  it('a layout named with a dot opens from the address and saves under that name', async () => {
+    backend.layouts.push({ ...CLASSIC, name: 'retro_polaroid_-_4.2x3.5_in', displayName: 'Retro Polaroid' });
+    setPageUrl('?edit=retro_polaroid_-_4.2x3.5_in');
+    renderLayoutsPage();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update Layout' })).toBeTruthy());
+    expect(window.location.search).toBe('?edit=retro_polaroid_-_4.2x3.5_in');
+    const save = await saveEditor();
+    expect(save.fields).toMatchObject({ name: 'retro_polaroid_-_4.2x3.5_in' });
+  });
+
+  it('a link to a layout that does not load says so and leaves the list as it was', async () => {
+    setPageUrl('?edit=no_such_layout');
+    renderLayoutsPage();
+    await waitFor(() => expect(screen.getByText(/Layout "no_such_layout" was not found/)).toBeTruthy());
+    expect(editorOpen()).toBe(false);
+    expect(window.location.search).toBe('');
+  });
+
   it('?import=1 with no import stored for that layout is a plain ?edit=', async () => {
     setPageUrl('?edit=classic_4x6&import=1');
     renderLayoutsPage();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Update Layout' })).toBeTruthy());
+    expect(window.location.search).toBe('?edit=classic_4x6');
     expect(previewPropsRef.current?.guide).toBeNull();
     await saveEditor();
     await waitFor(() => expect(backend.callsTo('ops/layouts', 'GET')).toHaveLength(2));

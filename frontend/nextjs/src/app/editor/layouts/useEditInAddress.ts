@@ -3,14 +3,16 @@
  * (`/editor/layouts?edit=<layout>`), so the link can be copied or bookmarked
  * and a reload reopens the same layout (useEditFromAddress reads it back).
  * Closing, cancelling or saving takes it off again. A new layout or a copy
- * has no name yet and leaves the address alone.
+ * has no name yet and leaves the address alone. While an old design is being
+ * imported onto the layout `&import=1` rides along, so a reload carries the
+ * import on instead of dropping it.
  *
  * `replaceState`, never `pushState`: Back keeps leaving the page, as before,
  * rather than closing the editor or stepping through every layout opened.
  */
 import { useEffect, useRef } from 'react';
 
-export function useEditInAddress(isModalOpen: boolean, isEditMode: boolean, layoutId: string) {
+export function useEditInAddress(isModalOpen: boolean, isEditMode: boolean, layoutId: string, importing: boolean) {
   // Only take `?edit=` off an address this hook put it on: on the first
   // render the editor is still closed while useEditFromAddress waits for the
   // session to read an `?edit=` the page was opened with.
@@ -20,9 +22,12 @@ export function useEditInAddress(isModalOpen: boolean, isEditMode: boolean, layo
     if (!name && !shown.current) return;
     shown.current = name !== null;
     const url = new URL(window.location.href);
-    if (url.searchParams.get('edit') === name) return;
+    const before = url.search;
     if (name) url.searchParams.set('edit', name);
     else url.searchParams.delete('edit');
+    if (name && importing) url.searchParams.set('import', '1');
+    else url.searchParams.delete('import');
+    if (url.search === before) return;
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }, [isModalOpen, isEditMode, layoutId]);
+  }, [isModalOpen, isEditMode, layoutId, importing]);
 }
