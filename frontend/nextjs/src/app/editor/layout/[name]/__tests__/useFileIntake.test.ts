@@ -142,12 +142,16 @@ describe('useFileIntake — Add Photos', () => {
     const side = (key: string) => ({ key, label: key, def: { frames: [{}] }, files: [], canvases: [], globalFitMode: 'cover' }) as unknown as SurfaceState;
     const { result } = setup({ surfaceStates: [side('front'), side('back')], activeSurfaceKey: 'back' });
     await run(() => result.current.handleFileChange(pick(photo('f.jpg'), photo('b.jpg'), photo('extra.jpg'))));
+    // More photos than sides: held for Keep first 2 / Choose again.
+    expect(result.current.overRoom).toBe(2);
+    expect(names(result.current.pendingOverFiles ?? [])).toEqual(['f.jpg', 'b.jpg', 'extra.jpg']);
+    await run(async () => result.current.handleOverConfirm(true));
+    await run(async () => {});
     expect(result.current.surfaceStates.map(s => names(s.files))).toEqual([['f.jpg'], ['b.jpg']]);
     expect(names(result.current.files)).toEqual(['b.jpg']);
     expect(result.current.canvases[0].dataUrl).toBe('data:b.jpg');
-    // A first pick into a blank design: how many were used, no advice about the bin.
-    expect(result.current.sidesNotice).toBe("We used the first 2 photos you picked. 1 photo didn't fit.");
-    expect(result.current.uploadWarning).toBeNull();
+    expect(result.current.sidesNotice).toBeNull();
+    expect(result.current.pendingOverFiles).toBeNull();
     expect(result.current.isProcessing).toBe(false);
   });
 });

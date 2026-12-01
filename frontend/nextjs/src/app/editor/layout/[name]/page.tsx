@@ -413,7 +413,7 @@ export default function LayoutEditorPage() {
   });
 
   const {
-    pendingOverFiles, setPendingOverFiles, pendingRepick, setPendingRepick, replacePhotoInputRef,
+    pendingOverFiles, setPendingOverFiles, overRoom, pendingRepick, setPendingRepick, replacePhotoInputRef,
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
     handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles, sidesNotice, dismissSidesNotice,
@@ -646,7 +646,10 @@ export default function LayoutEditorPage() {
       />
 
       {/* ── Over-upload confirm modal ───────────────────────────────────────── */}
-      {pendingOverFiles && photoQty && (
+      {pendingOverFiles && overRoom !== null && (
+        <OverQuantityDialog room orderQty={overRoom} selectedCount={pendingOverFiles.length} onDecide={handleOverConfirm} />
+      )}
+      {pendingOverFiles && overRoom === null && photoQty && (
         <OverQuantityDialog orderQty={photoQty} selectedCount={pendingOverFiles.length} onDecide={handleOverConfirm} />
       )}
 
