@@ -656,6 +656,66 @@ describe('editor page — book layouts', () => {
     backend.layout = BOOK_LAYOUT as unknown as Record<string, unknown>;
   });
 
+  // Which photo each page of the last autosave holds, e.g. "cover=a.jpg".
+  const bookPages = () => (lastPut(ORDER_ID)!.editor_state.surfaces as Array<{ key: string; canvases: Array<{ frames: Frame[] }> }>)
+    .map(sf => `${sf.key}=${sf.canvases.map(c => c.frames.map(f => f.fileName).join('+')).join(',')}`);
+
+  it('Add Photos again fills the next empty pages and keeps the pages already filled', async () => {
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    await addPhotos(['a.jpg', 'b.jpg', 'c.jpg']);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('c.jpg'), { timeout: 8000 });
+    expect(bookPages().slice(0, 4)).toEqual(['cover=a.jpg', 'page_01=b.jpg', 'page_02=c.jpg', 'page_03=']);
+
+    await addPhotos(['d.jpg', 'e.jpg']);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('e.jpg'), { timeout: 8000 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(bookPages().slice(0, 6)).toEqual([
+      'cover=a.jpg', 'page_01=b.jpg', 'page_02=c.jpg', 'page_03=d.jpg', 'page_04=e.jpg', 'page_05=',
+    ]);
+    expect(backend.unexpected).toEqual([]);
+  });
+
+  it('more photos than empty pages asks to extend, and extending keeps the pages already filled', async () => {
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    await addPhotos(['a.jpg', 'b.jpg', 'c.jpg']);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('c.jpg'), { timeout: 8000 });
+    const empty = bookPages().filter(p => p.endsWith('=')).length;
+
+    const more = Array.from({ length: empty + 2 }, (_, i) => `n${i + 1}.jpg`);
+    await addPhotos(more);
+    const prompt = await screen.findByRole('alertdialog', { name: /won't fit on 8 pages/ });
+    await userEvent.setup().click(within(prompt).getByRole('button', { name: /^Extend to 12 pages$/ }));
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain(more.at(-1)), { timeout: 8000 });
+    const pages = bookPages();
+    expect(pages.slice(0, 3)).toEqual(['cover=a.jpg', 'page_01=b.jpg', 'page_02=c.jpg']);
+    for (const name of more) expect(pages.filter(p => p.endsWith(`=${name}`))).toHaveLength(1);
+    expect(lastPut(ORDER_ID)!.editor_state.bookState?.pageCount).toBe(12);
+  });
+
+  it('keeping the page count places what fits in the empty pages and says how many were left out', async () => {
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    await addPhotos(['a.jpg', 'b.jpg', 'c.jpg']);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('c.jpg'), { timeout: 8000 });
+    const empty = bookPages().filter(p => p.endsWith('=')).length;
+
+    const more = Array.from({ length: empty + 2 }, (_, i) => `n${i + 1}.jpg`);
+    await addPhotos(more);
+    const prompt = await screen.findByRole('alertdialog', { name: /won't fit on 8 pages/ });
+    await userEvent.setup().click(within(prompt).getByRole('button', { name: 'Keep 8 pages' }));
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain(more[empty - 1]), { timeout: 8000 });
+    const pages = bookPages();
+    expect(pages.slice(0, 3)).toEqual(['cover=a.jpg', 'page_01=b.jpg', 'page_02=c.jpg']);
+    expect(pages.filter(p => p.endsWith('='))).toEqual([]);
+    expect(allStrings(lastPut(ORDER_ID)?.editor_state)).not.toContain(more.at(-1));
+    expect(await screen.findByText(/2 photos didn't fit/)).toBeInTheDocument();
+  });
+
   it('the page-count control steps the count and the autosave carries it', async () => {
     renderEditor();
     await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));

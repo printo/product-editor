@@ -248,7 +248,7 @@ describe('useFileIntake — prompts that hold a pick', () => {
     await run(() => result.current.handleBookOverflowDecision('keep'));
     expect(result.current.bookPageCount).toBe(4);
     expect(result.current.surfaceStates.flatMap(s => s.files)).toHaveLength(6);
-    expect(result.current.uploadWarning).toBe('Only 6 images were selected.');
+    expect(result.current.sidesNotice).toBe("We used the first 6 photos you picked. 3 photos didn't fit.");
   });
 });
 
