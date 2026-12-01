@@ -419,7 +419,7 @@ export function LayoutEditorModal({
                 <div>
                   <label className="block text-xs font-bold text-indigo-600 uppercase tracking-wider">Masks (Optional)</label>
                   <p className="text-[10px] text-slate-500 mt-1">
-                    PNG or SVG with transparent holes where the photos show. A mask shows in every preview and never prints. Artwork that prints belongs on a template, on the Templates page.
+                    PNG or SVG with transparent holes where the photos show. A mask shows in every preview and never prints. Make it the same shape as the canvas: it is stretched to fill the canvas. Artwork that prints belongs on a template, on the Templates page.
                   </p>
                 </div>
                 <MaskSlotRow
@@ -428,6 +428,7 @@ export function LayoutEditorModal({
                   slot={activeFrameMask}
                   inputRef={frameMaskInputRef}
                   warning={activePrintSheet.transparent ? undefined : maskWarning}
+                  canvas={{ widthMm: activeWidthMm, heightMm: activeHeightMm, unit }}
                   onPick={(file) => { setActiveFrameMask({ url: activeFrameMask.url, file }); checkMaskTransparency(file); }}
                   onRemove={() => setConfirmMaskRemove(true)}
                 />

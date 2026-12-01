@@ -4,6 +4,7 @@ import React, { useRef, useEffect, useCallback, useMemo, useState } from 'react'
 import { Canvas, FabricImage, ActiveSelection, Textbox, type FabricObject } from 'fabric';
 import { captionOverridesFromMm, resolveCaptionBox } from '@/lib/caption-layout';
 import { maskFileUrl } from '@/lib/svg-mask-size';
+import { maskStretch } from '@/lib/mask-shape';
 import {
   AlignStartVertical, AlignCenterVertical, AlignEndVertical,
   AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
@@ -142,7 +143,7 @@ function useMaskSlotLayer(
       removeExisting(live);
       // Stretched to the canvas, as the customer editor and the print draw it
       // (not fitted by its own shape, which spilled a square mask off a 4x6).
-      img.set({ scaleX: cw / (img.width || 1), scaleY: ch / (img.height || 1) });
+      img.set(maskStretch(img.width, img.height, cw, ch));
       img.set({
         left: 0,
         top: 0,
