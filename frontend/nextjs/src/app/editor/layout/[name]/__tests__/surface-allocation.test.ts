@@ -179,3 +179,21 @@ describe('allocation → slot planning (the reported bug)', () => {
     ]);
   });
 });
+
+describe('addToSidesNotice', () => {
+  const { addToSidesNotice } = jest.requireActual('../surface-allocation') as typeof import('../surface-allocation');
+  it('says nothing when every photo was used', () => {
+    expect(addToSidesNotice(2, 2, 2, true)).toBeNull();
+  });
+  it('every side full', () => {
+    expect(addToSidesNotice(1, 0, 0, true)).toBe('All your cards already have a photo, so nothing was added. To change one, tap the bin on that card, then tap the empty card.');
+  });
+  it('partly full, with singular and plural', () => {
+    expect(addToSidesNotice(2, 1, 1, true)).toBe("We added 1 photo to the empty card. 1 photo didn't fit. To change a photo, tap the bin on that card, then tap the empty card.");
+    expect(addToSidesNotice(5, 3, 3, true)).toBe("We added 3 photos to the empty cards. 2 photos didn't fit. To change a photo, tap the bin on that card, then tap the empty card.");
+  });
+  it('a first pick into a blank design gives no advice about the bin', () => {
+    expect(addToSidesNotice(2, 1, 1, false)).toBe("We used the first photo you picked. 1 photo didn't fit.");
+    expect(addToSidesNotice(6, 4, 4, false)).toBe("We used the first 4 photos you picked. 2 photos didn't fit.");
+  });
+});

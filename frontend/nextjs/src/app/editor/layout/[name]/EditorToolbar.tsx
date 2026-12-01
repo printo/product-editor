@@ -49,6 +49,9 @@ type Props = {
   qtyUnder: { uploaded: number; needed: number } | null;
   qtyNeeded: number;
   totalUploadedCount: number;
+  /** A product of separate sides with a photo in every print area: Add Photos
+   *  has nowhere left to put one, so the box is plain info, not a picker. */
+  allSidesFull?: boolean;
   uploadInputRef: RefObject<HTMLInputElement | null>;
   globalFitMode: FitMode;
   setGlobalFitMode: Dispatch<SetStateAction<FitMode>>;
@@ -84,7 +87,7 @@ export function everySideSeeThrough(
 export function EditorToolbar({
   setToolbarSentinel, isToolbarStuck, toolbarHeight, setToolbarEl, headerHeight,
   embedToken, orderId, parentOrigin, layout, layoutName, files, surfaceStates, qtyUnder, qtyNeeded,
-  totalUploadedCount, uploadInputRef, globalFitMode, setGlobalFitMode, fitModeUserToggledRef,
+  totalUploadedCount, allSidesFull = false, uploadInputRef, globalFitMode, setGlobalFitMode, fitModeUserToggledRef,
   templateCount = 0, activeTemplateName = null, onOpenTemplates,
   globalBlurFill, setGlobalBlurFill, blurFillUserToggledRef, isProcessing, isDownloading, setDisclaimerChecked,
   setShowEmbedDisclaimer, setShowDownloadModal,
@@ -169,7 +172,20 @@ export function EditorToolbar({
             competing ways to add photos rather than one clear one. */}
         {(files.length > 0 || surfaceStates.some(s => s.files.length > 0)) && !qtyUnder && (
           <div className="shrink-0 max-w-[55%] md:w-full md:max-w-md md:flex-1 md:shrink md:min-w-0 relative group">
-            {qtyNeeded > 0 && totalUploadedCount >= qtyNeeded ? (
+            {allSidesFull ? (
+              // Every side of a product of separate sides has its photo: a
+              // pick would add nothing (useFileIntake's addToOpenSides), so
+              // the same plain info as a met order quantity.
+              <div className="flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border border-emerald-200/60 bg-emerald-50/30">
+                <div className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center shrink-0 bg-emerald-500 text-white">
+                  <Check className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                </div>
+                <p className="flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black text-emerald-700/80 uppercase tracking-tight">
+                  <span className="md:hidden">All cards filled</span>
+                  <span className="hidden md:inline">Every card has a photo</span>
+                </p>
+              </div>
+            ) : qtyNeeded > 0 && totalUploadedCount >= qtyNeeded ? (
               // Order quantity fully met — show plain info, not a clickable
               // "add more" pill: clicking it would immediately hit the
               // over-qty hard-cap modal (there's nowhere left to add to),

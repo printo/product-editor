@@ -29,6 +29,7 @@ import { useImposition } from './useImposition';
 import { useStickyToolbar } from './useStickyToolbar';
 import { EditorToolbar, useDashboardHeader } from './EditorToolbar';
 import { EditorBanners, ErrorBanner } from './EditorBanners';
+import { everySideFull } from './surface-allocation';
 import { ProcessingOverlay } from './ProcessingOverlay';
 import { BookPageCount, BookSpreadPreview } from './BookSpreadPreview';
 import { EmptyState } from './EmptyState';
@@ -279,7 +280,7 @@ export default function LayoutEditorPage() {
   } = useAutosaveAndRestore({
     layout, layoutLoading, layoutName, orderId, apiBase, getAuthHeaders, normalizedLayoutState,
     canvases, setCanvases, setFiles, surfaceStatesRef, setSurfaceStates, activeSurfaceKey, activeSurfaceKeyRef, setActiveSurfaceKey,
-    frontCoverCanvases, backCoverCanvases,
+    frontCoverCanvases, backCoverCanvases, surfaceStates,
     setGlobalFitMode, setGlobalBlurFill, getFileUrl, skipNextGenerateRef,
     isCalendarProduct, calendarTheme, setCalendarTheme, calendarType, setCalendarType, genzPalette, setGenzPalette,
     calendarCells, setCalendarCells, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPagesRef, setBookHiddenPages,
@@ -415,14 +416,14 @@ export default function LayoutEditorPage() {
     pendingOverFiles, setPendingOverFiles, pendingRepick, setPendingRepick, replacePhotoInputRef,
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
-    handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles,
+    handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles, sidesNotice, dismissSidesNotice,
   } = useFileIntake({
     layout, files, setFiles, setCanvases, canvasesRef, surfaceStates, setSurfaceStates, surfaceStatesRef, activeSurfaceKey,
     normalizedLayoutState, isCalendarProduct, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPages, setBookHiddenPages,
     bookHiddenPagesRef, bookOverflowDecidedRef, pendingBookOverflow, setPendingBookOverflow, orderQty: photoQty, qtyUnder, setQtyUnder,
     intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache, generateCanvasesForLayout, skipNextGenerateRef,
     expandPdfPages, serverHeicConvert, setHeicConverting, setIsProcessing, setError, setColorWarning, setUploadWarning,
-    setUnsupportedWarning, templateRef: activeTemplateRef,
+    setUnsupportedWarning, templateRef: activeTemplateRef, activeSurfaceKeyRef,
   });
   useEffect(() => { requestReplacePhotoRef.current = requestReplacePhoto; });
 
@@ -492,6 +493,9 @@ export default function LayoutEditorPage() {
   // from the session or URL, or a multi-surface product — the same gate as
   // checkOrderQty.
   const qtyNeeded = photoQty !== null && sideCount(surfaceStates) <= 1 ? photoQty : 0;
+  // A product of separate sides with a photo in every print area (books re-deal
+  // their pages on a pick, so they never count as full).
+  const allSidesFull = sideCount(surfaceStates) > 1 && !isBookProduct && everySideFull(surfaceStates);
 
   const {
     serverRenderLabel, includeUploads, setIncludeUploads, includeUploadsRef, disclaimerChecked, setDisclaimerChecked,
@@ -567,6 +571,7 @@ export default function LayoutEditorPage() {
         persistDegraded={persistDegraded} setPersistDegraded={setPersistDegraded}
         storageBlocked={storageBlocked} setStorageBlocked={setStorageBlocked}
         uploadWarning={uploadWarning} setUploadWarning={setUploadWarning}
+        sidesNotice={sidesNotice} onDismissSidesNotice={dismissSidesNotice}
         colorWarning={colorWarning} setColorWarning={setColorWarning}
         unsupportedWarning={unsupportedWarning} setUnsupportedWarning={setUnsupportedWarning}
         qtyUnder={qtyUnder} setQtyUnder={setQtyUnder} headerHeight={headerHeight} toolbarHeight={toolbarHeight}
@@ -694,7 +699,7 @@ export default function LayoutEditorPage() {
             setToolbarEl={setToolbarEl} headerHeight={headerHeight}
             embedToken={embedToken} orderId={orderId} parentOrigin={parentOrigin} layout={layout} layoutName={layoutName}
             files={files} surfaceStates={surfaceStates} qtyUnder={qtyUnder} qtyNeeded={qtyNeeded}
-            totalUploadedCount={totalUploadedCount} uploadInputRef={uploadInputRef}
+            totalUploadedCount={totalUploadedCount} allSidesFull={allSidesFull} uploadInputRef={uploadInputRef}
             globalFitMode={globalFitMode} setGlobalFitMode={setGlobalFitMode} fitModeUserToggledRef={fitModeUserToggledRef}
             globalBlurFill={globalBlurFill} setGlobalBlurFill={setGlobalBlurFill} blurFillUserToggledRef={blurFillUserToggledRef}
             templateCount={templates.length} activeTemplateName={activeTemplate?.displayName ?? null}
