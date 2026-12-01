@@ -998,7 +998,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       outlineRect.__outlineLayer = true;
       fc.add(outlineRect);
       fc.moveObjectTo(outlineRect, paperOverlayZ + 1);
-      const shade = makeCutAwayShade({ fx, fy, fw, fh, fr });
+      const shade = makeCutAwayShade({ fx, fy, fw, fh, fr }, seeThrough);
       if (shade) {
         shade.__outlineLayer = true;
         fc.add(shade);

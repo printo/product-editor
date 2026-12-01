@@ -32,9 +32,22 @@ describe('makeCutAwayShade', () => {
     const s = makeCutAwayShade({ fx: 30, fy: 40, fw: 100, fh: 100, fr: 50 })!;
     expect(s.left).toBe(30);
     expect(s.top).toBe(40);
-    expect(s.fill).toBe(CUT_AWAY_SHADE);
+    expect(s.globalCompositeOperation).toBe('destination-out');
     expect((s as unknown as { fillRule: string }).fillRule).toBe('evenodd');
     expect(s.selectable).toBe(false);
     expect(s.evented).toBe(false);
+  });
+});
+
+describe('cut-away corners', () => {
+  it('are cut out of the preview so the page behind shows through', () => {
+    const s = makeCutAwayShade({ fx: 0, fy: 0, fw: 100, fh: 100, fr: 50 })!;
+    expect(s.globalCompositeOperation).toBe('destination-out');
+  });
+
+  it('keep the translucent shade on a see-through layout, over the product picture', () => {
+    const s = makeCutAwayShade({ fx: 0, fy: 0, fw: 100, fh: 100, fr: 50 }, true)!;
+    expect(s.fill).toBe(CUT_AWAY_SHADE);
+    expect(s.globalCompositeOperation).toBe('source-over');
   });
 });
