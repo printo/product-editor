@@ -3,6 +3,7 @@
 import React, { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import { Canvas, FabricImage, ActiveSelection, Textbox, type FabricObject } from 'fabric';
 import { captionOverridesFromMm, resolveCaptionBox } from '@/lib/caption-layout';
+import { maskFileUrl } from '@/lib/svg-mask-size';
 import {
   AlignStartVertical, AlignCenterVertical, AlignEndVertical,
   AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
@@ -118,8 +119,7 @@ function useMaskSlotLayer(
     };
     removeExisting(fc);
 
-    const src = file ? URL.createObjectURL(file) : url;
-    if (!src) { fc.requestRenderAll(); return; }
+    if (!file && !url) { fc.requestRenderAll(); return; }
 
     const scale = getScale();
     const cw = widthMm * scale;
@@ -128,9 +128,17 @@ function useMaskSlotLayer(
     // A load still in flight when the slot changes (or when React re-runs
     // the effect) must not land beside the newer one.
     let cancelled = false;
-    FabricImage.fromURL(src).then(img => {
+    let objectUrl: string | null = null;
+    (file ? maskFileUrl(file) : Promise.resolve(url as string)).then((src) => {
+      if (file) objectUrl = src;
+      if (cancelled) {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        return null;
+      }
+      return FabricImage.fromURL(src);
+    }).then(img => {
       const live = fabricRef.current;
-      if (cancelled || !live) return;
+      if (!img || cancelled || !live) return;
       removeExisting(live);
       img.scaleToWidth(cw);
       img.scaleToHeight(ch);
@@ -154,7 +162,7 @@ function useMaskSlotLayer(
 
     return () => {
       cancelled = true;
-      if (file && src) URL.revokeObjectURL(src);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [fabricRef, role, url, file, widthMm, heightMm, getScale]);
 }
