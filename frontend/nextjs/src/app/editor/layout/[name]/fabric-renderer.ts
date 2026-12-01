@@ -8,7 +8,7 @@ import { captionOverridesFromMm } from '@/lib/caption-layout';
 import { canvasText, loadOverlayFonts, overlayFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
 import { ownIconUrl } from '@/lib/icon-source';
-import { cutAwayFill, makeCutAwayShade } from './frame-cut-shade';
+import { makeCutAwayShade } from './frame-cut-shade';
 
 let picaInstance: any = null;
 
@@ -399,6 +399,11 @@ export async function renderCanvas(
   // the exact shape (circle, rounded rect, etc.) of the final product.
   if (!isExport) {
   const outlineStrokeW = Math.max(2, Math.round(canvasW * 0.0025));
+  // The cut-away corners first, so the outline drawn next keeps its whole line.
+  for (const rect of frameRects) {
+    const shade = makeCutAwayShade(rect, seeThrough);
+    if (shade) fabricCanvas.add(shade);
+  }
   for (const { fx, fy, fw, fh, fr } of frameRects) {
     const outlineRect = new Rect({
       left: fx,
@@ -416,10 +421,6 @@ export async function renderCanvas(
       evented: false,
     });
     fabricCanvas.add(outlineRect);
-  }
-  for (const rect of frameRects) {
-    const shade = makeCutAwayShade(rect, cutAwayFill(canvasItem.bgColor, seeThrough));
-    if (shade) fabricCanvas.add(shade);
   }
   } // end !isExport
 
