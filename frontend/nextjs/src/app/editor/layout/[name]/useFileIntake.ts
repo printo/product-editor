@@ -7,17 +7,17 @@ import { convertAndPartitionFiles, convertHeicFileIfNeeded, isHeicFile } from '@
 import { detectJpegColorSpace, isImageComplete } from '@/lib/image-utils';
 import { checkOrderQty, duplicateFingerprint } from '@/lib/submit-guards';
 import { isAllowedImageFile, unsupportedFilesMessage } from '@/lib/upload-utils';
-import { resolvePageCount, type BookLayoutLike } from '@/lib/book-layout';
+import { pageCountBounds, resolvePageCount, type BookLayoutLike } from '@/lib/book-layout';
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { reconcilePageCount } from './book-pages';
 import { countCanvasesLosingEdits } from './canvas-merge';
-import { addToSidesNotice, bookPagesNotice, planAddToSides, sidePhotos, surfaceFrameCount } from './surface-allocation';
+import { addToSidesNotice, bookPagesNotice, planAddToSides, sidePhotos } from './surface-allocation';
 import type { CanvasItem, FitMode, SurfaceState } from './types';
 import type { SavedTemplate } from './layout-template';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type Ref<T> = MutableRefObject<T>;
-type BookOverflow = { files: File[]; currentCapacity: number; suggestedCount: number };
+type BookOverflow = { files: File[]; currentCapacity: number; suggestedCount: number; roomAfter: number };
 
 /** Getting photos in: Add Photos (which appends), the per-frame Replace, and
  *  the prompts a pick can stop at — incomplete photos, more photos than
@@ -258,19 +258,31 @@ export function useFileIntake({
       pageCount = reconciled.resolvedCount;
     }
 
-    const room = pages.reduce((n, s) => n + sidePhotos(s).open, 0);
+    const freeSpaces = (list: ReadonlyArray<SurfaceState>) => list.reduce((n, s) => n + sidePhotos(s).open, 0);
+    const room = freeSpaces(pages);
+    const [, maxPages] = pageCountBounds(raw);
     if (picked.length > room && !bookOverflowDecidedRef.current) {
-      const perPage = surfaceFrameCount(pages.find(s => s.key.startsWith('page_'))?.def);
-      const suggestedCount = resolvePageCount(raw, pageCount + Math.ceil((picked.length - room) / perPage));
-      if (suggestedCount > pageCount) {
-        setPendingBookOverflow({ files: picked, currentCapacity: room, suggestedCount });
+      // The smallest allowed page count whose free spaces hold the whole pick,
+      // tried for real: pages hidden by an earlier shrink come back WITH their
+      // photos, so an added page is not always an empty one.
+      let suggestedCount = pageCount;
+      let roomAfter = room;
+      for (let n = pageCount + 1; n <= maxPages; n++) {
+        const count = resolvePageCount(raw, n);
+        if (count <= suggestedCount) continue;
+        suggestedCount = count;
+        roomAfter = freeSpaces(reconcilePageCount(raw, count, surfaceStatesRef.current, bookHiddenPagesRef.current).visible);
+        if (roomAfter >= picked.length) break;
+      }
+      if (suggestedCount > pageCount && roomAfter > room) {
+        setPendingBookOverflow({ files: picked, currentCapacity: room, suggestedCount, roomAfter });
         return; // re-enters via handleBookOverflowDecision
       }
     }
     bookOverflowDecidedRef.current = false; // consumed — reset for the next distinct batch
 
     const plan = planAddToSides(pages, picked);
-    showSidesNotice(bookPagesNotice(picked.length, plan.used, plan.hadPhotos));
+    showSidesNotice(bookPagesNotice(picked.length, plan.used, plan.hadPhotos, pageCount < maxPages));
     if (plan.used === 0 && pages === surfaceStates) return;
     const used = picked.slice(0, plan.used);
 
@@ -303,17 +315,39 @@ export function useFileIntake({
       const canvases = await generateCanvasesForLayout(pageLayout, pageFiles, s.globalFitMode, s.canvases);
       updated.push({ ...s, files: pageFiles, canvases });
     }
-    setSurfaceStates(updated);
+    // The photos were drawn after awaits, while the page stayed usable. If the
+    // page count changed meanwhile this pick is dropped rather than written
+    // over the new pages; otherwise only the pages it filled are written, and
+    // only while they still hold the photos planned on (a page edited,
+    // replaced or dropped onto meanwhile is left as it now is).
+    if (surfaceStatesRef.current.map(s => s.key).join('|') !== surfaceStates.map(s => s.key).join('|')) {
+      setIsProcessing(false);
+      return;
+    }
+    const filled = new Map(updated.filter(u => plan.filesFor.has(u.key)).map(u => [u.key, u]));
+    const plannedPhotos = new Map(surfaceStates.map(s => [s.key, sidePhotos(s).photos]));
+    const unchanged = (s: SurfaceState) => {
+      const was = plannedPhotos.get(s.key) ?? [];
+      const now = sidePhotos(s).photos;
+      return now.length === was.length && now.every((f, i) => f === was[i]) && (s.canvases.length > 0) === (was.length > 0);
+    };
+    setSurfaceStates(prev => {
+      const prevByKey = new Map(prev.map(s => [s.key, s]));
+      return updated.map(u => {
+        const before = prevByKey.get(u.key);
+        if (!before) return u; // a page the extend added (or brought back)
+        if (filled.has(u.key)) return unchanged(before) ? u : before;
+        return { ...before, def: u.def, label: u.label };
+      });
+    });
     setBookHiddenPages(hiddenPages);
     setBookPageCount(pageCount);
-    // The page's own side takes its new cards directly, only when this pick
-    // changed it (an untouched side keeps the arrays it already has).
-    const active = updated.find(s => s.key === activeSurfaceKey) ?? updated[0];
-    // Compared by its photo list: a page only re-labelled by the extend keeps
-    // the same list, and setting it again would leave skipNextGenerateRef set
-    // with no generate to skip.
-    const activeBefore = surfaceStates.find(s => s.key === active?.key);
-    if (active && active.files !== activeBefore?.files) {
+    // The page's own side, read now (the customer may have opened another
+    // page while the photos were drawn), takes its new cards directly.
+    const activeKey = activeSurfaceKeyRef?.current ?? activeSurfaceKey;
+    const active = filled.get(activeKey);
+    const activeNow = surfaceStatesRef.current.find(s => s.key === activeKey);
+    if (active && activeNow && unchanged({ ...activeNow, canvases: canvasesRef.current })) {
       skipNextGenerateRef.current = true;
       setFiles(active.files);
       setCanvases(active.canvases);

@@ -163,14 +163,21 @@ describe('TruncatedImagesDialog', () => {
 describe('BookOverflowDialog', () => {
   it('explains how many photos fit and offers to extend the book or keep its pages', () => {
     const onDecide = jest.fn();
-    const overflow = { files: Array.from({ length: 30 }, (_, i) => photo(`p${i}.jpg`)), currentCapacity: 24, suggestedCount: 32 };
+    const overflow = { files: Array.from({ length: 30 }, (_, i) => photo(`p${i}.jpg`)), currentCapacity: 24, suggestedCount: 32, roomAfter: 32 };
     render(<BookOverflowDialog overflow={overflow} pageCount={24} onDecide={onDecide} />);
-    expect(screen.getByText("30 photos won't fit on 24 pages")).toBeInTheDocument();
-    expect(screen.getByText('Only 24 of 30 photos will be used unless you add more pages. Extend to 32 pages to fit them all?'))
+    expect(screen.getByText("30 photos won't all fit on 24 pages")).toBeInTheDocument();
+    expect(screen.getByText('Only 24 of these photos fit in the empty pages. Extend to 32 pages to fit them all?'))
       .toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Extend to 32 pages' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep 24 pages' }));
     expect(onDecide.mock.calls).toEqual([['extend'], ['keep']]);
+  });
+
+  it('says so when even the most pages cannot hold them all', () => {
+    const overflow = { files: Array.from({ length: 10 }, (_, i) => photo(`p${i}.jpg`)), currentCapacity: 0, suggestedCount: 16, roomAfter: 4 };
+    render(<BookOverflowDialog overflow={overflow} pageCount={12} onDecide={jest.fn()} />);
+    expect(screen.getByText('Every page already has a photo. 16 pages is the most this book can have, and fits 4 of them. Extend?'))
+      .toBeInTheDocument();
   });
 });
 
@@ -309,11 +316,11 @@ describe('dialog semantics for screen readers', () => {
       dialog: () => <TruncatedImagesDialog badFiles={[photo('a.jpg'), photo('b.jpg')]} onDecide={jest.fn()} />,
     },
     {
-      label: 'book overflow', firstFocus: 'Extend to 4 pages', role: 'alertdialog', name: "3 photos won't fit on 2 pages",
-      description: 'Only 2 of 3 photos will be used unless you add more pages. Extend to 4 pages to fit them all?',
+      label: 'book overflow', firstFocus: 'Extend to 4 pages', role: 'alertdialog', name: "3 photos won't all fit on 2 pages",
+      description: 'Only 2 of these photos fit in the empty pages. Extend to 4 pages to fit them all?',
       dialog: () => (
         <BookOverflowDialog
-          overflow={{ files: [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')], currentCapacity: 2, suggestedCount: 4 }}
+          overflow={{ files: [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')], currentCapacity: 2, suggestedCount: 4, roomAfter: 4 }}
           pageCount={2}
           onDecide={jest.fn()}
         />
