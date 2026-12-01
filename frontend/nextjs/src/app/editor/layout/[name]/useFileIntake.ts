@@ -7,17 +7,17 @@ import { convertAndPartitionFiles, convertHeicFileIfNeeded, isHeicFile } from '@
 import { detectJpegColorSpace, isImageComplete } from '@/lib/image-utils';
 import { checkOrderQty, duplicateFingerprint } from '@/lib/submit-guards';
 import { isAllowedImageFile, unsupportedFilesMessage } from '@/lib/upload-utils';
-import { resolvePageCount, type BookLayoutLike } from '@/lib/book-layout';
+import { pageCountBounds, resolvePageCount, type BookLayoutLike } from '@/lib/book-layout';
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { reconcilePageCount } from './book-pages';
 import { countCanvasesLosingEdits } from './canvas-merge';
-import { addToSidesNotice, allocateFilesToSurfaces, planAddToSides, sidePhotos, surfaceFrameCount, totalSurfaceCapacity } from './surface-allocation';
+import { addToSidesNotice, bookPagesNotice, planAddToSides, sidePhotos } from './surface-allocation';
 import type { CanvasItem, FitMode, SurfaceState } from './types';
 import type { SavedTemplate } from './layout-template';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type Ref<T> = MutableRefObject<T>;
-type BookOverflow = { files: File[]; currentCapacity: number; suggestedCount: number };
+type BookOverflow = { files: File[]; currentCapacity: number; suggestedCount: number; roomAfter: number };
 
 /** Getting photos in: Add Photos (which appends), the per-frame Replace, and
  *  the prompts a pick can stop at — incomplete photos, more photos than
@@ -139,7 +139,7 @@ export function useFileIntake({
     // picked. Multi-surface layouts are excluded: each surface is a fixed
     // physical side, not an extendable page run, so the new pick alone is
     // handed on. A product of separate sides puts it into the free print
-    // areas only (addToOpenSides); a book still re-deals every page.
+    // areas only (addToOpenSides), a book into its empty pages (addToBookPages).
     const allFiles = sideCount(surfaceStates) > 1 ? newlyPicked : [...files, ...newlyPicked];
 
     // Catch truncated / incomplete photos up-front. A file cut off during
@@ -168,8 +168,9 @@ export function useFileIntake({
   // separate setBookPageCount + re-render) or this run would still see the
   // pre-extend page count.
   const processSelectedFiles = async (allFiles: File[], extendToPageCount?: number) => {
-    if (sideCount(surfaceStates) > 1 && !isBookProduct && normalizedLayoutState) {
-      await addToOpenSides(allFiles);
+    if (sideCount(surfaceStates) > 1 && normalizedLayoutState) {
+      if (isBookProduct) await addToBookPages(allFiles, extendToPageCount);
+      else await addToOpenSides(allFiles);
       return;
     }
     // Revoke any URLs from the previous batch — start the new selection clean.
@@ -221,89 +222,6 @@ export function useFileIntake({
       return; // held for the Keep-first-N / Choose-again decision
     }
 
-    if (sideCount(surfaceStates) > 1 && normalizedLayoutState) {
-      // A book overflow decision to extend applies the new page count HERE,
-      // synchronously, rather than via setBookPageCount + a second render —
-      // see the comment on `extendToPageCount` above.
-      let workingSurfaces = surfaceStates;
-      let workingHiddenPages = bookHiddenPages;
-      let workingPageCount = bookPageCount;
-      if (isBookProduct && extendToPageCount && extendToPageCount !== bookPageCount) {
-        const raw = normalizedLayoutState._raw as BookLayoutLike;
-        const reconciled = reconcilePageCount(
-          raw, extendToPageCount, surfaceStatesRef.current, bookHiddenPagesRef.current,
-        );
-        workingSurfaces = reconciled.visible;
-        workingHiddenPages = reconciled.archive;
-        workingPageCount = reconciled.resolvedCount;
-      }
-
-      // Capacity is the sum of each surface's OWN frame count, not the number
-      // of surfaces: a book spread is ONE surface with TWO print areas, and
-      // handing it a single photo made the generator's modulo top the second
-      // area up with the same photo — the customer's picture printed twice.
-      const maxFiles = totalSurfaceCapacity(workingSurfaces);
-      if (allFiles.length > maxFiles) {
-        // D3 (BOOK_LAYOUT_PRD.md): more photos than the book currently holds
-        // — offer to extend the page count instead of silently truncating.
-        // Skipped once the customer has already decided for this batch
-        // (bookOverflowDecidedRef), whether they chose to extend or not.
-        if (isBookProduct && !bookOverflowDecidedRef.current) {
-          const raw = normalizedLayoutState._raw as BookLayoutLike;
-          const innerDef = workingSurfaces.find(s => s.key.startsWith('page_'))?.def;
-          const perPageCapacity = surfaceFrameCount(innerDef);
-          const fixedCapacity = totalSurfaceCapacity(
-            workingSurfaces.filter(s => !s.key.startsWith('page_'))
-          );
-          const neededPages = Math.max(
-            workingPageCount,
-            Math.ceil(Math.max(0, allFiles.length - fixedCapacity) / perPageCapacity),
-          );
-          const suggestedCount = resolvePageCount(raw, neededPages);
-          if (suggestedCount > workingPageCount) {
-            setPendingBookOverflow({ files: allFiles, currentCapacity: maxFiles, suggestedCount });
-            return; // wait for the decision — re-enters via handleBookOverflowDecision
-          }
-        }
-        setUploadWarning(`Only ${maxFiles} image${maxFiles !== 1 ? 's' : ''} were selected.`);
-        setTimeout(() => setUploadWarning(null), 5000);
-      }
-      bookOverflowDecidedRef.current = false; // consumed — reset for the next distinct batch
-
-      setIsProcessing(true);
-      setError(null);
-      const perSurfaceFiles = allocateFilesToSurfaces(workingSurfaces, allFiles.slice(0, maxFiles));
-      const updatedSurfaces: SurfaceState[] = [];
-      for (let idx = 0; idx < workingSurfaces.length; idx++) {
-        const s = workingSurfaces[idx];
-        const surfaceFiles = perSurfaceFiles[idx];
-        const surfaceLayout = {
-          ...normalizedLayoutState._raw,
-          canvas: s.def.canvas,
-          frames: s.def.frames,
-          maskUrl: s.def.maskUrl,
-          maskOnExport: s.def.maskOnExport,
-          frameMaskUrl: s.def.frameMaskUrl,
-          artworkMaskUrl: s.def.artworkMaskUrl,
-        };
-        let canvases: CanvasItem[] = [];
-        if (surfaceFiles.length > 0) {
-          canvases = await generateCanvasesForLayout(surfaceLayout, surfaceFiles, s.globalFitMode);
-        }
-        updatedSurfaces.push({ ...s, files: surfaceFiles, canvases });
-      }
-      setSurfaceStates(updatedSurfaces);
-      if (isBookProduct) {
-        setBookHiddenPages(workingHiddenPages);
-        setBookPageCount(workingPageCount);
-      }
-      const activeIdx = updatedSurfaces.findIndex(s => s.key === activeSurfaceKey);
-      const activeSurfaceState = updatedSurfaces[activeIdx >= 0 ? activeIdx : 0];
-      setFiles(activeSurfaceState?.files || []);
-      setCanvases(activeSurfaceState?.canvases || []);
-      setIsProcessing(false);
-      return;
-    }
     // NOTE (Phase 3): canvases are deliberately NOT cleared here. The
     // identity-based reuse plan in generateCanvases reconciles old edits
     // against the new selection; clearing first is what used to wipe every
@@ -316,6 +234,125 @@ export function useFileIntake({
     }
     repickConfirmedRef.current = false;
     setFiles(allFiles);
+  };
+
+  // ── Add Photos on a book ──────────────────────────────────────────────────
+  // The pick goes into the pages that have no photo of their own yet, in print
+  // order (cover, page 1, ... back cover), and pages already filled keep their
+  // photos and edits. Re-dealing the pick over every page used to replace the
+  // customer's whole book with the new photos and no warning (2026-12-01).
+  // More photos than empty spaces offers more pages (BookOverflowDialog);
+  // what still does not fit is left out and the notice says so. Nothing here
+  // revokes object URLs: the other pages' photos still use theirs.
+  // `extendToPageCount` is applied here synchronously, not through
+  // setBookPageCount and a second render, so this run sees the new pages.
+  const addToBookPages = async (picked: File[], extendToPageCount?: number) => {
+    const raw = normalizedLayoutState!._raw as BookLayoutLike;
+    let pages = surfaceStates;
+    let hiddenPages = bookHiddenPages;
+    let pageCount = bookPageCount;
+    if (extendToPageCount && extendToPageCount !== bookPageCount) {
+      const reconciled = reconcilePageCount(raw, extendToPageCount, surfaceStatesRef.current, bookHiddenPagesRef.current);
+      pages = reconciled.visible;
+      hiddenPages = reconciled.archive;
+      pageCount = reconciled.resolvedCount;
+    }
+
+    const freeSpaces = (list: ReadonlyArray<SurfaceState>) => list.reduce((n, s) => n + sidePhotos(s).open, 0);
+    const room = freeSpaces(pages);
+    const [, maxPages] = pageCountBounds(raw);
+    if (picked.length > room && !bookOverflowDecidedRef.current) {
+      // The smallest allowed page count whose free spaces hold the whole pick,
+      // tried for real: pages hidden by an earlier shrink come back WITH their
+      // photos, so an added page is not always an empty one.
+      let suggestedCount = pageCount;
+      let roomAfter = room;
+      for (let n = pageCount + 1; n <= maxPages; n++) {
+        const count = resolvePageCount(raw, n);
+        if (count <= suggestedCount) continue;
+        suggestedCount = count;
+        roomAfter = freeSpaces(reconcilePageCount(raw, count, surfaceStatesRef.current, bookHiddenPagesRef.current).visible);
+        if (roomAfter >= picked.length) break;
+      }
+      if (suggestedCount > pageCount && roomAfter > room) {
+        setPendingBookOverflow({ files: picked, currentCapacity: room, suggestedCount, roomAfter });
+        return; // re-enters via handleBookOverflowDecision
+      }
+    }
+    bookOverflowDecidedRef.current = false; // consumed — reset for the next distinct batch
+
+    const plan = planAddToSides(pages, picked);
+    showSidesNotice(bookPagesNotice(picked.length, plan.used, plan.hadPhotos, pageCount < maxPages));
+    if (plan.used === 0 && pages === surfaceStates) return;
+    const used = picked.slice(0, plan.used);
+
+    setColorWarning(null);
+    const colorSpaces = await Promise.all(used.map(f => detectJpegColorSpace(f)));
+    const cmykFiles = used.filter((_, i) => colorSpaces[i] === 'CMYK');
+    if (cmykFiles.length > 0) {
+      setColorWarning(
+        `${cmykFiles.length === 1 ? `"${cmykFiles[0].name}"` : `${cmykFiles.length} files`} use CMYK colour (ISOCoated). Colours may shift — convert to sRGB for accurate on-screen preview.`
+      );
+    }
+
+    setIsProcessing(true);
+    setError(null);
+    const updated: SurfaceState[] = [];
+    for (const s of pages) {
+      const pageFiles = plan.filesFor.get(s.key);
+      if (!pageFiles) { updated.push(s); continue; }
+      const pageLayout = {
+        ...normalizedLayoutState!._raw,
+        canvas: s.def.canvas,
+        frames: s.def.frames,
+        maskUrl: s.def.maskUrl,
+        maskOnExport: s.def.maskOnExport,
+        frameMaskUrl: s.def.frameMaskUrl,
+        artworkMaskUrl: s.def.artworkMaskUrl,
+      };
+      // A part-filled spread keeps its photo's edits: the identity merge
+      // reuses them for the photo already there.
+      const canvases = await generateCanvasesForLayout(pageLayout, pageFiles, s.globalFitMode, s.canvases);
+      updated.push({ ...s, files: pageFiles, canvases });
+    }
+    // The photos were drawn after awaits, while the page stayed usable. If the
+    // page count changed meanwhile this pick is dropped rather than written
+    // over the new pages; otherwise only the pages it filled are written, and
+    // only while they still hold the photos planned on (a page edited,
+    // replaced or dropped onto meanwhile is left as it now is).
+    if (surfaceStatesRef.current.map(s => s.key).join('|') !== surfaceStates.map(s => s.key).join('|')) {
+      setIsProcessing(false);
+      return;
+    }
+    const filled = new Map(updated.filter(u => plan.filesFor.has(u.key)).map(u => [u.key, u]));
+    const plannedPhotos = new Map(surfaceStates.map(s => [s.key, sidePhotos(s).photos]));
+    const unchanged = (s: SurfaceState) => {
+      const was = plannedPhotos.get(s.key) ?? [];
+      const now = sidePhotos(s).photos;
+      return now.length === was.length && now.every((f, i) => f === was[i]) && (s.canvases.length > 0) === (was.length > 0);
+    };
+    setSurfaceStates(prev => {
+      const prevByKey = new Map(prev.map(s => [s.key, s]));
+      return updated.map(u => {
+        const before = prevByKey.get(u.key);
+        if (!before) return u; // a page the extend added (or brought back)
+        if (filled.has(u.key)) return unchanged(before) ? u : before;
+        return { ...before, def: u.def, label: u.label };
+      });
+    });
+    setBookHiddenPages(hiddenPages);
+    setBookPageCount(pageCount);
+    // The page's own side, read now (the customer may have opened another
+    // page while the photos were drawn), takes its new cards directly.
+    const activeKey = activeSurfaceKeyRef?.current ?? activeSurfaceKey;
+    const active = filled.get(activeKey);
+    const activeNow = surfaceStatesRef.current.find(s => s.key === activeKey);
+    if (active && activeNow && unchanged({ ...activeNow, canvases: canvasesRef.current })) {
+      skipNextGenerateRef.current = true;
+      setFiles(active.files);
+      setCanvases(active.canvases);
+    }
+    setIsProcessing(false);
   };
 
   // ── Add Photos on a product of separate sides ─────────────────────────────

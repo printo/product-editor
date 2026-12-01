@@ -144,3 +144,18 @@ export function addToSidesNotice(picked: number, used: number, sidesFilled: numb
   }
   return `We added ${plural(used, 'photo', 'photos')} to the empty ${sidesFilled === 1 ? 'card' : 'cards'}. ${leftOut} To change a photo, tap the bin on that card, then tap the empty card.`;
 }
+
+/** The notice after Add Photos on a book; null when every picked photo was
+ *  used. Said in pages, not cards. */
+export function bookPagesNotice(picked: number, used: number, hadPhotos: boolean, canAddPages = true): string | null {
+  const left = picked - used;
+  if (left <= 0) return null;
+  if (used === 0) {
+    return canAddPages
+      ? 'Every page already has a photo, so nothing was added. Add more pages, or tap the bin on a page to change its photo.'
+      : 'Every page already has a photo, so nothing was added. To change one, tap the bin on that page, then tap the empty page.';
+  }
+  const leftOut = `${plural(left, 'photo', 'photos')} didn't fit.`;
+  if (!hadPhotos) return `We used the first ${used === 1 ? 'photo' : `${used} photos`} you picked. ${leftOut}`;
+  return `We added ${plural(used, 'photo', 'photos')} to the empty pages. ${leftOut}`;
+}

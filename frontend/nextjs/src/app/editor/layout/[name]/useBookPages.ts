@@ -21,7 +21,7 @@ export function useBookPages({ layout, normalizedLayoutState, surfaceStates, sur
   // hold. Held pending the customer's Extend / Keep-as-is decision, mirroring
   // pendingTruncated's pause-and-re-enter pattern — see processSelectedFiles.
   const [pendingBookOverflow, setPendingBookOverflow] = useState<{
-    files: File[]; currentCapacity: number; suggestedCount: number;
+    files: File[]; currentCapacity: number; suggestedCount: number; roomAfter: number;
   } | null>(null);
   // Set right before a decided batch re-enters processSelectedFiles so the
   // overflow check doesn't re-prompt for the same files a second time.

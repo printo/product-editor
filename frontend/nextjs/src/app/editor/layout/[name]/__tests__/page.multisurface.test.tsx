@@ -379,13 +379,14 @@ it('a side with two print areas given one photo still takes a second', async () 
   expect(screen.queryByText(/didn't fit|nothing was added/i)).toBeNull();
 });
 
-it('a book still re-deals every page on Add Photos (unchanged on purpose)', async () => {
+it('a book keeps its filled pages on Add Photos and fills the next empty page', async () => {
   backend.layout = { ...BOOK_LAYOUT, name: LAYOUT_NAME } as unknown as Record<string, unknown>;
   await editorReady();
   await addPhotos('a.jpg', 'b.jpg');
   await waitFor(() => expect(savedPhotos().cover).toEqual(['a.jpg']), { timeout: 8000 });
   await addPhotos('c.jpg');
-  await waitFor(() => expect(savedPhotos().cover).toEqual(['c.jpg']), { timeout: 8000 });
-  expect(Object.values(savedPhotos()).flat()).not.toContain('b.jpg');
+  await waitFor(() => expect(savedPhotos().page_02).toEqual(['c.jpg']), { timeout: 8000 });
+  expect(savedPhotos().cover).toEqual(['a.jpg']);
+  expect(savedPhotos().page_01).toEqual(['b.jpg']);
   expect(screen.queryByText(/didn't fit|nothing was added/i)).toBeNull();
 });

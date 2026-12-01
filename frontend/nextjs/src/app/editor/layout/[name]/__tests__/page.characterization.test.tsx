@@ -656,6 +656,107 @@ describe('editor page — book layouts', () => {
     backend.layout = BOOK_LAYOUT as unknown as Record<string, unknown>;
   });
 
+  // Which photo each page of the last autosave holds, e.g. "cover=a.jpg".
+  const bookPages = () => (lastPut(ORDER_ID)!.editor_state.surfaces as Array<{ key: string; canvases: Array<{ frames: Frame[] }> }>)
+    .map(sf => `${sf.key}=${sf.canvases.map(c => c.frames.map(f => f.fileName).join('+')).join(',')}`);
+
+  it('Add Photos again fills the next empty pages and keeps the pages already filled', async () => {
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    await addPhotos(['a.jpg', 'b.jpg', 'c.jpg']);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('c.jpg'), { timeout: 8000 });
+    expect(bookPages().slice(0, 4)).toEqual(['cover=a.jpg', 'page_01=b.jpg', 'page_02=c.jpg', 'page_03=']);
+
+    await addPhotos(['d.jpg', 'e.jpg']);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('e.jpg'), { timeout: 8000 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(bookPages().slice(0, 6)).toEqual([
+      'cover=a.jpg', 'page_01=b.jpg', 'page_02=c.jpg', 'page_03=d.jpg', 'page_04=e.jpg', 'page_05=',
+    ]);
+    expect(backend.unexpected).toEqual([]);
+  });
+
+  it('more photos than empty pages asks to extend, and extending keeps the pages already filled', async () => {
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    await addPhotos(['a.jpg', 'b.jpg', 'c.jpg']);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('c.jpg'), { timeout: 8000 });
+    const empty = bookPages().filter(p => p.endsWith('=')).length;
+
+    const more = Array.from({ length: empty + 2 }, (_, i) => `n${i + 1}.jpg`);
+    await addPhotos(more);
+    const prompt = await screen.findByRole('alertdialog', { name: /won't all fit on 8 pages/ });
+    await userEvent.setup().click(within(prompt).getByRole('button', { name: /^Extend to 12 pages$/ }));
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain(more.at(-1)), { timeout: 8000 });
+    const pages = bookPages();
+    expect(pages.slice(0, 3)).toEqual(['cover=a.jpg', 'page_01=b.jpg', 'page_02=c.jpg']);
+    for (const name of more) expect(pages.filter(p => p.endsWith(`=${name}`))).toHaveLength(1);
+    expect(lastPut(ORDER_ID)!.editor_state.bookState?.pageCount).toBe(12);
+  });
+
+  it('keeping the page count places what fits in the empty pages and says how many were left out', async () => {
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    await addPhotos(['a.jpg', 'b.jpg', 'c.jpg']);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('c.jpg'), { timeout: 8000 });
+    const empty = bookPages().filter(p => p.endsWith('=')).length;
+
+    const more = Array.from({ length: empty + 2 }, (_, i) => `n${i + 1}.jpg`);
+    await addPhotos(more);
+    const prompt = await screen.findByRole('alertdialog', { name: /won't all fit on 8 pages/ });
+    await userEvent.setup().click(within(prompt).getByRole('button', { name: 'Keep 8 pages' }));
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain(more[empty - 1]), { timeout: 8000 });
+    const pages = bookPages();
+    expect(pages.slice(0, 3)).toEqual(['cover=a.jpg', 'page_01=b.jpg', 'page_02=c.jpg']);
+    expect(pages.filter(p => p.endsWith('='))).toEqual([]);
+    expect(allStrings(lastPut(ORDER_ID)?.editor_state)).not.toContain(more.at(-1));
+    expect(await screen.findByText(/2 photos didn't fit/)).toBeInTheDocument();
+  });
+
+  it('the offer to add pages counts pages that come back with their photos', async () => {
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    // Fill the whole 8-page book, then shrink it to 4: pages 5-8 are put away with their photos.
+    const full = Array.from({ length: 10 }, (_, i) => `f${i + 1}.jpg`);
+    await addPhotos(full);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('f10.jpg'), { timeout: 8000 });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Fewer pages' }));
+    await waitFor(() => expect(lastPut(ORDER_ID)?.editor_state.bookState?.pageCount).toBe(4), { timeout: 8000 });
+
+    // 3 more photos: 8 pages would bring back the four full pages and still have no room.
+    await addPhotos(['x1.jpg', 'x2.jpg', 'x3.jpg']);
+    const prompt = await screen.findByRole('alertdialog', { name: /won't all fit on 4 pages/ });
+    expect(within(prompt).getByRole('button', { name: /^Extend to 12 pages$/ })).toBeInTheDocument();
+    expect(prompt).toHaveTextContent('Every page already has a photo.');
+    await user.click(within(prompt).getByRole('button', { name: /^Extend to 12 pages$/ }));
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('x3.jpg'), { timeout: 8000 });
+    const pages = bookPages();
+    for (const name of [...full, 'x1.jpg', 'x2.jpg', 'x3.jpg']) expect(pages.filter(p => p.endsWith(`=${name}`))).toHaveLength(1);
+  });
+
+  it('a full book at its most pages adds nothing and does not tell the customer to add pages', async () => {
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More pages' }));
+    await user.click(screen.getByRole('button', { name: 'More pages' }));
+    await waitFor(() => expect(lastPut(ORDER_ID)?.editor_state.bookState?.pageCount).toBe(16), { timeout: 8000 });
+    const full = Array.from({ length: 18 }, (_, i) => `f${i + 1}.jpg`);
+    await addPhotos(full);
+    await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('f18.jpg'), { timeout: 8000 });
+
+    await addPhotos(['late.jpg']);
+    expect(await screen.findByText(/nothing was added/)).toHaveTextContent('To change one, tap the bin on that page');
+    expect(screen.queryByText(/Add more pages/)).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('the page-count control steps the count and the autosave carries it', async () => {
     renderEditor();
     await waitFor(() => expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'GET')).toHaveLength(1));
@@ -682,7 +783,7 @@ describe('editor page — book layouts', () => {
     await waitFor(() => photoInput());
     const twelve = Array.from({ length: 12 }, (_, i) => `p${i + 1}.jpg`);
     await addPhotos(twelve);
-    let prompt = await screen.findByRole('alertdialog', { name: /won't fit on 8 pages/ });
+    let prompt = await screen.findByRole('alertdialog', { name: /won't all fit on 8 pages/ });
     expect(prompt).toContainElement(document.activeElement as HTMLElement);
     await userEvent.setup().keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
@@ -690,7 +791,7 @@ describe('editor page — book layouts', () => {
     expect(allStrings(lastPut(ORDER_ID)?.editor_state)).not.toContain('p1.jpg');
     // Cancelled, not decided: the same pick asks again, and a decision does place the photos.
     await addPhotos(twelve);
-    prompt = await screen.findByRole('alertdialog', { name: /won't fit on 8 pages/ });
+    prompt = await screen.findByRole('alertdialog', { name: /won't all fit on 8 pages/ });
     await userEvent.setup().click(within(prompt).getByRole('button', { name: 'Keep 8 pages' }));
     await waitFor(() => expect(allStrings(lastPut(ORDER_ID)?.editor_state)).toContain('p1.jpg'), { timeout: 8000 });
   });

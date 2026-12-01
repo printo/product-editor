@@ -56,7 +56,7 @@ function setup(init: Init = {}) {
     const [surfaceStates, setSurfaceStates] = useState<SurfaceState[]>(init.surfaceStates ?? (init.book ? bookStart.visible : []));
     const [bookPageCount, setBookPageCount] = useState(init.book ? bookStart.resolvedCount : 0);
     const [bookHiddenPages, setBookHiddenPages] = useState<Record<string, SurfaceState>>({});
-    const [pendingBookOverflow, setPendingBookOverflow] = useState<{ files: File[]; currentCapacity: number; suggestedCount: number } | null>(null);
+    const [pendingBookOverflow, setPendingBookOverflow] = useState<{ files: File[]; currentCapacity: number; suggestedCount: number; roomAfter: number } | null>(null);
     const [qtyUnder, setQtyUnder] = useState(init.qtyUnder ?? null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [heicConverting, setHeicConverting] = useState(false);
@@ -248,7 +248,7 @@ describe('useFileIntake — prompts that hold a pick', () => {
     await run(() => result.current.handleBookOverflowDecision('keep'));
     expect(result.current.bookPageCount).toBe(4);
     expect(result.current.surfaceStates.flatMap(s => s.files)).toHaveLength(6);
-    expect(result.current.uploadWarning).toBe('Only 6 images were selected.');
+    expect(result.current.sidesNotice).toBe("We used the first 6 photos you picked. 3 photos didn't fit.");
   });
 });
 

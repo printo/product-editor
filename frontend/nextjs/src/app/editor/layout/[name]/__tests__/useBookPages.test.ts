@@ -103,7 +103,7 @@ describe('useBookPages', () => {
 
   it('holds the "more photos than pages" prompt until it is decided', () => {
     const { result } = setup();
-    const overflow = { files: [new File(['x'], 'a.jpg')], currentCapacity: 8, suggestedCount: 12 };
+    const overflow = { files: [new File(['x'], 'a.jpg')], currentCapacity: 8, suggestedCount: 12, roomAfter: 12 };
     act(() => result.current.setPendingBookOverflow(overflow));
     expect(result.current.pendingBookOverflow).toBe(overflow);
   });
