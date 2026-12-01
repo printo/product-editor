@@ -23,7 +23,7 @@ export function useCardActions({
   normalizedLayoutState, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas, generateCanvasesForLayout,
   repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty, setQtyUnder,
   dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
-  setUnsupportedWarning, beforeOpenEditor,
+  setUnsupportedWarning, beforeOpenEditor, onEmptySide,
 }: {
   layout: any;
   files: File[];
@@ -58,6 +58,8 @@ export function useCardActions({
   /** Runs before the canvas editor opens on a card (useParentRestore loads a
    *  restored card's full-size photos); `cardKey` is `<surfaceKey>:<idx>`. */
   beforeOpenEditor?: (card: CanvasItem, cardKey: string) => Promise<void>;
+  /** A side of a multi-surface product was chosen that has no photo yet. */
+  onEmptySide?: (surfaceKey: string) => void;
 }) {
   // Keyed by `${surfaceKey ?? ''}:${idx}` — a quick-action toggle (Fit/Cover,
   // Blur, Rotate, BG) commits into `canvases`/`surfaceStates` only after its
@@ -68,18 +70,28 @@ export function useCardActions({
   const pendingCanvasUpdatesRef = useRef<Map<string, Promise<CanvasItem | undefined>>>(new Map());
 
   const openEditor = async (idx: number, surfaceKey?: string) => {
-    let targetCanvases = canvases;
-    if (surfaceKey && surfaceKey !== activeSurfaceKey) {
-      setActiveSurfaceKey(surfaceKey);
-      const surface = surfaceStates.find(s => s.key === surfaceKey);
-      if (surface) targetCanvases = surface.canvases;
-    }
+    const switching = !!surfaceKey && surfaceKey !== activeSurfaceKey;
+    const targetCanvases = switching
+      ? surfaceStates.find(s => s.key === surfaceKey)?.canvases ?? []
+      : canvases;
     const pendingKey = `${surfaceKey ?? ''}:${idx}`;
     const pending = pendingCanvasUpdatesRef.current.get(pendingKey);
     const c = (pending ? await pending : undefined) ?? targetCanvases[idx];
-    if (!c) return;
+    if (!c) {
+      // A side with no photo yet has nothing to edit: ask for its photo rather
+      // than making that empty side the page's side, which emptied the whole
+      // page (every card is drawn from the page's side).
+      if (surfaceKey && onEmptySide) {
+        if (activeCanvasIdx !== null) closeEditor();
+        onEmptySide(surfaceKey);
+      }
+      return;
+    }
     // A restored card's full-size photos, before the editor shows it.
     if (beforeOpenEditor) await beforeOpenEditor(c, pendingKey);
+    // The side, the card and the editor change together, so the editor never
+    // shows one side's card on another side's size.
+    if (switching) setActiveSurfaceKey(surfaceKey);
     setActiveCanvasIdx(idx);
     const sp = new URLSearchParams(window.location.search);
     sp.set('canvas', idx.toString());
