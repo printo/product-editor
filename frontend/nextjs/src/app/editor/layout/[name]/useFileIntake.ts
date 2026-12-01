@@ -80,6 +80,10 @@ export function useFileIntake({
   templateRef?: Ref<SavedTemplate | null>;
 }) {
   const [pendingOverFiles, setPendingOverFiles] = useState<File[] | null>(null);
+  // Set while pendingOverFiles is held because a product of separate sides
+  // has fewer empty spaces than photos picked (not the order quantity): how
+  // many spaces are free.
+  const [overRoom, setOverRoom] = useState<number | null>(null);
   // Re-pick confirm (Phase 3): held selection + how many edited pages would
   // lose their work if it replaced the current photos.
   const [pendingRepick, setPendingRepick] = useState<{ files: File[]; losingCount: number } | null>(null);
@@ -212,6 +216,7 @@ export function useFileIntake({
     if (qtyVerdict.status === 'under') {
       setQtyUnder({ uploaded: qtyVerdict.uploaded, needed: qtyVerdict.needed });
     } else if (qtyVerdict.status === 'over') {
+      setOverRoom(null);
       setPendingOverFiles(allFiles);
       return; // held for the Keep-first-N / Choose-again decision
     }
@@ -323,6 +328,15 @@ export function useFileIntake({
   // object URLs: the other sides' photos and added images still use theirs.
   const addToOpenSides = async (picked: File[]) => {
     const plan = planAddToSides(surfaceStates, picked);
+    // More photos than empty spaces: ask which to use with the same popup as
+    // a pick over the order quantity (Keep first N / Choose again), rather
+    // than dropping the rest with a notice (Kannan, 2026-12-01). With no
+    // space at all there is nothing to choose, so the notice says so.
+    if (plan.used > 0 && plan.used < picked.length) {
+      setOverRoom(plan.used);
+      setPendingOverFiles(picked);
+      return;
+    }
     showSidesNotice(addToSidesNotice(picked.length, plan.used, plan.sidesFilled, plan.hadPhotos));
     if (plan.used === 0) return;
     const used = picked.slice(0, plan.used);
@@ -480,6 +494,14 @@ export function useFileIntake({
   // customer can choose a different set. Neither branch can produce a selection
   // larger than orderQty — that is the point of the cap.
   const handleOverConfirm = (keepFirst: boolean) => {
+    if (pendingOverFiles && overRoom !== null) {
+      const held = pendingOverFiles;
+      setPendingOverFiles(null);
+      setOverRoom(null);
+      if (keepFirst) void addToOpenSides(held.slice(0, overRoom));
+      else uploadInputRef.current?.click();
+      return;
+    }
     if (!pendingOverFiles || orderQty === null) return;
     if (keepFirst) {
       setFiles(pendingOverFiles.slice(0, orderQty));
@@ -521,7 +543,7 @@ export function useFileIntake({
   };
 
   return {
-    pendingOverFiles, setPendingOverFiles, pendingRepick, setPendingRepick, replacePhotoInputRef,
+    pendingOverFiles, setPendingOverFiles, overRoom, pendingRepick, setPendingRepick, replacePhotoInputRef,
     sidesNotice, dismissSidesNotice: () => showSidesNotice(null),
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,

@@ -255,24 +255,41 @@ describe('Add Photos on a set of magnets', () => {
     expect(screen.queryByText(/didn't fit|nothing was added/i)).toBeNull();
   });
 
-  it('with more photos than empty magnets, adds what fits and says what was left out', async () => {
+  it('with more photos than empty magnets, asks: Keep first fills the empty ones', async () => {
     await oneSideFilled();
     await addPhotos('two.jpg', 'three.jpg', 'four.jpg', 'five.jpg');
-    expect(await screen.findByText(
-      "We added 3 photos to the empty cards. 1 photo didn't fit. To change a photo, tap the bin on that card, then tap the empty card.",
-    )).toBeInTheDocument();
+    const ask = await screen.findByRole('alertdialog', { name: 'More photos than spaces' });
+    expect(ask).toHaveTextContent('There are only 3 empty spaces left but you selected 4.');
+    // Nothing is placed until the customer decides.
+    expect(within(sideCard(2)).queryByRole('img')).toBeNull();
+    await userEvent.setup().click(within(ask).getByRole('button', { name: 'Keep first 3' }));
     await waitFor(() => expect(savedPhotos()).toEqual({
       magnet_1: ['one.jpg'], magnet_2: ['two.jpg'], magnet_3: ['three.jpg'], magnet_4: ['four.jpg'],
     }), { timeout: 8000 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByText(/didn't fit|nothing was added/i)).toBeNull();
   });
 
-  it('a first pick of too many photos uses the first ones, with no advice about the bin', async () => {
+  it('a first pick of too many photos asks too; Choose again reopens the picker and places nothing', async () => {
     await editorReady();
+    const reopen = jest.spyOn(photoInput(), 'click');
     await addPhotos('a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg');
-    expect(await screen.findByText("We used the first 4 photos you picked. 2 photos didn't fit.")).toBeInTheDocument();
-    await waitFor(() => expect(savedPhotos()).toEqual({
-      magnet_1: ['a.jpg'], magnet_2: ['b.jpg'], magnet_3: ['c.jpg'], magnet_4: ['d.jpg'],
-    }), { timeout: 8000 });
+    const ask = await screen.findByRole('alertdialog', { name: 'More photos than spaces' });
+    expect(ask).toHaveTextContent('There are only 4 empty spaces left but you selected 6.');
+    await userEvent.setup().click(within(ask).getByRole('button', { name: 'Choose again' }));
+    expect(reopen).toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // Still a blank design.
+    expect(screen.getByText(/No images selected/i)).toBeInTheDocument();
+  });
+
+  it('Escape on that question cancels the pick', async () => {
+    await oneSideFilled();
+    await addPhotos('two.jpg', 'three.jpg', 'four.jpg', 'five.jpg');
+    await screen.findByRole('alertdialog', { name: 'More photos than spaces' });
+    await userEvent.setup().keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    for (const n of [2, 3, 4]) expect(within(sideCard(n)).queryByRole('img')).toBeNull();
   });
 
   it('once every magnet has a photo, the Add Photos box is no longer a picker, and a pick changes nothing', async () => {
