@@ -22,6 +22,7 @@ import { FontPickerModal } from './dialogs/FontPickerModal';
 import { useOpsFonts } from './useOpsFonts';
 import { useModalScrollRestore } from './useModalScrollRestore';
 import { useEditFromAddress } from './useEditFromAddress';
+import { useEditInAddress } from './useEditInAddress';
 import { useLayoutList } from './useLayoutList';
 import { useLayoutForm } from './useLayoutForm';
 import { useLayoutsHeader } from './useLayoutsHeader';
@@ -146,7 +147,10 @@ export default function LayoutCreatorPage() {
     // API path, so it can't carry spaces or characters that need escaping —
     // same rule Calendar/Book editors already enforce on their own identifier
     // field. Checked before setIsSaving so a bad id never shows a spinner.
-    if (!/^[a-z0-9_-]+$/i.test(layoutId)) {
+    // Only a new layout is checked: a saved one keeps its name (it cannot be
+    // renamed), and older names carry a size with a dot (4.2x3.5), which the
+    // server accepts.
+    if (!isEditMode && !/^[a-z0-9_-]+$/i.test(layoutId)) {
       setError('Layout name (identifier) may contain letters, digits, hyphen, underscore only — no spaces or special characters.');
       return;
     }
@@ -249,15 +253,17 @@ export default function LayoutCreatorPage() {
 
   const openEditModal = async (name: string) => {
     const data = await fetchLayoutDetail(name);
-    if (data) {
-      loadForEdit(name, data);
-      setIsModalOpen(true);
-    }
+    if (!data) return false;
+    loadForEdit(name, data);
+    setIsModalOpen(true);
+    return true;
   };
 
-  useEditFromAddress(status, openEditModal, setImportFor, setImportGuide);
+  useEditFromAddress(status, openEditModal, setImportFor, setImportGuide,
+    (name) => setError(`Layout "${name}" was not found. Check the link, or pick it from the list.`));
   useEffect(() => () => { if (importGuide) URL.revokeObjectURL(importGuide.url); }, [importGuide]);
   const importing = isModalOpen && importFor !== null && importFor === layoutId;
+  useEditInAddress(isModalOpen, isEditMode, layoutId, importing);
 
   const openCopyModal = async (name: string) => {
     const data = await fetchLayoutDetail(name);
