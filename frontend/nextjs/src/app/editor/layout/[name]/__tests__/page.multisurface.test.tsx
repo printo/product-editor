@@ -220,3 +220,56 @@ it('choosing an empty side inside the canvas editor keeps the editor open and fi
   await waitFor(() => expect(within(sideCard(2)).getByRole('img')).toBeInTheDocument());
   expect(mockModalMounts.at(-1)?.surface).toBe('magnet_1');
 });
+
+// ── Add Photos on a product of separate sides ─────────────────────────────
+// It used to deal the new pick out from Magnet 1 again and empty every other
+// magnet, with no warning (2026-12-01). Now it fills only the magnets that
+// have no photo, and leaves out what does not fit, saying so.
+
+/** Which photo each magnet holds, as the autosave last wrote it. */
+function savedPhotos(): Record<string, string | null> {
+  const puts = backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT');
+  const state = (puts.at(-1)?.body as { editor_state?: { surfaces?: Array<{ key: string; canvases: Array<{ frames: Array<{ fileName?: string }> }> }> } })?.editor_state;
+  return Object.fromEntries((state?.surfaces ?? []).map(s => [s.key, s.canvases[0]?.frames[0]?.fileName ?? null]));
+}
+
+async function addPhotos(...names: string[]) {
+  await userEvent.setup().upload(photoInput(), names.map(n => makePhoto(n)));
+}
+
+it('Add Photos fills the empty magnets and leaves the filled one alone', async () => {
+  await oneSideFilled();
+  await addPhotos('two.jpg', 'three.jpg');
+  await waitFor(() => expect(savedPhotos()).toEqual({
+    magnet_1: 'one.jpg', magnet_2: 'two.jpg', magnet_3: 'three.jpg', magnet_4: null,
+  }), { timeout: 8000 });
+  expect(screen.queryByText(/not added/i)).toBeNull();
+});
+
+it('Add Photos with more photos than empty magnets adds what fits and says what was left out', async () => {
+  await oneSideFilled();
+  await addPhotos('two.jpg', 'three.jpg', 'four.jpg', 'five.jpg');
+  expect(await screen.findByText(/Every card now has a photo, so 1 photo was not added/i)).toBeInTheDocument();
+  await waitFor(() => expect(savedPhotos()).toEqual({
+    magnet_1: 'one.jpg', magnet_2: 'two.jpg', magnet_3: 'three.jpg', magnet_4: 'four.jpg',
+  }), { timeout: 8000 });
+});
+
+it('Add Photos when every magnet has a photo changes nothing and says how to change one', async () => {
+  await oneSideFilled();
+  await addPhotos('two.jpg', 'three.jpg', 'four.jpg');
+  await waitFor(() => expect(within(sideCard(4)).getByRole('img')).toBeInTheDocument());
+  await waitFor(() => expect(savedPhotos().magnet_4).toBe('four.jpg'), { timeout: 8000 });
+  const putsBefore = backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').length;
+
+  await addPhotos('six.jpg', 'seven.jpg');
+
+  expect(await screen.findByText(/Every card already has a photo, so 2 photos were not added\. To change a card's photo, remove it, then tap the empty card\./i)).toBeInTheDocument();
+  for (const n of [1, 2, 3, 4]) expect(within(sideCard(n)).getByRole('img')).toBeInTheDocument();
+  // Nothing new to save, and what was saved is untouched.
+  await new Promise(r => setTimeout(r, 2500));
+  expect(backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').length).toBe(putsBefore);
+  expect(savedPhotos()).toEqual({
+    magnet_1: 'one.jpg', magnet_2: 'two.jpg', magnet_3: 'three.jpg', magnet_4: 'four.jpg',
+  });
+});

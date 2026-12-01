@@ -145,7 +145,7 @@ describe('useFileIntake — Add Photos', () => {
     expect(result.current.surfaceStates.map(s => names(s.files))).toEqual([['f.jpg'], ['b.jpg']]);
     expect(names(result.current.files)).toEqual(['b.jpg']);
     expect(result.current.canvases[0].dataUrl).toBe('data:b.jpg');
-    expect(result.current.uploadWarning).toBe('Only 2 images were selected.');
+    expect(result.current.uploadWarning).toBe("Every card now has a photo, so 1 photo was not added. To change a card's photo, remove it, then tap the empty card.");
     expect(result.current.isProcessing).toBe(false);
   });
 });
