@@ -396,6 +396,8 @@ export default function LayoutEditorPage() {
   // pages × photo windows (the session's qty counts calendars bought).
   const photoQty: number | null = isCalendarProduct ? (layout?.calendarPhotoSlots ?? null) : orderQty;
 
+  // useFileIntake comes after useCardActions; an empty side's card asks it for a photo.
+  const requestReplacePhotoRef = useRef<((canvasIdx: number, frameIdx: number, surfaceKey?: string | null) => void) | null>(null);
   const {
     openEditor, closeEditor, handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur,
     handlePanStart, handlePanMove, handlePanEnd, handleCardClick, handleQuickDelete, confirmDelete,
@@ -406,6 +408,7 @@ export default function LayoutEditorPage() {
     repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty: photoQty, setQtyUnder,
     dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
     setUnsupportedWarning, beforeOpenEditor: prepareOriginals,
+    onEmptySide: (key) => requestReplacePhotoRef.current?.(0, 0, key),
   });
 
   const {
@@ -421,6 +424,20 @@ export default function LayoutEditorPage() {
     expandPdfPages, serverHeicConvert, setHeicConverting, setIsProcessing, setError, setColorWarning, setUploadWarning,
     setUnsupportedWarning, templateRef: activeTemplateRef,
   });
+  useEffect(() => { requestReplacePhotoRef.current = requestReplacePhoto; });
+
+  // A multi-sided product draws every side's card, so the page has cards while
+  // ANY side has one, not only the side last edited (removing that side's
+  // photo, or choosing an empty side, used to blank the whole page).
+  const multiSided = sideCount(surfaceStates) > 1;
+  const pageCards = multiSided && canvases.length === 0
+    ? (surfaceStates.find(s => s.canvases.length > 0)?.canvases ?? canvases)
+    : canvases;
+  // The page's layout follows the active side one step after the side changes
+  // (useActiveSurfaceLayout). The canvas editor waits for it: opened a step
+  // early it took the previous side's size and kept that outline.
+  const layoutOnActiveSide = surfaceStates.length <= 1 || !activeSurface?.def?.canvas || !normalizedLayoutState
+    || layout?.canvas === activeSurface.def.canvas;
 
   const calendarCovers = useCalendarCovers({
     surfaceStates, setSurfaceStates, generateCanvasesForLayout, serverHeicConvert, setError, setUploadWarning,
@@ -704,7 +721,7 @@ export default function LayoutEditorPage() {
           />
 
           <EmptyState
-            isProcessing={isProcessing} canvases={canvases} restorePending={restorePending} restoreCount={restoreCount}
+            isProcessing={isProcessing} canvases={pageCards} restorePending={restorePending} restoreCount={restoreCount}
             layout={layout} dragOverIdx={dragOverIdx} setDragOverIdx={setDragOverIdx}
             uploadInputRef={uploadInputRef} handleFileChange={handleFileChange}
             activeTemplateName={activeTemplate?.displayName ?? null}
@@ -720,7 +737,7 @@ export default function LayoutEditorPage() {
           )}
 
           <CanvasGrid
-            canvases={canvases} surfaceStates={surfaceStates} layout={layout}
+            canvases={pageCards} surfaceStates={surfaceStates} layout={layout}
             dragOverIdx={dragOverIdx} setDragOverIdx={setDragOverIdx} repositionMode={repositionMode}
             handleDragStart={handleDragStart} handleDragOver={handleDragOver} handleDrop={handleDrop}
             openEditor={openEditor} handleCardClick={handleCardClick}
@@ -795,7 +812,7 @@ export default function LayoutEditorPage() {
         </div>
       </main>
 
-      {activeCanvasIdx !== null && editingCanvas && (
+      {activeCanvasIdx !== null && editingCanvas && layoutOnActiveSide && (
         <CanvasEditorModal
           key={`modal-${activeSurfaceKey}-${activeCanvasIdx}`}
           activeCanvasIdx={activeCanvasIdx}

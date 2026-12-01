@@ -23,7 +23,7 @@ export function useCardActions({
   normalizedLayoutState, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas, generateCanvasesForLayout,
   repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty, setQtyUnder,
   dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
-  setUnsupportedWarning, beforeOpenEditor,
+  setUnsupportedWarning, beforeOpenEditor, onEmptySide,
 }: {
   layout: any;
   files: File[];
@@ -58,6 +58,8 @@ export function useCardActions({
   /** Runs before the canvas editor opens on a card (useParentRestore loads a
    *  restored card's full-size photos); `cardKey` is `<surfaceKey>:<idx>`. */
   beforeOpenEditor?: (card: CanvasItem, cardKey: string) => Promise<void>;
+  /** A side of a multi-surface product was chosen that has no photo yet. */
+  onEmptySide?: (surfaceKey: string) => void;
 }) {
   // Keyed by `${surfaceKey ?? ''}:${idx}` — a quick-action toggle (Fit/Cover,
   // Blur, Rotate, BG) commits into `canvases`/`surfaceStates` only after its
@@ -67,19 +69,36 @@ export function useCardActions({
   // switched to "Contain").
   const pendingCanvasUpdatesRef = useRef<Map<string, Promise<CanvasItem | undefined>>>(new Map());
 
+  // Only the latest openEditor call may open the editor: an earlier one can
+  // still be waiting on a restored card's originals (up to 8 s) and would
+  // otherwise land after it, on a side the customer has since left.
+  const openRequestRef = useRef(0);
+
   const openEditor = async (idx: number, surfaceKey?: string) => {
-    let targetCanvases = canvases;
-    if (surfaceKey && surfaceKey !== activeSurfaceKey) {
-      setActiveSurfaceKey(surfaceKey);
-      const surface = surfaceStates.find(s => s.key === surfaceKey);
-      if (surface) targetCanvases = surface.canvases;
-    }
+    const request = ++openRequestRef.current;
+    const switching = !!surfaceKey && surfaceKey !== activeSurfaceKey;
+    const targetCanvases = switching
+      ? surfaceStates.find(s => s.key === surfaceKey)?.canvases ?? []
+      : canvases;
     const pendingKey = `${surfaceKey ?? ''}:${idx}`;
     const pending = pendingCanvasUpdatesRef.current.get(pendingKey);
     const c = (pending ? await pending : undefined) ?? targetCanvases[idx];
-    if (!c) return;
+    if (request !== openRequestRef.current) return;
+    if (!c) {
+      // A side with no photo yet has nothing to edit: ask for its photo rather
+      // than making that empty side the page's side, which emptied the whole
+      // page (every card is drawn from the page's side). An editor open on
+      // another side stays open with its unsaved edits; the photo lands on
+      // the empty side behind it.
+      if (surfaceKey && onEmptySide) onEmptySide(surfaceKey);
+      return;
+    }
     // A restored card's full-size photos, before the editor shows it.
     if (beforeOpenEditor) await beforeOpenEditor(c, pendingKey);
+    if (request !== openRequestRef.current) return;
+    // The side, the card and the editor change together, so the editor never
+    // shows one side's card on another side's size.
+    if (switching) setActiveSurfaceKey(surfaceKey);
     setActiveCanvasIdx(idx);
     const sp = new URLSearchParams(window.location.search);
     sp.set('canvas', idx.toString());
@@ -334,8 +353,7 @@ export function useCardActions({
   // lands in `canvases` in the same batch as the close, and the page copies
   // `canvases` into the active surface in an effect, so switching away in that
   // batch would copy the cover's edit into the month surface instead.
-  // Only on the close of an editor that was open: between choosing a cover's
-  // card and its editor appearing the cover is active with no editor yet.
+  // Only on the close of an editor that was open, never on the first render.
   const wasEditingRef = useRef(false);
   useEffect(() => {
     if (activeCanvasIdx !== null) { wasEditingRef.current = true; return; }
