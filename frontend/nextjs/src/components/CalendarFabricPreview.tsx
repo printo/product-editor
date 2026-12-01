@@ -572,8 +572,9 @@ export function CalendarFabricPreview({
       return FabricImage.fromURL(src);
     }).then((img) => {
       if (!img || cancelled || !fabricRef.current) return;
-      img.scaleToWidth(cw);
-      img.scaleToHeight(ch);
+      // Stretched to the canvas, as the customer editor and the print draw it
+      // (not fitted by its own shape, which spilled a square mask off a 4x6).
+      img.set({ scaleX: cw / (img.width || 1), scaleY: ch / (img.height || 1) });
       img.set({ left: 0, top: 0, originX: 'left', originY: 'top',
         selectable: false, evented: false, opacity: 0.55 });
       img.__calPreview = true;

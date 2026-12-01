@@ -140,8 +140,9 @@ function useMaskSlotLayer(
       const live = fabricRef.current;
       if (!img || cancelled || !live) return;
       removeExisting(live);
-      img.scaleToWidth(cw);
-      img.scaleToHeight(ch);
+      // Stretched to the canvas, as the customer editor and the print draw it
+      // (not fitted by its own shape, which spilled a square mask off a 4x6).
+      img.set({ scaleX: cw / (img.width || 1), scaleY: ch / (img.height || 1) });
       img.set({
         left: 0,
         top: 0,
