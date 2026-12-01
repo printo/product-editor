@@ -61,6 +61,8 @@ declare module 'fabric' {
     __bleedLayer?: boolean
     __safeLayer?: boolean
     __outlineLayer?: boolean
+    /** The cover over a rounded window's cut-away corners (frame-cut-shade.ts). */
+    __cutAway?: boolean
     __gridLayer?: boolean
     __guideLayer?: boolean
     __layoutPreview?: boolean

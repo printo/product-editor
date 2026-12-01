@@ -2,11 +2,17 @@ import { Path } from 'fabric';
 import type { FrameGeom } from './frame-fill';
 
 /**
- * Preview-only dimming of the part of a frame's box that the finished product
+ * Preview-only cover for the part of a frame's box that the finished product
  * does not include: the four corners outside a rounded, oval-ish or circular
- * photo window. The print file is always a rectangle, so without this a
- * customer sees a square with a shape drawn in it and cannot tell what is
- * cut away. Never drawn in an export, and never printed.
+ * photo window. Never drawn in an export, and never printed (the print puts
+ * the paper colour there, and the corners are cut off the product).
+ *
+ * The corners take the card's background colour, so they blend with the rest
+ * of the card and follow the BG tab (decision 2026-12-01, Kannan: a dark grey
+ * shade looked like part of the design). The frame's thin outline, drawn above
+ * this, still shows the shape. On a see-through layout the product picture
+ * shows under the design, so a solid colour would hide it: there the corners
+ * keep the translucent shade (`cutAwayFill`).
  *
  * Shared by the live editor (FabricEditor.tsx) and the thumbnail renderer
  * (fabric-renderer.ts) so the two cannot drift.
@@ -32,8 +38,14 @@ export function cutAwayPath(fw: number, fh: number, fr: number): string | null {
   return `${box} ${shape}`;
 }
 
-/** The dimming object for one frame, or null when its corners are square. */
-export function makeCutAwayShade({ fx, fy, fw, fh, fr }: FrameGeom): Path | null {
+/** What the cut-away corners are filled with: the card's background colour,
+ *  or the translucent shade on a see-through layout. */
+export function cutAwayFill(bgColor: string | undefined | null, seeThrough: boolean): string {
+  return seeThrough ? CUT_AWAY_SHADE : (bgColor || '#ffffff');
+}
+
+/** The cover for one frame's corners, or null when its corners are square. */
+export function makeCutAwayShade({ fx, fy, fw, fh, fr }: FrameGeom, fill: string = CUT_AWAY_SHADE): Path | null {
   const d = cutAwayPath(fw, fh, fr);
   if (!d) return null;
   return new Path(d, {
@@ -41,7 +53,7 @@ export function makeCutAwayShade({ fx, fy, fw, fh, fr }: FrameGeom): Path | null
     top: fy,
     originX: 'left',
     originY: 'top',
-    fill: CUT_AWAY_SHADE,
+    fill,
     fillRule: 'evenodd',
     strokeWidth: 0,
     selectable: false,

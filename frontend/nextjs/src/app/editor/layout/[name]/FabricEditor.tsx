@@ -39,7 +39,7 @@ import {
   createGridLines,
   updateRelativeClipPath,
 } from '@/lib/fabric-utils';
-import { makeCutAwayShade } from './frame-cut-shade';
+import { cutAwayFill, makeCutAwayShade } from './frame-cut-shade';
 
 // ─── Handle type exposed to parent ──────────────────────────────────────────
 
@@ -664,6 +664,9 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
       const bgObj = objs.find((o: any) => o[BG_KEY]);
       if (bgObj) bgObj.set({ fill: seeThrough ? '#ffffff' : (editingCanvas.bgColor || '#ffffff') });
+      objs.forEach((o: any) => {
+        if (o.__cutAway) o.set({ fill: cutAwayFill(editingCanvas.bgColor, seeThrough) });
+      });
 
       const frameObjs = objs
         .filter((o: any) => o.__fabricEditor === 'frame')
@@ -998,9 +1001,10 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       outlineRect.__outlineLayer = true;
       fc.add(outlineRect);
       fc.moveObjectTo(outlineRect, paperOverlayZ + 1);
-      const shade = makeCutAwayShade({ fx, fy, fw, fh, fr });
+      const shade = makeCutAwayShade({ fx, fy, fw, fh, fr }, cutAwayFill(editingCanvas.bgColor, seeThrough));
       if (shade) {
         shade.__outlineLayer = true;
+        shade.__cutAway = true;
         fc.add(shade);
         fc.moveObjectTo(shade, paperOverlayZ + 1);
       }
