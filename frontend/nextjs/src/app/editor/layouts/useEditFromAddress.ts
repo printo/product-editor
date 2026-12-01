@@ -1,12 +1,19 @@
 /**
  * `?edit=<layout>` opens the editor on that layout; with `&import=1` and an
  * import under way for it, the editor also shows the design's pictures and
- * Save carries the import on. Read once, then taken off the address so a
- * reload or the Back button does not reopen it.
+ * Save carries the import on. Read once and taken off the address;
+ * useEditInAddress puts `?edit=` back while that layout stays open (without
+ * `import=1`, so a reload reopens the layout but not the import).
  * Moved out of page.tsx unchanged (docs/LAYOUTS_PAGE_SPLIT_PLAN.md, step 3).
  */
 import { useEffect, useRef } from 'react';
 import { readImportSession } from '@/lib/import-session';
+
+/** Letters, digits, `_`, `-` and `.` (layout names carry sizes such as
+ * `4.2x3.5`), never `..` or a leading dot: the name goes into a request path. */
+export function isLayoutNameForAddress(name: string): boolean {
+  return /^[a-z0-9_.-]+$/i.test(name) && !name.includes('..') && !name.startsWith('.');
+}
 
 export type ImportGuide = { url: string; widthMm: number; heightMm: number };
 
@@ -22,7 +29,7 @@ export function useEditFromAddress(
     openedFromAddress.current = true;
     const query = new URLSearchParams(window.location.search);
     const name = query.get('edit');
-    if (!name || !/^[a-z0-9_-]+$/i.test(name)) return;
+    if (!name || !isLayoutNameForAddress(name)) return;
     const session = query.get('import') ? readImportSession(name) : null;
     window.history.replaceState(null, '', window.location.pathname);
     if (session) {

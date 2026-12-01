@@ -22,6 +22,7 @@ import { FontPickerModal } from './dialogs/FontPickerModal';
 import { useOpsFonts } from './useOpsFonts';
 import { useModalScrollRestore } from './useModalScrollRestore';
 import { useEditFromAddress } from './useEditFromAddress';
+import { useEditInAddress } from './useEditInAddress';
 import { useLayoutList } from './useLayoutList';
 import { useLayoutForm } from './useLayoutForm';
 import { useLayoutsHeader } from './useLayoutsHeader';
@@ -256,6 +257,7 @@ export default function LayoutCreatorPage() {
   };
 
   useEditFromAddress(status, openEditModal, setImportFor, setImportGuide);
+  useEditInAddress(isModalOpen, isEditMode, layoutId);
   useEffect(() => () => { if (importGuide) URL.revokeObjectURL(importGuide.url); }, [importGuide]);
   const importing = isModalOpen && importFor !== null && importFor === layoutId;
 

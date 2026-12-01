@@ -19,6 +19,7 @@ import {
 } from './layouts-page-harness';
 import { hasTransparentPixels } from '@/lib/image-utils';
 import { readImportSession } from '@/lib/import-session';
+import { isLayoutNameForAddress } from '../useEditFromAddress';
 
 jest.setTimeout(30000);
 
@@ -563,12 +564,12 @@ describe('masks, print file, Can rotate, tags', () => {
 });
 
 describe('the address: ?edit= and the design import', () => {
-  it('?edit=<name> opens that layout once signed in, then clears the address', async () => {
+  it('?edit=<name> opens that layout once signed in, and the address keeps naming it', async () => {
     setPageUrl('?edit=classic_4x6');
     renderLayoutsPage();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Update Layout' })).toBeTruthy());
     expect(identifierInput().value).toBe('classic_4x6');
-    expect(window.location.pathname + window.location.search).toBe('/editor/layouts');
+    expect(window.location.pathname + window.location.search).toBe('/editor/layouts?edit=classic_4x6');
     expect(readImportSession).not.toHaveBeenCalled();
     expect(previewPropsRef.current?.guide).toBeNull();
     expect(backend.callsTo('ops/layouts/classic_4x6', 'GET')).toHaveLength(1);
@@ -604,6 +605,49 @@ describe('the address: ?edit= and the design import', () => {
     expect(editorOpen()).toBe(true);
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:guide');
+  });
+
+  it('opening a layout puts its name in the address; Close Editor, Cancel and a save take it off', async () => {
+    const pushState = jest.spyOn(window.history, 'pushState');
+    await loadPage();
+    const path = () => window.location.pathname + window.location.search;
+    let user = await openEdit('classic_4x6');
+    expect(path()).toBe('/editor/layouts?edit=classic_4x6');
+    await user.click(within(header()).getByRole('button', { name: 'Close Editor' }));
+    expect(path()).toBe('/editor/layouts');
+    user = await openEdit('mug_wrap');
+    expect(path()).toBe('/editor/layouts?edit=mug_wrap');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(path()).toBe('/editor/layouts');
+    user = await openEdit('classic_4x6');
+    await saveEditor(user);
+    await waitFor(() => expect(editorOpen()).toBe(false));
+    expect(path()).toBe('/editor/layouts');
+    expect(pushState).not.toHaveBeenCalled();
+    pushState.mockRestore();
+  });
+
+  it('a new layout or a copy has no name yet and leaves the address alone', async () => {
+    await loadPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('create-generic-layout-btn'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create Layout' })).toBeTruthy());
+    expect(window.location.search).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(within(card('classic_4x6')).getByTitle('Duplicate Layout'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create Layout' })).toBeTruthy());
+    expect(window.location.search).toBe('');
+  });
+
+  it('a name with a dot (a size such as 4.2x3.5) opens from the address; ".." does not', async () => {
+    setPageUrl('?edit=classic_4x6..');
+    renderLayoutsPage();
+    await waitFor(() => expect(card('classic_4x6')).toBeTruthy());
+    expect(editorOpen()).toBe(false);
+    expect(backend.calls.filter((c) => c.path.startsWith('ops/layouts/'))).toHaveLength(0);
+    expect(isLayoutNameForAddress('retro_polaroid_-_4.2x3.5_in')).toBe(true);
+    expect(isLayoutNameForAddress('.hidden')).toBe(false);
+    expect(isLayoutNameForAddress('bad name')).toBe(false);
   });
 
   it('?import=1 with no import stored for that layout is a plain ?edit=', async () => {
