@@ -1,4 +1,5 @@
 import { randomId } from './random-id';
+import { reportClientError } from './client-error-report';
 /**
  * IndexedDB-backed File persistence for the editor.
  *
@@ -122,6 +123,41 @@ export async function setCachedCrop(key: string, value: CropResult): Promise<voi
 
 function tx(mode: IDBTransactionMode): Promise<IDBObjectStore> {
   return openDb().then(db => db.transaction(STORE, mode).objectStore(STORE));
+}
+
+/** Runs one write and resolves only once its transaction has committed. A
+ *  request can succeed and the transaction still abort afterwards; then
+ *  nothing was stored, so "saved" must wait for the commit.
+ *
+ *  It fails only when the transaction aborts, and with the real error. A
+ *  failed request reaches the transaction's error event while the
+ *  transaction has no error of its own yet (it gets one when it aborts, a
+ *  moment later), so rejecting there would reject with nothing: a full device
+ *  would no longer be told apart from any other failure. */
+function commitWrite(run: (store: IDBObjectStore) => void): Promise<void> {
+  return openDb().then(db => new Promise<void>((resolve, reject) => {
+    const txn = db.transaction(STORE, "readwrite");
+    let requestError: unknown = null;
+    txn.oncomplete = () => resolve();
+    txn.onerror = event => {
+      requestError = (event.target as IDBRequest | null)?.error ?? requestError;
+    };
+    txn.onabort = () => reject(txn.error ?? requestError ?? new Error("IndexedDB transaction aborted"));
+    run(txn.objectStore(STORE));
+  }));
+}
+
+/** A photo kept only in this tab's memory is lost on refresh. Say so, with
+ *  the error's name and nothing about the photo, so the team can see how
+ *  often it happens and on which devices. */
+function reportKeptInMemory(err: unknown): void {
+  const name = (err as { name?: string } | null)?.name || "unknown";
+  reportClientError({
+    kind: "photo-save",
+    level: "warning",
+    message: `Photo kept in memory only, not on the device store (error: ${name})`,
+    stack: `Store mode: ${getPersistenceMode()}`,
+  });
 }
 
 const makeFileId = randomId;
@@ -318,22 +354,20 @@ async function saveRecord(
     createdAt: Date.now(),
   };
   const putOnce = async (): Promise<string> => {
-    const store = await tx("readwrite");
-    return new Promise((resolve, reject) => {
-      const req = store.put(record);
-      req.onsuccess = () => resolve(fileId);
-      req.onerror = () => reject(req.error);
-    });
+    await commitWrite(store => { store.put(record); });
+    return fileId;
   };
   try {
     return await putOnce();
   } catch (err) {
     if (!isQuotaError(err)) {
-      // IndexedDB unavailable (ITP-blocked iframe, private mode): degrade to
-      // the in-memory map so fileIds resolve and in-session flows keep
-      // working. Refresh durability is lost; the UI warns once.
+      // IndexedDB unavailable (ITP-blocked iframe, private mode) or the write
+      // did not commit: degrade to the in-memory map so fileIds resolve and
+      // in-session flows keep working. Refresh durability is lost; the UI
+      // warns once, and the team hears about it (reportKeptInMemory).
       memFiles.set(fileId, record);
       persistenceMode = "memory";
+      reportKeptInMemory(err);
       return fileId;
     }
     // Out of space: reclaim stale orders once, retry once, then surface a

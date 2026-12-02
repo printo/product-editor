@@ -260,6 +260,9 @@ export class FakeBackend {
     if (path.startsWith('holidays/') && method === 'GET') {
       return fakeResponse(200, { events: this.holidays });
     }
+    // Browser error reports are telemetry, not editor traffic: the test
+    // environment has no IndexedDB, so every photo kept in memory reports one.
+    if (method === 'POST' && url.pathname === '/api/client-errors') return fakeResponse(204, {});
     this.unexpected.push(`${method} ${url.pathname}${url.search}`);
     return fakeResponse(404, { detail: 'not handled by FakeBackend' });
   };
