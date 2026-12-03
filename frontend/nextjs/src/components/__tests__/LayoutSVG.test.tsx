@@ -93,4 +93,27 @@ describe('LayoutSVG', () => {
     const { container } = render(<LayoutSVG layout={{ canvas: { width: 10, height: 10 }, frames: [], printSheet: { mode: 'canvas' } }} />);
     expect(container.querySelector('[data-print-sheet]')).toBeNull();
   });
+  describe('corners', () => {
+    // 10 px per mm. A frame is the print area (50 mm) plus its 2 mm bleed: 54 mm = 540 px.
+    const frame = (extra: object) => ({ x: 0.2, y: 0.2, width: 0.54, height: 0.54, bleedMm: 2, ...extra });
+    const render1 = (layout: object) => render(<LayoutSVG layout={layout} />).container.querySelectorAll('rect');
+    const canvas = { width: 1000, height: 1000, widthMm: 100, heightMm: 100, dpi: 254 };
+
+    it('the bleed outline carries the frame corner and the print area inside it the corner less the bleed', () => {
+      const rects = render1({ canvas, frames: [frame({ borderRadiusMm: 6 })] });
+      expect(Number(rects[1].getAttribute('rx'))).toBeCloseTo(60, 3);
+      expect(Number(rects[2].getAttribute('rx'))).toBeCloseTo(40, 3);
+    });
+
+    it('a corner larger than half the box is held to it, as the print does', () => {
+      const rects = render1({ canvas, frames: [frame({ borderRadiusMm: 99 })] });
+      expect(Number(rects[1].getAttribute('rx'))).toBeCloseTo(270, 3);
+      expect(Number(rects[2].getAttribute('rx'))).toBeCloseTo(250, 3);
+    });
+
+    it('a corner on the layout itself is not drawn: the print never uses one', () => {
+      const rects = render1({ canvas, borderRadiusMm: 8, frames: [frame({})] });
+      expect(Array.from(rects).map(r => Number(r.getAttribute('rx') || 0))).toEqual([0, 0, 0]);
+    });
+  });
 });

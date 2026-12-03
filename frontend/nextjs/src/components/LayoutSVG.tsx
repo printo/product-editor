@@ -4,6 +4,7 @@ import React from 'react';
 import { mmToPx } from '@/lib/units';
 import { resolveMaskSlots } from '@/lib/mask-slots';
 import { printSheetAreaPx } from '@/lib/print-sheet';
+import { frameCornerRadiiMm } from '@/lib/frame-corner';
 
 interface LayoutSVGProps {
   layout: any;
@@ -35,7 +36,6 @@ export const LayoutSVG = ({ layout, className = "w-full h-full", surfaceKey, mas
   const canvas = activeSurface?.canvas || layout.canvas || bookCover?.canvas
     || { width: 1200, height: 1800, widthMm: 101.6, heightMm: 152.4 };
   const frames = activeSurface?.frames || layout.frames || bookCover?.frames || [];
-  const borderRadiusMm = layout.borderRadiusMm || 0;
 
   // The block whose masks and print sheet this drawing shows: the surface,
   // the root, or the book's front cover.
@@ -50,16 +50,16 @@ export const LayoutSVG = ({ layout, className = "w-full h-full", surfaceKey, mas
 
   const viewBox = `0 0 ${canvas.width} ${canvas.height}`;
   const dpi = canvas.dpi || 300;
-  const borderRadiusPx = mmToPx(borderRadiusMm, dpi);
+  // Same scale the print uses for a corner: canvas pixels per canvas millimetre.
+  const pxPerMm = canvas.widthMm ? canvas.width / canvas.widthMm : dpi / 25.4;
 
   return (
     <svg viewBox={viewBox} className={className} xmlns="http://www.w3.org/2000/svg">
-      {/* Background with optional rounded corners */}
+      {/* Background */}
       <rect
         x="0" y="0"
         width={canvas.width} height={canvas.height}
         fill="white"
-        rx={borderRadiusPx} ry={borderRadiusPx}
       />
 
       {/* Render Frames (Print Areas) */}
@@ -70,8 +70,14 @@ export const LayoutSVG = ({ layout, className = "w-full h-full", surfaceKey, mas
         const h = frame.height * canvas.height;
         const bleedMm = Number(frame.bleedMm || 0);
         const bleedPx = mmToPx(bleedMm, dpi);
-        const frameRadiusMm = frame.borderRadiusMm || borderRadiusMm;
-        const frameRadiusPx = mmToPx(frameRadiusMm, dpi);
+        // The print rounds the saved box (area plus bleed) with the frame's own corner, held to
+        // half the box; the print area inside it takes what is left after the bleed. A corner
+        // set on the layout itself was never printed, so none is drawn.
+        const corners = frameCornerRadiiMm(
+          Number(frame.borderRadiusMm || 0), bleedMm, (w - bleedPx * 2) / pxPerMm, (h - bleedPx * 2) / pxPerMm,
+        );
+        const outerPx = corners.outer * pxPerMm;
+        const innerPx = corners.inner * pxPerMm;
 
         return (
           <g key={i}>
@@ -87,7 +93,7 @@ export const LayoutSVG = ({ layout, className = "w-full h-full", surfaceKey, mas
                 strokeWidth="1"
                 strokeDasharray="4 2"
                 opacity="0.3"
-                rx={frameRadiusPx} ry={frameRadiusPx}
+                rx={outerPx} ry={outerPx}
               />
             )}
             {/* Print Area */}
@@ -99,7 +105,7 @@ export const LayoutSVG = ({ layout, className = "w-full h-full", surfaceKey, mas
               fill="#e2e8f0"
               stroke="#94a3b8"
               strokeWidth="2"
-              rx={frameRadiusPx} ry={frameRadiusPx}
+              rx={innerPx} ry={innerPx}
             />
           </g>
         );
