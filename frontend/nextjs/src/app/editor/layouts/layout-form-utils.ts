@@ -173,6 +173,20 @@ export const gridFrames = (widthMm: number, heightMm: number, rows: number, cols
   return newFrames;
 };
 
+/** The frames with `cornerMm` as their corner radius; the same array back when nothing changes. */
+export const withCorner = (list: LayoutFrame[], cornerMm: number): LayoutFrame[] =>
+  list.every(f => Number(f.borderRadiusMm || 0) === cornerMm)
+    ? list
+    : list.map(f => ({ ...f, borderRadiusMm: cornerMm }));
+
+/** The one corner radius every print area of every side already shares (0 when they differ or none is set). */
+export const sharedCorner = (lists: LayoutFrame[][]): number => {
+  const all = lists.flat();
+  if (all.length === 0) return 0;
+  const first = round2(Number(all[0].borderRadiusMm || 0));
+  return all.every(f => round2(Number(f.borderRadiusMm || 0)) === first) ? first : 0;
+};
+
 /** True when any print area, with its bleed, leaves its canvas. */
 export const framesOutOfBounds = (framesToCheck: Array<{ f: LayoutFrame; w: number; h: number }>): boolean =>
   framesToCheck.some(({ f, w, h }) => {

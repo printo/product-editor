@@ -62,6 +62,8 @@ export function LayoutEditorModal({
     frameMask,
     frameMaskInputRef,
     frames,
+    canvasCornerMm,
+    setCanvasCornerMm,
     handleGenerateGrid,
     heightMm,
     isEditMode,
@@ -352,7 +354,7 @@ export function LayoutEditorModal({
                   </label>
                 </div>
                 
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Width ({unit})</label>
                     <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100 focus-within:border-indigo-300 transition-colors">
@@ -408,6 +410,18 @@ export function LayoutEditorModal({
                         className="bg-transparent text-[11px] font-black text-slate-800 outline-none w-full"
                       />
                       <span className="text-[9px] font-black text-slate-300 uppercase">dpi</span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1" title="One corner radius for every print area. Leave blank to set each print area's corner yourself.">Corner ({unit})</label>
+                    <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100 focus-within:border-indigo-300 transition-colors">
+                      <BlankZeroInput
+                        type="number" min="0" step={lengthStep} aria-label="Canvas corner"
+                        value={mmToUnit(canvasCornerMm, unit)}
+                        onChange={(e) => setCanvasCornerMm(Math.max(0, unitToMm(Number(e.target.value), unit)))}
+                        className="bg-transparent text-[11px] font-black text-slate-800 outline-none w-full"
+                      />
+                      <span className="text-[9px] font-black text-slate-300 uppercase">{unit}</span>
                     </div>
                   </div>
                 </div>
@@ -491,7 +505,7 @@ export function LayoutEditorModal({
                         <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.widthMm)} onChange={e => updateFrame(f.id!, 'widthMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`W (${unit})`} />
                         <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.heightMm)} onChange={e => updateFrame(f.id!, 'heightMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`H (${unit})`} />
                         <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.bleedMm)} onChange={e => updateFrame(f.id!, 'bleedMm', readLength(e.target.value))} className="w-16 shrink-0 px-2 py-1.5 text-xs rounded border border-slate-200 bg-slate-100 text-slate-600 font-bold" title={`Bleed (${unit}) — the strip beyond the print area, hidden under the frame or trimmed; a 'Bleed area' print file includes it`} />
-                        <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.borderRadiusMm)} onChange={e => updateFrame(f.id!, 'borderRadiusMm', readLength(e.target.value))} className="w-16 shrink-0 px-2 py-1.5 text-xs rounded border border-teal-100 bg-teal-50 text-teal-600 font-bold" title={`Corner Radius (${unit})`} />
+                        <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.borderRadiusMm)} onChange={e => updateFrame(f.id!, 'borderRadiusMm', readLength(e.target.value))} disabled={canvasCornerMm > 0} className="w-16 shrink-0 px-2 py-1.5 text-xs rounded border border-teal-100 bg-teal-50 text-teal-600 font-bold disabled:cursor-not-allowed disabled:opacity-70" title={canvasCornerMm > 0 ? 'Set by the canvas Corner above. Clear that to set this area on its own.' : `Corner Radius (${unit})`} />
                         <div className="flex items-center gap-1 shrink-0 md:opacity-0 group-hover:opacity-100 transition-all">
                           <button type="button" onClick={() => centerFrame(f.id!, 'h')} className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Center Horizontally"><AlignCenter className="w-3.5 h-3.5" /></button>
                           <button type="button" onClick={() => centerFrame(f.id!, 'v')} className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Center Vertically"><AlignJustify className="w-3.5 h-3.5" /></button>
