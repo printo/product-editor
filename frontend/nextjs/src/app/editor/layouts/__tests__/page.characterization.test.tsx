@@ -796,3 +796,52 @@ describe('fonts, units and the preview', () => {
     expect(save.layout.frames[0]).toMatchObject({ xMm: 5, yMm: 12.5, bleedMm: 3 });
   });
 });
+
+describe('canvas corner', () => {
+  const cornerBox = () => screen.getByLabelText('Canvas corner') as HTMLInputElement;
+  const radii = () => previewPropsRef.current?.frames.map((f: { borderRadiusMm?: number }) => f.borderRadiusMm ?? 0);
+  const setRadii = (name: string, values: number[]) => {
+    const row = backend.layouts.find((l) => l.name === name)!;
+    row.frames = row.frames.map((f: Record<string, unknown>, i: number) => ({ ...f, borderRadiusMm: values[i] }));
+  };
+
+  it('a layout whose print areas have different corners opens with the box empty and saves them unchanged', async () => {
+    setRadii('classic_4x6', [2, 5]);
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    expect(cornerBox().value).toBe('');
+    expect(screen.queryAllByTitle(/Set by the canvas Corner/)).toHaveLength(0);
+    const save = await saveEditor(user);
+    expect(save.layout.frames.map((f: { borderRadiusMm: number }) => f.borderRadiusMm)).toEqual([2, 5]);
+  });
+
+  it('a layout whose print areas share one corner opens with it filled in and their boxes locked', async () => {
+    setRadii('classic_4x6', [4, 4]);
+    await loadPage();
+    await openEdit('classic_4x6');
+    expect(cornerBox().value).toBe('4');
+    expect(screen.getAllByTitle(/Set by the canvas Corner/)).toHaveLength(2);
+  });
+
+  it('a corner typed on the canvas goes to every print area, is saved, and clearing it leaves them all with it', async () => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    await user.type(cornerBox(), '3');
+    expect(radii()).toEqual([3, 3]);
+    expect(screen.getAllByTitle(/Set by the canvas Corner/).every((el) => (el as HTMLInputElement).disabled)).toBe(true);
+    await user.clear(cornerBox());
+    expect(screen.queryAllByTitle(/Set by the canvas Corner/)).toHaveLength(0);
+    expect(radii()).toEqual([3, 3]);
+    expect((screen.getAllByTitle('Corner Radius (mm)')[0] as HTMLInputElement).disabled).toBe(false);
+    const save = await saveEditor(user);
+    expect(save.layout.frames.map((f: { borderRadiusMm: number }) => f.borderRadiusMm)).toEqual([3, 3]);
+  });
+
+  it('on a two-sided product the corner goes to both sides', async () => {
+    await loadPage();
+    const user = await openEdit('mug_wrap');
+    await user.type(cornerBox(), '2');
+    const save = await saveEditor(user);
+    expect(save.layout.surfaces.flatMap((sf: { frames: Array<{ borderRadiusMm: number }> }) => sf.frames.map((f) => f.borderRadiusMm))).toEqual([2, 2]);
+  });
+});
