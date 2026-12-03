@@ -416,12 +416,12 @@ export function LayoutEditorModal({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1" title="Rounds the corners of every print area, on all sides. The canvas itself stays square. With a bleed, the visible corner is this value minus the bleed. Clear this to edit print areas one by one (they keep the current corner).">All areas corner ({unit})</label>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1" title="Rounds the corners of every print area, on all sides. The canvas itself stays square. With a bleed, the print area shows this value minus the bleed. Clear this to edit print areas one by one (they keep the current corner).">All areas corner ({unit})</label>
                     <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100 focus-within:border-indigo-300 transition-colors">
                       <BlankZeroInput
-                        type="number" min="0" step={lengthStep} aria-label="Canvas corner"
+                        type="number" min="0" step={lengthStep} aria-label="All areas corner"
                         value={mmToUnit(canvasCornerMm, unit)}
-                        onChange={(e) => setCanvasCornerMm(Math.max(0, unitToMm(Number(e.target.value), unit)))}
+                        onChange={(e) => setCanvasCornerMm(Math.max(0, unitToMm(Number(e.target.value) || 0, unit)))}
                         className="bg-transparent text-[11px] font-black text-slate-800 outline-none w-full"
                       />
                       <span className="text-[9px] font-black text-slate-300 uppercase">{unit}</span>
@@ -430,7 +430,7 @@ export function LayoutEditorModal({
                 </div>
                 <p className="text-[11px] text-slate-500 leading-snug">
                   {canvasCornerMm > 0
-                    ? 'Rounds every print area, existing and new, on all sides. The canvas itself stays square. With a bleed, the visible corner is this value minus the bleed.'
+                    ? 'Rounds every print area, existing and new, on all sides. The canvas itself stays square. With a bleed, the print area shows this value minus the bleed (a 10 mm corner with 3 mm bleed shows 7 mm).'
                     : cornersDiffer
                       ? 'Print areas currently have different corners. Entering a value here sets them all.'
                       : 'Optional. Enter a value to give every print area, existing and new, the same rounded corner. The canvas itself stays square.'}
@@ -494,7 +494,7 @@ export function LayoutEditorModal({
                 )}
 
                 {canvasCornerMm > 0 && (
-                  <p className="text-[11px] text-teal-700 bg-teal-50 border border-teal-100 rounded-lg px-3 py-2">Corner column is locked: it is set by the corner in Canvas Dimensions above.</p>
+                  <p className="text-[11px] text-teal-700 bg-teal-50 border border-teal-100 rounded-lg px-3 py-2">Corner column is locked: it is set by the All areas corner in Canvas Dimensions above. Clear that box to set areas one by one.</p>
                 )}
 
                 <div className="flex items-center gap-2 px-2 pb-1 border-b border-slate-100 pr-24">

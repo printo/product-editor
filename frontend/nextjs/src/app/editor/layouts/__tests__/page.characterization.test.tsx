@@ -798,7 +798,7 @@ describe('fonts, units and the preview', () => {
 });
 
 describe('canvas corner', () => {
-  const cornerBox = () => screen.getByLabelText('Canvas corner') as HTMLInputElement;
+  const cornerBox = () => screen.getByLabelText('All areas corner') as HTMLInputElement;
   const radii = () => previewPropsRef.current?.frames.map((f: { borderRadiusMm?: number }) => f.borderRadiusMm ?? 0);
   const setRadii = (name: string, values: number[]) => {
     const row = backend.layouts.find((l) => l.name === name)!;

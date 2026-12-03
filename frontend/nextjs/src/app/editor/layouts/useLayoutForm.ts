@@ -284,6 +284,8 @@ export function useLayoutForm() {
       }));
       setFrames(loadedFrames);
       setCornerState(sharedCorner([loadedFrames]));
+    } else {
+      setCornerState(0);
     }
     setFrameMask(frameSlotFromData(data));
     setPrintSheet(printSheetStateFrom(data.printSheet));
