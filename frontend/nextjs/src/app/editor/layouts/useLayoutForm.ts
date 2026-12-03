@@ -129,7 +129,7 @@ export function useLayoutForm() {
     }
   }, [layoutType, activeSurfaceIdx]);
   const handleGenerateGrid = () => {
-    setFrames(gridFrames(widthMm, heightMm, rows, cols, padding));
+    setFrames(gridFrames(widthMm, heightMm, Math.max(1, rows), Math.max(1, cols), padding));
     setShowGridGen(false);
   };
 

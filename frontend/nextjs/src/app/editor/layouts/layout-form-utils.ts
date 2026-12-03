@@ -293,3 +293,22 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
   formData.append('layout', JSON.stringify(layoutData));
   return formData;
 };
+
+export const MIN_DPI = 300;
+
+/**
+ * What must be filled in before a generic layout saves. A blank box holds 0 in the form,
+ * so "left empty" and "typed 0" are the same problem here and get the same message.
+ */
+export function requiredSizeProblems(
+  sides: { label?: string; widthMm: number; heightMm: number; dpi: number }[],
+): string[] {
+  const out: string[] = [];
+  sides.forEach((s, i) => {
+    const where = sides.length > 1 ? ` (${s.label || `side ${i + 1}`})` : '';
+    if (!(Number(s.widthMm) > 0)) out.push(`Width is required${where}.`);
+    if (!(Number(s.heightMm) > 0)) out.push(`Height is required${where}.`);
+    if (!(Number(s.dpi) >= MIN_DPI)) out.push(`DPI is required and must be ${MIN_DPI} or more${where}.`);
+  });
+  return out;
+}

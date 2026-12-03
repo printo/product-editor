@@ -31,7 +31,7 @@ const PRESET_DIMENSIONS: Record<string, { w: number; h: number }> = {
 
 export function resolveSheetSize(s: ImpositionSettings) {
   const base = s.preset === 'custom'
-    ? { w: s.widthIn, h: s.heightIn }
+    ? { w: Math.max(1, s.widthIn || 0), h: Math.max(1, s.heightIn || 0) }
     : PRESET_DIMENSIONS[s.preset] || PRESET_DIMENSIONS.a4;
   return s.orientation === 'landscape' ? { w: base.h, h: base.w } : { w: base.w, h: base.h };
 }
@@ -90,7 +90,7 @@ export function cropMarkOffsetIn(): number {
 
 function requestedMarkLenIn(settings: ImpositionSettings): number {
   const mm = Number.isFinite(settings.cropMarkLenMm)
-    ? Math.max(0, settings.cropMarkLenMm)
+    ? Math.min(CROP_MARK_LEN_MAX_MM, Math.max(CROP_MARK_LEN_MIN_MM, settings.cropMarkLenMm))
     : CROP_MARK_LEN_MM;
   return mm / MM_TO_IN;
 }

@@ -9,6 +9,7 @@ import {
   AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, Copy, Loader2, Maximize2,
   Plus, Save, Trash2, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
+import BlankZeroInput from '@/components/ui/BlankZeroInput';
 import { TagPicker } from '@/components/ui/TagPicker';
 import type { LayoutTagInfo } from '@/lib/layout-tags';
 import { mmToUnit, unitToMm } from '@/lib/units';
@@ -356,8 +357,8 @@ export function LayoutEditorModal({
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Width ({unit})</label>
                     <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100 focus-within:border-indigo-300 transition-colors">
-                      <input
-                        type="number" step={lengthStep} min="0" required
+                      <BlankZeroInput
+                        type="number" step={lengthStep} min="0" placeholder="Required" aria-label="Width"
                         value={mmToUnit(activeWidthMm, unit)}
                         onChange={(e) => {
                           const v = unitToMm(Number(e.target.value), unit);
@@ -375,8 +376,8 @@ export function LayoutEditorModal({
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Height ({unit})</label>
                     <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100 focus-within:border-indigo-300 transition-colors">
-                      <input
-                        type="number" step={lengthStep} min="0" required
+                      <BlankZeroInput
+                        type="number" step={lengthStep} min="0" placeholder="Required" aria-label="Height"
                         value={mmToUnit(activeHeightMm, unit)}
                         onChange={(e) => {
                           const v = unitToMm(Number(e.target.value), unit);
@@ -394,8 +395,8 @@ export function LayoutEditorModal({
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">DPI</label>
                     <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100 focus-within:border-indigo-300 transition-colors">
-                      <input 
-                        type="number" min="300" required
+                      <BlankZeroInput 
+                        type="number" min="300" placeholder="Required" aria-label="DPI"
                         value={layoutType === 'product' && surfaces[activeSurfaceIdx] ? surfaces[activeSurfaceIdx].dpi : dpi}
                         onChange={(e) => {
                           const v = Number(e.target.value);
@@ -462,9 +463,9 @@ export function LayoutEditorModal({
 
                 {showGridGen && (
                   <div className="p-4 bg-slate-50 rounded-lg border border-slate-100 flex items-end gap-3">
-                    <div><label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Rows</label><input type="number" min="1" value={rows} onChange={e => setRows(Number(e.target.value))} className="w-16 px-2 py-1.5 text-sm rounded border border-slate-200" /></div>
-                    <div><label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Cols</label><input type="number" min="1" value={cols} onChange={e => setCols(Number(e.target.value))} className="w-16 px-2 py-1.5 text-sm rounded border border-slate-200" /></div>
-                    <div><label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Pad ({unit})</label><input type="number" min="0" step={lengthStep} value={mmToUnit(padding, unit)} onChange={e => setPadding(round2(unitToMm(Number(e.target.value), unit)))} className="w-20 px-2 py-1.5 text-sm rounded border border-slate-200" /></div>
+                    <div><label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Rows</label><BlankZeroInput type="number" min="1" placeholder="Required" aria-label="Rows" value={rows} onChange={e => setRows(Number(e.target.value))} className="w-16 px-2 py-1.5 text-sm rounded border border-slate-200" /></div>
+                    <div><label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Cols</label><BlankZeroInput type="number" min="1" placeholder="Required" aria-label="Cols" value={cols} onChange={e => setCols(Number(e.target.value))} className="w-16 px-2 py-1.5 text-sm rounded border border-slate-200" /></div>
+                    <div><label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Pad ({unit})</label><BlankZeroInput type="number" min="0" step={lengthStep} value={mmToUnit(padding, unit)} onChange={e => setPadding(round2(unitToMm(Number(e.target.value), unit)))} className="w-20 px-2 py-1.5 text-sm rounded border border-slate-200" /></div>
                     <button type="button" onClick={handleGenerateGrid} className="px-4 py-1.5 bg-slate-800 text-white rounded text-xs font-bold hover:bg-slate-700">Replace & Generate</button>
                   </div>
                 )}
@@ -486,12 +487,12 @@ export function LayoutEditorModal({
                     <div key={f.id} className="bg-slate-50 p-2 rounded-lg border border-slate-100 group space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="w-6 shrink-0 text-center text-xs font-bold text-slate-400">#{i + 1}</span>
-                        <input type="number" min="0" step={lengthStep} value={showLength(f.xMm)} onChange={e => updateFrame(f.id!, 'xMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`X (${unit})`} />
-                        <input type="number" min="0" step={lengthStep} value={showLength(f.yMm)} onChange={e => updateFrame(f.id!, 'yMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`Y (${unit})`} />
-                        <input type="number" min="0" step={lengthStep} value={showLength(f.widthMm)} onChange={e => updateFrame(f.id!, 'widthMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`W (${unit})`} />
-                        <input type="number" min="0" step={lengthStep} value={showLength(f.heightMm)} onChange={e => updateFrame(f.id!, 'heightMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`H (${unit})`} />
-                        <input type="number" min="0" step={lengthStep} value={showLength(f.bleedMm)} onChange={e => updateFrame(f.id!, 'bleedMm', readLength(e.target.value))} className="w-16 shrink-0 px-2 py-1.5 text-xs rounded border border-slate-200 bg-slate-100 text-slate-600 font-bold" title={`Bleed (${unit}) — the strip beyond the print area, hidden under the frame or trimmed; a 'Bleed area' print file includes it`} />
-                        <input type="number" min="0" step={lengthStep} value={showLength(f.borderRadiusMm)} onChange={e => updateFrame(f.id!, 'borderRadiusMm', readLength(e.target.value))} className="w-16 shrink-0 px-2 py-1.5 text-xs rounded border border-teal-100 bg-teal-50 text-teal-600 font-bold" title={`Corner Radius (${unit})`} />
+                        <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.xMm)} onChange={e => updateFrame(f.id!, 'xMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`X (${unit})`} />
+                        <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.yMm)} onChange={e => updateFrame(f.id!, 'yMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`Y (${unit})`} />
+                        <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.widthMm)} onChange={e => updateFrame(f.id!, 'widthMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`W (${unit})`} />
+                        <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.heightMm)} onChange={e => updateFrame(f.id!, 'heightMm', readLength(e.target.value))} className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" title={`H (${unit})`} />
+                        <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.bleedMm)} onChange={e => updateFrame(f.id!, 'bleedMm', readLength(e.target.value))} className="w-16 shrink-0 px-2 py-1.5 text-xs rounded border border-slate-200 bg-slate-100 text-slate-600 font-bold" title={`Bleed (${unit}) — the strip beyond the print area, hidden under the frame or trimmed; a 'Bleed area' print file includes it`} />
+                        <BlankZeroInput type="number" min="0" step={lengthStep} value={showLength(f.borderRadiusMm)} onChange={e => updateFrame(f.id!, 'borderRadiusMm', readLength(e.target.value))} className="w-16 shrink-0 px-2 py-1.5 text-xs rounded border border-teal-100 bg-teal-50 text-teal-600 font-bold" title={`Corner Radius (${unit})`} />
                         <div className="flex items-center gap-1 shrink-0 md:opacity-0 group-hover:opacity-100 transition-all">
                           <button type="button" onClick={() => centerFrame(f.id!, 'h')} className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Center Horizontally"><AlignCenter className="w-3.5 h-3.5" /></button>
                           <button type="button" onClick={() => centerFrame(f.id!, 'v')} className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Center Vertically"><AlignJustify className="w-3.5 h-3.5" /></button>
@@ -511,7 +512,7 @@ export function LayoutEditorModal({
                             <div className="flex items-center gap-2 flex-wrap">
                               <div className="flex items-center gap-1" title={`Caption font size (${unit})`}>
                                 <span className="text-[9px] font-bold text-slate-400 uppercase">Font</span>
-                                <input type="number" min={unit === 'in' ? '0.04' : '1'} step={unit === 'in' ? '0.01' : '0.1'}
+                                <BlankZeroInput type="number" min={unit === 'in' ? '0.04' : '1'} step={unit === 'in' ? '0.01' : '0.1'}
                                   value={showLength(f.captionFontMm ?? round2(Number(f.heightMm || 0) * 0.04))}
                                   onChange={e => setActiveFrames(prev => prev.map(fr => fr.id === f.id ? { ...fr, captionFontMm: readLength(e.target.value) } : fr))}
                                   className="w-14 px-2 py-1 text-xs rounded border border-slate-200" />
