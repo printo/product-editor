@@ -1,7 +1,7 @@
 import {
   buildLayoutFormData, EMPTY_SLOT, framesFromData, framesOutOfBounds, gridFrames, mapFramesForSave,
   printSheetJson, printSheetStateFrom, readUnitPref, round2, UNIT_PREF_KEY, WHOLE_CANVAS, type LayoutFormState,
-  requiredSizeProblems,
+  requiredSizeProblems, sharedCorner, withCorner,
 } from '../layout-form-utils';
 
 const BASE: LayoutFormState = {
@@ -153,5 +153,22 @@ describe('requiredSizeProblems', () => {
   it('says which side when there are several', () => {
     const out = requiredSizeProblems([{ ...ok, label: 'Front' }, { ...ok, label: 'Back', widthMm: 0 }]);
     expect(out).toEqual(['Width is required (Back).']);
+  });
+});
+
+describe('canvas corner', () => {
+  const area = (r?: number) => ({ id: 'x', xMm: 0, yMm: 0, widthMm: 10, heightMm: 10, borderRadiusMm: r, x: 0, y: 0, width: 0, height: 0 });
+  it('gives every print area the one radius, and returns the same array when nothing changes', () => {
+    const list = [area(), area(2)];
+    expect(withCorner(list, 3).map(f => f.borderRadiusMm)).toEqual([3, 3]);
+    const done = withCorner(list, 3);
+    expect(withCorner(done, 3)).toBe(done);
+  });
+  it('reads a shared radius back, and nothing when they differ or none is set', () => {
+    expect(sharedCorner([[area(3), area(3)], [area(3)]])).toBe(3);
+    expect(sharedCorner([[area(3), area(2)]])).toBe(0);
+    expect(sharedCorner([[]])).toBe(0);
+    expect(sharedCorner([[area(3)]])).toBe(0);
+    expect(sharedCorner([[area(), area()]])).toBe(0);
   });
 });

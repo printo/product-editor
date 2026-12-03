@@ -12,7 +12,7 @@ import { mmToUnit, unitToMm, type LengthUnit } from '@/lib/units';
 import type { MaskSlotSource } from './LayoutFabricPreview';
 import {
   EMPTY_SLOT, WHOLE_CANVAS, UNIT_PREF_KEY, frameSlotFromData, framesFromData, gridFrames,
-  printSheetJson, printSheetStateFrom, pxToMm, readUnitPref, round2,
+  printSheetJson, printSheetStateFrom, pxToMm, readUnitPref, round2, sharedCorner, withCorner,
   type LayoutFrame, type PrintSheetState, type SurfaceEditorState,
 } from './layout-form-utils';
 
@@ -50,7 +50,9 @@ export function useLayoutForm() {
   const [orientationRotatable, setOrientationRotatable] = useState(true);
 
   // Custom frames
-  const [frames, setFrames] = useState<LayoutFrame[]>([]);
+  const [rawFrames, setFrames] = useState<LayoutFrame[]>([]);
+  // One corner radius for every print area of the layout; 0 leaves each area's own.
+  const [canvasCornerMm, setCornerState] = useState(0);
 
   // The frame picture and the print sheet (single-canvas state; a product
   // keeps them per surface). The frame picture sits outside the bleed area
@@ -64,7 +66,14 @@ export function useLayoutForm() {
 
   // Multi-surface state
   const [layoutType, setLayoutType] = useState<'single' | 'product'>('single');
-  const [surfaces, setSurfaces] = useState<SurfaceEditorState[]>([]);
+  const [rawSurfaces, setSurfaces] = useState<SurfaceEditorState[]>([]);
+  // What the form shows, saves and draws: with a canvas corner, every print area of every
+  // side has it, however the area arrived (Add Area, Grid Gen, a load, a drag).
+  const frames = useMemo(() => (canvasCornerMm > 0 ? withCorner(rawFrames, canvasCornerMm) : rawFrames), [rawFrames, canvasCornerMm]);
+  const surfaces = useMemo(() => {
+    if (!(canvasCornerMm > 0)) return rawSurfaces;
+    return rawSurfaces.map(s => ({ ...s, frames: withCorner(s.frames, canvasCornerMm) }));
+  }, [rawSurfaces, canvasCornerMm]);
   const [activeSurfaceIdx, setActiveSurfaceIdx] = useState(0);
   // Each surface has its own masks — a stale warning from surface A must not
   // linger over surface B's card after switching tabs.
@@ -139,6 +148,14 @@ export function useLayoutForm() {
       }
     }
   }, [layoutType, activeSurfaceIdx]);
+  // Clearing the corner leaves every area with the corner it had, none going back to an older one.
+  const setCanvasCornerMm = (next: number) => {
+    if (!(next > 0) && canvasCornerMm > 0) {
+      setFrames(frames);
+      setSurfaces(surfaces);
+    }
+    setCornerState(next);
+  };
   const handleGenerateGrid = () => {
     setFrames(gridFrames(widthMm, heightMm, Math.max(1, rows), Math.max(1, cols), padding));
     setShowGridGen(false);
@@ -180,6 +197,7 @@ export function useLayoutForm() {
         setHeightMm(loadedSurfaces[0].heightMm);
         setFrames(loadedSurfaces[0].frames);
       }
+      setCornerState(sharedCorner(loadedSurfaces.map(s => s.frames)));
     } else {
       // Single-surface layout
       setLayoutType('single');
@@ -190,6 +208,7 @@ export function useLayoutForm() {
       setHeightMm(round2(data.canvas?.heightMm || pxToMm(data.canvas?.height || 0, displayDpi)));
 
       const loadedFrames = framesFromData(data, data.canvas || {});
+      setCornerState(sharedCorner([loadedFrames]));
       if (loadedFrames.length > 0) {
         setFrames(loadedFrames);
       } else if (data.grid) {
@@ -264,6 +283,9 @@ export function useLayoutForm() {
         bleedMm: round2(Number(f.bleedMm || 0))
       }));
       setFrames(loadedFrames);
+      setCornerState(sharedCorner([loadedFrames]));
+    } else {
+      setCornerState(0);
     }
     setFrameMask(frameSlotFromData(data));
     setPrintSheet(printSheetStateFrom(data.printSheet));
@@ -285,6 +307,7 @@ export function useLayoutForm() {
     setHeightMm(152.4);
     setDpi(300);
     setFrames([]);
+    setCornerState(0);
     setFrameMask(EMPTY_SLOT);
     setPrintSheet(WHOLE_CANVAS);
     setMaskWarning(undefined);
@@ -388,6 +411,8 @@ export function useLayoutForm() {
     setOrientationRotatable,
     frames,
     setFrames,
+    canvasCornerMm,
+    setCanvasCornerMm,
     frameMask,
     setFrameMask,
     printSheet,
