@@ -5,6 +5,7 @@ import { clsx } from 'clsx';
 import { AlertTriangle, ChevronRight, Download, FileText, Loader2, X } from 'lucide-react';
 import { useModalA11y } from '@/lib/use-modal-a11y';
 import { CROP_MARK_LEN_MAX_MM, CROP_MARK_LEN_MIN_MM, MM_TO_IN } from './imposition';
+import BlankZeroInput from '@/components/ui/BlankZeroInput';
 import type { Imposition } from './useImposition';
 
 /** The imposition (print sheet) modal: sheet preview on the left, print
@@ -124,13 +125,13 @@ export function ImpositionModal({ imposition }: { imposition: Imposition }) {
                 <div className="space-y-1.5">
                   <label htmlFor={`${id}-width`} className="text-xs font-medium text-slate-500">Width</label>
                   <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-md border border-slate-200 focus-within:border-indigo-400 focus-within:bg-white transition">
-                    <input
+                    <BlankZeroInput
                       type="number"
                       id={`${id}-width`}
                       step="0.1"
                       min="1"
                       value={impositionSettings.widthIn}
-                      onChange={e => setImpositionSettings(s => ({ ...s, widthIn: Math.max(1, Number(e.target.value) || 0) }))}
+                      onChange={e => setImpositionSettings(s => ({ ...s, widthIn: Number(e.target.value) || 0 }))}
                       className="bg-transparent text-sm font-medium text-slate-900 outline-none w-full"
                     />
                     <span className="text-xs text-slate-500">in</span>
@@ -139,13 +140,13 @@ export function ImpositionModal({ imposition }: { imposition: Imposition }) {
                 <div className="space-y-1.5">
                   <label htmlFor={`${id}-height`} className="text-xs font-medium text-slate-500">Height</label>
                   <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-md border border-slate-200 focus-within:border-indigo-400 focus-within:bg-white transition">
-                    <input
+                    <BlankZeroInput
                       type="number"
                       id={`${id}-height`}
                       step="0.1"
                       min="1"
                       value={impositionSettings.heightIn}
-                      onChange={e => setImpositionSettings(s => ({ ...s, heightIn: Math.max(1, Number(e.target.value) || 0) }))}
+                      onChange={e => setImpositionSettings(s => ({ ...s, heightIn: Number(e.target.value) || 0 }))}
                       className="bg-transparent text-sm font-medium text-slate-900 outline-none w-full"
                     />
                     <span className="text-xs text-slate-500">in</span>
@@ -181,7 +182,7 @@ export function ImpositionModal({ imposition }: { imposition: Imposition }) {
               <div className="space-y-1.5">
                 <label htmlFor={`${id}-gutter`} className="text-xs font-medium text-slate-500">Gutter (gap)</label>
                 <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-md border border-slate-200 focus-within:border-indigo-400 focus-within:bg-white transition">
-                  <input
+                  <BlankZeroInput
                     type="number"
                     id={`${id}-gutter`}
                     value={impositionSettings.gutterMm}
@@ -194,7 +195,7 @@ export function ImpositionModal({ imposition }: { imposition: Imposition }) {
               <div className="space-y-1.5">
                 <label htmlFor={`${id}-margin`} className="text-xs font-medium text-slate-500">Margin</label>
                 <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-md border border-slate-200 focus-within:border-indigo-400 focus-within:bg-white transition">
-                  <input
+                  <BlankZeroInput
                     type="number"
                     id={`${id}-margin`}
                     value={impositionSettings.marginMm}
@@ -227,7 +228,7 @@ export function ImpositionModal({ imposition }: { imposition: Imposition }) {
                     ? 'bg-slate-50 border-slate-200 focus-within:border-indigo-400 focus-within:bg-white'
                     : 'bg-slate-50/50 border-slate-100 opacity-50',
                 )}>
-                  <input
+                  <BlankZeroInput
                     type="number"
                     min={CROP_MARK_LEN_MIN_MM}
                     max={CROP_MARK_LEN_MAX_MM}
@@ -235,10 +236,7 @@ export function ImpositionModal({ imposition }: { imposition: Imposition }) {
                     value={impositionSettings.cropMarkLenMm}
                     onChange={e => setImpositionSettings(s => ({
                       ...s,
-                      cropMarkLenMm: Math.min(
-                        CROP_MARK_LEN_MAX_MM,
-                        Math.max(CROP_MARK_LEN_MIN_MM, Number(e.target.value) || 0),
-                      ),
+                      cropMarkLenMm: Number(e.target.value) || 0,
                     }))}
                     aria-label="Crop mark length"
                     className="bg-transparent text-sm font-medium text-slate-900 outline-none w-full disabled:cursor-not-allowed"

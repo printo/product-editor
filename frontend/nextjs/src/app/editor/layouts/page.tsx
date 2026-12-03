@@ -34,6 +34,7 @@ import { RemoveMaskDialog } from './dialogs/RemoveMaskDialog';
 import {
   buildLayoutFormData, framesOutOfBounds,
   type LayoutConfig,
+  requiredSizeProblems,
 } from './layout-form-utils';
 
 export default function LayoutCreatorPage() {
@@ -152,6 +153,14 @@ export default function LayoutCreatorPage() {
     // server accepts.
     if (!isEditMode && !/^[a-z0-9_-]+$/i.test(layoutId)) {
       setError('Layout name (identifier) may contain letters, digits, hyphen, underscore only — no spaces or special characters.');
+      return;
+    }
+
+    const sizeProblems = requiredSizeProblems(
+      layoutType === 'product' ? surfaces : [{ widthMm, heightMm, dpi }],
+    );
+    if (sizeProblems.length > 0) {
+      setError(sizeProblems.join(' '));
       return;
     }
 

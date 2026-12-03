@@ -1,6 +1,7 @@
 import {
   buildLayoutFormData, EMPTY_SLOT, framesFromData, framesOutOfBounds, gridFrames, mapFramesForSave,
   printSheetJson, printSheetStateFrom, readUnitPref, round2, UNIT_PREF_KEY, WHOLE_CANVAS, type LayoutFormState,
+  requiredSizeProblems,
 } from '../layout-form-utils';
 
 const BASE: LayoutFormState = {
@@ -131,5 +132,26 @@ describe('the Print file box: transparent background', () => {
     expect(printSheetStateFrom({ mode: 'bleed', background: 'transparent' })).toEqual({ mode: 'bleed', transparent: true });
     expect(printSheetStateFrom({ mode: 'bleed' })).toEqual({ mode: 'bleed' });
     expect(printSheetStateFrom(undefined)).toEqual({ mode: 'canvas' });
+  });
+});
+
+describe('requiredSizeProblems', () => {
+  const ok = { widthMm: 100, heightMm: 150, dpi: 300 };
+
+  it('accepts a complete size', () => {
+    expect(requiredSizeProblems([ok])).toEqual([]);
+  });
+
+  it('names each blank or zero field', () => {
+    expect(requiredSizeProblems([{ widthMm: 0, heightMm: 0, dpi: 0 }])).toEqual([
+      'Width is required.',
+      'Height is required.',
+      'DPI is required and must be 300 or more.',
+    ]);
+  });
+
+  it('says which side when there are several', () => {
+    const out = requiredSizeProblems([{ ...ok, label: 'Front' }, { ...ok, label: 'Back', widthMm: 0 }]);
+    expect(out).toEqual(['Width is required (Back).']);
   });
 });

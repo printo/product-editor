@@ -252,6 +252,19 @@ describe('create', () => {
     expect(backend.saves()).toHaveLength(0);
   });
 
+  it('a blank width stops the save and names the field', async () => {
+    await loadPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('create-generic-layout-btn'));
+    await user.type(displayNameInput(), 'No Width');
+    await user.clear(identifierInput());
+    await user.type(identifierInput(), 'no_width');
+    await user.clear(screen.getByLabelText('Width'));
+    await clickSave(user);
+    await waitFor(() => expect(screen.getByText(/Width is required/)).toBeTruthy());
+    expect(backend.saves()).toHaveLength(0);
+  });
+
   it('grid generator then save: one multipart POST with the exact layout, then a list refetch, the editor closes and a toast', async () => {
     await loadPage();
     const user = userEvent.setup();
