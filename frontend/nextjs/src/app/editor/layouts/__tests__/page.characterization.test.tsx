@@ -339,8 +339,21 @@ describe('create', () => {
     await user.click(screen.getByTestId('create-generic-layout-btn'));
     await user.type(displayNameInput(), 'Brand New');
     const save = await saveEditor(user);
-    expect(save.fields.name).toBe('untitled_layout');
-    expect(save.layout.name).toBe('untitled_layout');
+    expect(save.fields.name).toBe('brand_new');
+    expect(save.layout.name).toBe('brand_new');
+  });
+
+  it('the identifier follows the Display Name until it is edited by hand', async () => {
+    await loadPage();
+    const user = await openEdit('mug_wrap');
+    await user.click(within(header()).getByRole('button', { name: 'Close Editor' }));
+    await user.click(screen.getByTestId('create-generic-layout-btn'));
+    await user.type(displayNameInput(), 'Mug 11oz!');
+    expect(identifierInput().value).toBe('mug_11oz');
+    await user.clear(identifierInput());
+    await user.type(identifierInput(), 'my_mug');
+    await user.type(displayNameInput(), ' Wrap');
+    expect(identifierInput().value).toBe('my_mug');
   });
 });
 

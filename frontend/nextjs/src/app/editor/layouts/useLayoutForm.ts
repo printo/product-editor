@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { hasTransparentPixels } from '@/lib/image-utils';
-import { layoutTagKeys } from '@/lib/layout-tags';
+import { keyForName, layoutTagKeys } from '@/lib/layout-tags';
 import { mmToUnit, unitToMm, type LengthUnit } from '@/lib/units';
 import type { MaskSlotSource } from './LayoutFabricPreview';
 import {
@@ -24,6 +24,17 @@ export function useLayoutForm() {
   // editors (2026-09-16). Frozen once a layout exists (`name` is immutable);
   // free-typed on create, same as the other two editors' "Layout name" field.
   const [layoutId, setLayoutId] = useState('untitled_layout');
+  // The identifier follows the Display Name while a new layout is typed, until
+  // the user edits it by hand (same rule as a tag's key). Never in edit mode.
+  const [idTouched, setIdTouched] = useState(false);
+  const changeLayoutName = (value: string) => {
+    setLayoutName(value);
+    if (!isEditMode && !idTouched) setLayoutId(keyForName(value) || 'untitled_layout');
+  };
+  const changeLayoutId = (value: string) => {
+    setIdTouched(true);
+    setLayoutId(value);
+  };
   // Tag keys (several per layout); names come from the ops-managed list.
   const [tagKeys, setTagKeys] = useState<string[]>([]);
 
@@ -215,6 +226,7 @@ export function useLayoutForm() {
 
   /** Fill the form from a saved layout as a new copy of it. */
   const loadForCopy = (name: string, data: any) => {
+    setIdTouched(false);
     // A product has no canvas of its own, only sides: load it as Edit does,
     // then make it a new layout (this used to throw on data.canvas).
     if (data.type === 'product' && Array.isArray(data.surfaces)) {
@@ -265,6 +277,7 @@ export function useLayoutForm() {
   // so saving the "new" layout replaced that one.
   const resetForCreate = () => {
     setIsEditMode(false);
+    setIdTouched(false);
     setLayoutName('');
     setLayoutId('untitled_layout');
     setTagKeys([]);
@@ -357,6 +370,8 @@ export function useLayoutForm() {
     setIsEditMode,
     layoutName,
     setLayoutName,
+    changeLayoutName,
+    changeLayoutId,
     layoutId,
     setLayoutId,
     tagKeys,

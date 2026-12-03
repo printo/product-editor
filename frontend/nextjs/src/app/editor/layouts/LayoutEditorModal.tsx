@@ -85,8 +85,8 @@ export function LayoutEditorModal({
     setFrameMask,
     setFrames,
     setHeightMm,
-    setLayoutId,
-    setLayoutName,
+    changeLayoutId,
+    changeLayoutName,
     setLayoutType,
     setOrientationRotatable,
     setPadding,
@@ -145,7 +145,7 @@ export function LayoutEditorModal({
                       required
                       placeholder="e.g. Classic Print 4x6"
                       value={layoutName}
-                      onChange={(e) => setLayoutName(e.target.value)}
+                      onChange={(e) => changeLayoutName(e.target.value)}
                       className="w-full px-3 py-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium text-slate-900"
                     />
                   </div>
@@ -154,9 +154,8 @@ export function LayoutEditorModal({
                   </div>
                 </div>
 
-                {/* Layout name (identifier) — its own field, independently
-                    typed, matching the Calendar/Book editors exactly
-                    (2026-09-16). Becomes part of the embed iframe URL and
+                {/* Layout name (identifier) — filled in from Display Name
+                    while creating, until edited by hand (like a tag's key). Becomes part of the embed iframe URL and
                     the API path, so letters/digits/hyphen/underscore only
                     — validated on submit in handleCreateLayout. Immutable
                     once created, so it's frozen (disabled) in edit mode;
@@ -170,14 +169,14 @@ export function LayoutEditorModal({
                     required
                     disabled={isEditMode}
                     value={layoutId}
-                    onChange={(e) => setLayoutId(e.target.value)}
+                    onChange={(e) => changeLayoutId(e.target.value)}
                     placeholder="e.g. classic_print_4x6"
                     className="w-full px-3 py-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-mono text-sm text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                   />
                   <p className="text-[11px] text-slate-400 mt-1.5">
                     {isEditMode
                       ? 'Cannot be changed once created — edit Display Name instead.'
-                      : 'Letters, digits, hyphen, underscore only — no spaces or special characters (used in URLs).'}
+                      : 'Filled in from the Display Name — edit it if you need to. Letters, digits, hyphen, underscore only (used in URLs). Cannot be changed once saved.'}
                   </p>
                 </div>
 
