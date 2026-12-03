@@ -179,10 +179,13 @@ export const withCorner = (list: LayoutFrame[], cornerMm: number): LayoutFrame[]
     ? list
     : list.map(f => ({ ...f, borderRadiusMm: cornerMm }));
 
-/** The one corner radius every print area of every side already shares (0 when they differ or none is set). */
+/**
+ * The one corner radius every print area of every side already shares (0 when they differ or none is set).
+ * A lone print area is never taken for a layout-wide corner, so its own box stays editable.
+ */
 export const sharedCorner = (lists: LayoutFrame[][]): number => {
   const all = lists.flat();
-  if (all.length === 0) return 0;
+  if (all.length < 2) return 0;
   const first = round2(Number(all[0].borderRadiusMm || 0));
   return all.every(f => round2(Number(f.borderRadiusMm || 0)) === first) ? first : 0;
 };

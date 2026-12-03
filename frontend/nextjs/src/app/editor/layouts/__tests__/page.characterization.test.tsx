@@ -815,6 +815,25 @@ describe('canvas corner', () => {
     expect(save.layout.frames.map((f: { borderRadiusMm: number }) => f.borderRadiusMm)).toEqual([2, 5]);
   });
 
+  it('a layout with a single rounded print area stays editable; different corners show a note, a set corner a locked caption', async () => {
+    const row = backend.layouts.find((l) => l.name === 'classic_4x6')!;
+    row.frames = [{ ...row.frames[0], borderRadiusMm: 4 }];
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    expect(cornerBox().value).toBe('');
+    expect(screen.queryAllByTitle(/Set by the canvas Corner/)).toHaveLength(0);
+    expect(screen.queryByText(/currently have different corners/)).toBeNull();
+    await user.type(cornerBox(), '2');
+    expect(screen.getByText(/Corner column is locked/)).toBeTruthy();
+  });
+
+  it('areas with different corners say so under the box', async () => {
+    setRadii('classic_4x6', [2, 5]);
+    await loadPage();
+    await openEdit('classic_4x6');
+    expect(screen.getByText(/currently have different corners/)).toBeTruthy();
+  });
+
   it('a layout whose print areas share one corner opens with it filled in and their boxes locked', async () => {
     setRadii('classic_4x6', [4, 4]);
     await loadPage();

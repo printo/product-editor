@@ -168,6 +168,7 @@ describe('canvas corner', () => {
     expect(sharedCorner([[area(3), area(3)], [area(3)]])).toBe(3);
     expect(sharedCorner([[area(3), area(2)]])).toBe(0);
     expect(sharedCorner([[]])).toBe(0);
+    expect(sharedCorner([[area(3)]])).toBe(0);
     expect(sharedCorner([[area(), area()]])).toBe(0);
   });
 });
