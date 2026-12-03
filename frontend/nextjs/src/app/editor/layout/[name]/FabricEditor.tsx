@@ -640,8 +640,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // ✅ Update bleed zone visibility during transform
       objs.forEach((o: any) => {
         if (o[BLEED_KEY]) {
-          if (_DEV) log(`  [Bleed update] Frame[${o.__frameIdx ?? '?'}] visible=${isTransforming} opacity=0.8`);
-          o.set({ visible: isTransforming, opacity: 0.8 });
+          if (_DEV) log(`  [Bleed update] Frame[${o.__frameIdx ?? '?'}] visible=true opacity=0.8`);
+          o.set({ visible: true, opacity: 0.8 });
         }
         if (o[SAFE_KEY]) {
           const _safeOpacity = isTransforming ? 0.25 : 0.45;
@@ -794,13 +794,13 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const sr = (fr > fw / 2 - 1 && fr > fh / 2 - 1)
         ? new Ellipse({
             left: fx, top: fy, originX: 'left', originY: 'top', rx: fw / 2, ry: fh / 2,
-            fill: 'transparent', stroke: SAFE_ZONE_COLOR, strokeWidth: 2 * guideScale, strokeDashArray: [4 * guideScale, 3 * guideScale],
+            fill: 'transparent', stroke: SAFE_ZONE_COLOR, strokeWidth: 2 * guideScale, strokeDashArray: [0.01, 4 * guideScale], strokeLineCap: 'round',
             selectable: false, evented: false, opacity: isTransforming ? 0.4 : 0.7,
             strokeUniform: true,
           })
         : new Rect({
             left: fx, top: fy, originX: 'left', originY: 'top', width: fw, height: fh,
-            fill: 'transparent', stroke: SAFE_ZONE_COLOR, strokeWidth: 2 * guideScale, strokeDashArray: [4 * guideScale, 3 * guideScale],
+            fill: 'transparent', stroke: SAFE_ZONE_COLOR, strokeWidth: 2 * guideScale, strokeDashArray: [0.01, 4 * guideScale], strokeLineCap: 'round',
             selectable: false, evented: false, opacity: isTransforming ? 0.4 : 0.7, rx: fr, ry: fr,
             strokeUniform: true,
           });
@@ -834,14 +834,14 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const br = (fr > fw / 2 - 1 && fr > fh / 2 - 1)
         ? new Ellipse({
             left: fx - bleedPx, top: fy - bleedPx, originX: 'left', originY: 'top', rx: fw / 2 + bleedPx, ry: fh / 2 + bleedPx,
-            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 3 * guideScale,
-            selectable: false, evented: false, visible: isTransforming, opacity: 0.8,
+            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 3 * guideScale, strokeDashArray: [0.01, 6 * guideScale], strokeLineCap: 'round',
+            selectable: false, evented: false, visible: true, opacity: 0.8,
             strokeUniform: true,
           })
         : new Rect({
             left: fx - bleedPx, top: fy - bleedPx, originX: 'left', originY: 'top', width: fw + (bleedPx * 2), height: fh + (bleedPx * 2),
-            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 3 * guideScale,
-            selectable: false, evented: false, visible: isTransforming, opacity: 0.8,
+            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 3 * guideScale, strokeDashArray: [0.01, 6 * guideScale], strokeLineCap: 'round',
+            selectable: false, evented: false, visible: true, opacity: 0.8,
             rx: fr > 0 ? fr + bleedPx : 0, ry: fr > 0 ? fr + bleedPx : 0,
             strokeUniform: true,
           });
@@ -1164,6 +1164,10 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
           fc.moveObjectTo(o, base + 1);
           o.set({ visible: true });
         });
+
+      // The bleed ring sits outside the frame, where the paper layer is drawn
+      // over it at rest, so it is brought to the front once the stack is built.
+      fc.getObjects().filter((o: any) => o[BLEED_KEY]).forEach(o => fc.bringObjectToFront(o));
 
       logGroupEnd(); // close 🔨 Full Rebuild group
       const { width: cW, height: cH } = containerSize;
