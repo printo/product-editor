@@ -22,6 +22,7 @@ import {
 } from '@/lib/fabric-utils';
 import { alignFrames, nudgeFrames, type AlignEdge } from './frame-align';
 import { printSheetAreaMm } from '@/lib/print-sheet';
+import { frameCornerRadiiMm } from '@/lib/frame-corner';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -308,7 +309,7 @@ export function LayoutFabricPreview({
       const fyMm = Number(frame.yMm || 0);
       const fwMm = Number(frame.widthMm || 0);
       const fhMm = Number(frame.heightMm || 0);
-      const radiusMm = Number(frame.borderRadiusMm || 0);
+      const corners = frameCornerRadiiMm(Number(frame.borderRadiusMm || 0), bleed, fwMm, fhMm);
 
       // Bleed rect (non-interactive)
       if (bleed > 0) {
@@ -317,7 +318,7 @@ export function LayoutFabricPreview({
           (fyMm - bleed) * scale,
           (fwMm + bleed * 2) * scale,
           (fhMm + bleed * 2) * scale,
-          radiusMm > 0 ? (radiusMm + bleed) * scale : 0
+          corners.outer * scale
         );
         br.__fabricEditor = 'bleed';
         br.__frameIdx = idx;
@@ -334,8 +335,8 @@ export function LayoutFabricPreview({
         {
           stroke: isSelected ? '#6366f1' : '#10b981',
           fill: isSelected ? 'rgba(99, 102, 241, 0.08)' : 'rgba(16, 185, 129, 0.08)',
-          rx: radiusMm * scale,
-          ry: radiusMm * scale,
+          rx: corners.inner * scale,
+          ry: corners.inner * scale,
         },
       );
       rect.__fabricEditor = 'frame';
@@ -593,7 +594,7 @@ export function LayoutFabricPreview({
       const curFrames = framesRef.current;
       const frame = curFrames[idx];
       const bleed = Number(frame?.bleedMm || 0);
-      const radiusMm = Number(frame?.borderRadiusMm || 0);
+      const corners = frameCornerRadiiMm(Number(frame?.borderRadiusMm || 0), bleed, w / scale, h / scale);
 
       const objects = fc.getObjects().filter((o: any) => o.__frameIdx === idx);
       objects.forEach((obj: any) => {
@@ -603,8 +604,8 @@ export function LayoutFabricPreview({
             top: top - bleed * scale,
             width: w + (bleed * 2) * scale,
             height: h + (bleed * 2) * scale,
-            rx: radiusMm > 0 ? (radiusMm + bleed) * scale : 0,
-            ry: radiusMm > 0 ? (radiusMm + bleed) * scale : 0,
+            rx: corners.outer * scale,
+            ry: corners.outer * scale,
           });
         } else if (obj[DATA_KEY] === 'label') {
           obj.set({
@@ -613,6 +614,7 @@ export function LayoutFabricPreview({
           });
         }
       });
+      target.set({ rx: corners.inner * scale, ry: corners.inner * scale });
       syncSheet(
         fc,
         curFrames.map((f, i) => i === idx ? { ...f, xMm: left / scale, yMm: top / scale, widthMm: w / scale, heightMm: h / scale } : f),
@@ -677,18 +679,18 @@ export function LayoutFabricPreview({
       const wMm = Number(frame.widthMm || 0);
       const hMm = Number(frame.heightMm || 0);
       const bleed = Number(frame.bleedMm || 0);
-      const radiusMm = Number(frame.borderRadiusMm || 0);
+      const corners = frameCornerRadiiMm(Number(frame.borderRadiusMm || 0), bleed, wMm, hMm);
       fc.getObjects()
         .filter((o) => o.__frameIdx === idx)
         .forEach((o) => {
           if (o.__fabricEditor === 'frame') {
-            o.set({ left: xMm * scale, top: yMm * scale, width: wMm * scale, height: hMm * scale, scaleX: 1, scaleY: 1 });
+            o.set({ left: xMm * scale, top: yMm * scale, width: wMm * scale, height: hMm * scale, scaleX: 1, scaleY: 1, rx: corners.inner * scale, ry: corners.inner * scale });
           } else if (o.__fabricEditor === 'bleed') {
             o.set({
               left: (xMm - bleed) * scale, top: (yMm - bleed) * scale,
               width: (wMm + bleed * 2) * scale, height: (hMm + bleed * 2) * scale,
-              rx: radiusMm > 0 ? (radiusMm + bleed) * scale : 0,
-              ry: radiusMm > 0 ? (radiusMm + bleed) * scale : 0,
+              rx: corners.outer * scale,
+              ry: corners.outer * scale,
             });
           } else if (o.__fabricEditor === 'label') {
             o.set({ left: xMm * scale + 3, top: yMm * scale + 2 });
