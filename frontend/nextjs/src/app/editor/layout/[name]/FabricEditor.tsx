@@ -640,8 +640,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // ✅ Update bleed zone visibility during transform
       objs.forEach((o: any) => {
         if (o[BLEED_KEY]) {
-          if (_DEV) log(`  [Bleed update] Frame[${o.__frameIdx ?? '?'}] visible=${isTransforming} opacity=0.5`);
-          o.set({ visible: isTransforming, opacity: 0.5 });
+          if (_DEV) log(`  [Bleed update] Frame[${o.__frameIdx ?? '?'}] visible=${isTransforming} opacity=0.8`);
+          o.set({ visible: isTransforming, opacity: 0.8 });
         }
         if (o[SAFE_KEY]) {
           const _safeOpacity = isTransforming ? 0.25 : 0.45;
@@ -834,13 +834,13 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const br = (fr > fw / 2 - 1 && fr > fh / 2 - 1)
         ? new Ellipse({
             left: fx - bleedPx, top: fy - bleedPx, originX: 'left', originY: 'top', rx: fw / 2 + bleedPx, ry: fh / 2 + bleedPx,
-            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 2 * guideScale, strokeDashArray: [6 * guideScale, 4 * guideScale],
+            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 3 * guideScale,
             selectable: false, evented: false, visible: isTransforming, opacity: 0.8,
             strokeUniform: true,
           })
         : new Rect({
             left: fx - bleedPx, top: fy - bleedPx, originX: 'left', originY: 'top', width: fw + (bleedPx * 2), height: fh + (bleedPx * 2),
-            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 2 * guideScale, strokeDashArray: [6 * guideScale, 4 * guideScale],
+            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 3 * guideScale,
             selectable: false, evented: false, visible: isTransforming, opacity: 0.8,
             rx: fr > 0 ? fr + bleedPx : 0, ry: fr > 0 ? fr + bleedPx : 0,
             strokeUniform: true,
