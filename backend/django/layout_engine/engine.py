@@ -407,7 +407,10 @@ class LayoutEngine:
     def _frame_corner_radius(frame: dict, surface_def: dict) -> float:
         """
         Corner radius in px for a frame, matching the browser preview exactly
-        (fabric-renderer.ts): min(w/2, h/2, borderRadiusMm * pxPerMm), where
+        (fabric-renderer.ts): min(w/2, h/2, (borderRadiusMm + bleedMm) * pxPerMm), where
+        the saved frame is the print area plus its bleed, so the corner set on the
+        print area grows by the bleed to keep the bleed edge concentric (a circle
+        stays a circle),
         pxPerMm = canvas_width_px / canvas_width_mm (falls back to dpi / 25.4).
         Returns 0 for square frames (borderRadiusMm 0/absent). Shared by the
         frame shape mask and the paper-mat hole punch so the two never diverge.
@@ -415,6 +418,7 @@ class LayoutEngine:
         border_mm = float(frame.get("borderRadiusMm") or 0)
         if border_mm <= 0:
             return 0.0
+        border_mm += max(0.0, float(frame.get("bleedMm") or 0))
         w = frame.get("width") or 0
         h = frame.get("height") or 0
         if w <= 0 or h <= 0:

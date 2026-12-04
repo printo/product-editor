@@ -1,3 +1,4 @@
+import { frameRadiusMm } from '@/lib/frame-corner';
 import { Canvas, Rect, FabricImage, Textbox, FabricText, Path } from 'fabric';
 import { resolveMaskSlots } from '@/lib/mask-slots';
 import { seeThroughPrintBoxPx, transparentBackground } from '@/lib/print-sheet';
@@ -260,7 +261,7 @@ export async function renderCanvas(
     const fy: number = (isPercent ? frameSpec.y * (canvasH / multiplier) : frameSpec.y) * multiplier;
     const fw: number = (isPercent ? frameSpec.width * (canvasW / multiplier) : frameSpec.width) * multiplier;
     const fh: number = (isPercent ? frameSpec.height * (canvasH / multiplier) : frameSpec.height) * multiplier;
-    const fr: number = Math.min(fw / 2, fh / 2, Number(frameSpec.borderRadiusMm || 0) * pxPerMm * multiplier);
+    const fr: number = Math.min(fw / 2, fh / 2, frameRadiusMm(frameSpec) * pxPerMm * multiplier);
     return { fx, fy, fw, fh, fr };
   });
 

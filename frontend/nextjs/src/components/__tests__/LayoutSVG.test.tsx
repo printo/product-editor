@@ -99,10 +99,10 @@ describe('LayoutSVG', () => {
     const render1 = (layout: object) => render(<LayoutSVG layout={layout} />).container.querySelectorAll('rect');
     const canvas = { width: 1000, height: 1000, widthMm: 100, heightMm: 100, dpi: 254 };
 
-    it('the bleed outline carries the frame corner and the print area inside it the corner less the bleed', () => {
+    it('the print area keeps the corner and the bleed outline sits one bleed outside it', () => {
       const rects = render1({ canvas, frames: [frame({ borderRadiusMm: 6 })] });
-      expect(Number(rects[1].getAttribute('rx'))).toBeCloseTo(60, 3);
-      expect(Number(rects[2].getAttribute('rx'))).toBeCloseTo(40, 3);
+      expect(Number(rects[1].getAttribute('rx'))).toBeCloseTo(80, 3);
+      expect(Number(rects[2].getAttribute('rx'))).toBeCloseTo(60, 3);
     });
 
     it('a corner larger than half the box is held to it, as the print does', () => {

@@ -55,6 +55,27 @@ def test_circle_frame_clips_corners_to_background():
             f"corner {corner} should be WHITE (clipped outside the circle)"
 
 
+def test_bleed_edge_of_a_circle_is_a_circle():
+    """A 48 mm circle (corner 24) with 2 mm bleed is saved as a 52 mm box. The bleed
+    edge must be round too: the point on the 45 degree diagonal at 25.5 mm from the
+    centre is inside the bleed circle (r 26) and must print; at 27 mm it must not."""
+    work = tempfile.mkdtemp(prefix="pe-shape-")
+    red = _solid(os.path.join(work, "red.png"), (255, 0, 0))
+    # 520 px == 52 mm -> 10 px per mm; frame is the whole canvas.
+    surface = {
+        "canvas": {"width": 520, "height": 520, "widthMm": 52, "dpi": 254},
+        "frames": [{"x": 0, "y": 0, "width": 520, "height": 520, "borderRadiusMm": 24, "bleedMm": 2}],
+    }
+    canvas = _engine(work)._composite_canvas(surface, [red], "cover", None, frame_transforms=[{}])
+
+    d = 0.7071
+    inside = (int(260 + 255 * d), int(260 + 255 * d))
+    outside = (int(260 + 270 * d), int(260 + 270 * d))
+    assert _near(canvas.getpixel(inside), (255, 0, 0)), "bleed ring on the diagonal should print"
+    assert _near(canvas.getpixel(outside), (255, 255, 255)), "outside the bleed circle stays background"
+    assert _near(canvas.getpixel((260, 3)), (255, 0, 0)), "top of the bleed ring should print"
+
+
 def test_square_frame_is_unaffected_by_shape_mask():
     """borderRadiusMm=0 -> no clipping; corners stay RED (regression guard for
     the common square-frame path)."""
