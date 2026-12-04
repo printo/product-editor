@@ -1,7 +1,7 @@
 import {
   buildLayoutFormData, EMPTY_SLOT, framesFromData, framesOutOfBounds, gridFrames, mapFramesForSave,
   printSheetJson, printSheetStateFrom, readUnitPref, round2, UNIT_PREF_KEY, WHOLE_CANVAS, type LayoutFormState,
-  requiredSizeProblems, sharedCorner, withCorner,
+  oversizeCornerAreas, requiredSizeProblems, sharedCorner, withCorner,
 } from '../layout-form-utils';
 
 const BASE: LayoutFormState = {
@@ -170,5 +170,11 @@ describe('canvas corner', () => {
     expect(sharedCorner([[]])).toBe(0);
     expect(sharedCorner([[area(3)]])).toBe(0);
     expect(sharedCorner([[area(), area()]])).toBe(0);
+  });
+  it('names the print areas whose corner is more than half their smaller side, with what fits', () => {
+    const wide = { ...area(8), widthMm: 40, heightMm: 12 };
+    expect(oversizeCornerAreas([wide, area(5), area(6), area(), area(5.001)])).toEqual([{ maxMm: 6 }, { maxMm: 5 }]);
+    expect(oversizeCornerAreas([area(5)])).toEqual([]);
+    expect(oversizeCornerAreas([{ ...area(3), widthMm: 0 }])).toEqual([]);
   });
 });

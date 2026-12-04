@@ -3,7 +3,7 @@
  * the live preview on the right, Cancel and Save at the bottom.
  * Moved out of page.tsx unchanged (docs/LAYOUTS_PAGE_SPLIT_PLAN.md, step 6).
  */
-import React from 'react';
+import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, Copy, Loader2, Maximize2,
@@ -14,7 +14,8 @@ import { TagPicker } from '@/components/ui/TagPicker';
 import type { LayoutTagInfo } from '@/lib/layout-tags';
 import { mmToUnit, unitToMm } from '@/lib/units';
 import { MaskSlotRow } from './MaskSlotRow';
-import { EMPTY_SLOT, WHOLE_CANVAS, mmToPx, round2, type SurfaceEditorState } from './layout-form-utils';
+import { EMPTY_SLOT, WHOLE_CANVAS, mmToPx, oversizeCornerAreas, round2, type SurfaceEditorState } from './layout-form-utils';
+import { ReplaceCornersDialog } from './dialogs/ReplaceCornersDialog';
 import type { useLayoutForm } from './useLayoutForm';
 import type { ImportGuide } from './useEditFromAddress';
 
@@ -115,6 +116,16 @@ export function LayoutEditorModal({
 
   const everyArea = layoutType === 'product' ? surfaces.flatMap(sf => sf.frames) : frames;
   const cornersDiffer = new Set(everyArea.map(f => Number(f.borderRadiusMm || 0))).size > 1;
+  const oversize = oversizeCornerAreas(everyArea);
+  const smallestFitMm = oversize.length ? Math.min(...oversize.map(o => o.maxMm)) : 0;
+  // A first digit typed over print areas that each have their own corner waits for a yes.
+  const [pendingCorner, setPendingCorner] = useState<number | null>(null);
+  const changeCorner = (mm: number) => {
+    if (canvasCornerMm === 0 && mm > 0 && cornersDiffer) setPendingCorner(mm);
+    else setCanvasCornerMm(mm);
+  };
+  const differentCorners = [...new Set(everyArea.map(f => Number(f.borderRadiusMm || 0)))]
+    .sort((a, b) => a - b).slice(0, 4).map(v => round2(mmToUnit(v, unit))).join(', ');
 
   return (
     <div style={{ top: headerHeight }} className="fixed inset-x-0 bottom-0 z-[1000] flex flex-col bg-white overflow-hidden overscroll-contain">
@@ -416,12 +427,12 @@ export function LayoutEditorModal({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1" title="Rounds the corners of every print area, on all sides. The canvas itself stays square. With a bleed, the print area shows this value minus the bleed. Clear this to edit print areas one by one (they keep the current corner).">All areas corner ({unit})</label>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1" title="Rounds the corners of every print area, on all sides. The canvas itself stays square. With a bleed, the bleed edge sits one bleed outside each corner. Clear this to edit print areas one by one (they keep the current corner).">All areas corner ({unit})</label>
                     <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100 focus-within:border-indigo-300 transition-colors">
                       <BlankZeroInput
                         type="number" min="0" step={lengthStep} aria-label="All areas corner"
                         value={mmToUnit(canvasCornerMm, unit)}
-                        onChange={(e) => setCanvasCornerMm(Math.max(0, unitToMm(Number(e.target.value) || 0, unit)))}
+                        onChange={(e) => changeCorner(Math.max(0, unitToMm(Number(e.target.value) || 0, unit)))}
                         className="bg-transparent text-[11px] font-black text-slate-800 outline-none w-full"
                       />
                       <span className="text-[9px] font-black text-slate-300 uppercase">{unit}</span>
@@ -430,11 +441,25 @@ export function LayoutEditorModal({
                 </div>
                 <p className="text-[11px] text-slate-500 leading-snug">
                   {canvasCornerMm > 0
-                    ? 'Rounds every print area, existing and new, on all sides. The canvas itself stays square. With a bleed, the print area shows this value minus the bleed (a 10 mm corner with 3 mm bleed shows 7 mm).'
+                    ? 'Rounds every print area, existing and new, on all sides. The canvas itself stays square. With a bleed, the bleed edge sits one bleed outside each corner, so a corner of half the print area makes a circle.'
                     : cornersDiffer
                       ? 'Print areas currently have different corners. Entering a value here sets them all.'
                       : 'Optional. Enter a value to give every print area, existing and new, the same rounded corner. The canvas itself stays square.'}
                 </p>
+                {oversize.length > 0 && (
+                  <p role="status" className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 leading-snug">
+                    {oversize.length === 1 ? 'One print area is' : `${oversize.length} print areas are`} too small for this corner. {oversize.length === 1 ? 'It prints' : 'They print'} with the largest corner that fits, {round2(mmToUnit(smallestFitMm, unit))} {unit}{oversize.length > 1 ? ' for the smallest' : ''}.
+                  </p>
+                )}
+                {pendingCorner !== null && (
+                  <ReplaceCornersDialog
+                    current={differentCorners}
+                    next={String(round2(mmToUnit(pendingCorner, unit)))}
+                    unit={unit}
+                    onCancel={() => setPendingCorner(null)}
+                    onConfirm={() => { setCanvasCornerMm(pendingCorner); setPendingCorner(null); }}
+                  />
+                )}
               </div>
               </div>
 
