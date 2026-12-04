@@ -205,6 +205,17 @@ def _round_badge_with_bleed(work):
     return layout, [_photo(work, "a.png", (600, 600), 1)], {}
 
 
+def _rounded_photo_with_bleed_on_paper(work):
+    """A 60 x 40 mm photo with a 6 mm corner and 3 mm bleed on a coloured paper
+    mat: the hole in the mat and the bleed edge are rounded at corner + bleed,
+    concentric with the print area."""
+    layout = {"name": "rounded_bleed_paper", "canvas": _canvas(80, 60),
+              "frames": [_area(10, 10, 60, 40, bleed_mm=3, radius_mm=6, canvas_mm=(80, 60))]}
+    return layout, [_photo(work, "a.png", (900, 600), 1)], {
+        "backgrounds_per_canvas": [{"bg": "#fff8e1", "paper": "#1e3a8a"}],
+    }
+
+
 def _front_and_back(work):
     layout = {
         "name": "two_sided", "type": "product",
@@ -261,6 +272,7 @@ CASES = {
     "two_print_areas_one_sheet": _two_print_areas_one_sheet,
     "round_badge": _round_badge,
     "round_badge_with_bleed": _round_badge_with_bleed,
+    "rounded_photo_with_bleed_on_paper": _rounded_photo_with_bleed_on_paper,
     "front_and_back": _front_and_back,
     "see_through_print": _see_through_print,
     "phone_photo_stored_sideways": _phone_photo_stored_sideways,
