@@ -257,6 +257,34 @@ def test_a_bleed_with_no_room_for_a_print_area_is_ignored():
     assert _render(work, layout, [photo]).tobytes() == _render(work, plain, [photo]).tobytes()
 
 
+def test_a_layout_turned_by_orientation_keeps_its_wrap():
+    """The storefront's `orientation` turns a layout a quarter turn. The print
+    area moves with its Bleed, the photo is still held to the print area, and
+    the ring is drawn round it where it now sits."""
+    from services.layout_orientation import apply_orientation
+    work = _work()
+    photo = _split_photo(work)
+    turned, report = apply_orientation(_layout(), "landscape")
+    assert report["applied"], report
+    assert turned["printSheet"].get("bleedFill") == "blur"
+    plain, _ = apply_orientation(_layout(bleed_mm=0, sheet=None), "landscape")
+    out = _render(work, turned, [photo])
+    bare = _render(work, plain, [photo])
+    assert out.size == bare.size == (1500, 1000)
+    face = (300, 200, 1200, 800)        # FACE, a quarter turn clockwise
+    left, top, right, bottom = face
+    assert out.crop(face).tobytes() == bare.crop(face).tobytes(), "the framing changed inside the turned print area"
+    # The ring is there on all four sides, and the colours still meet at the fold.
+    for x, y in ((left - 25, 500), (right + 25, 500), (750, top - 25), (750, bottom + 25)):
+        assert not _near(out.getpixel((x, y)), WHITE, 6), f"no ring at {(x, y)}: {out.getpixel((x, y))}"
+    for y in (250, 760):
+        assert _near(out.getpixel((left - 3, y)), out.getpixel((left + 3, y)), 30)
+        assert _near(out.getpixel((right + 2, y)), out.getpixel((right - 4, y)), 30)
+    # Nothing is printed outside the turned saved frame.
+    assert _near(out.getpixel((left - BLEED - 10, 500)), WHITE)
+    assert _near(out.getpixel((750, bottom + BLEED + 10)), WHITE)
+
+
 def test_the_blur_strength_matches_the_shared_fixture():
     """The editor blurs its ring as strongly as the print does
     (storage/parity-fixtures/bleed-wrap.json, read by bleed-wrap.test.ts too)."""

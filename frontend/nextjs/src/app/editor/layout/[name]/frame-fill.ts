@@ -2,6 +2,7 @@ import { FabricImage, Path, Rect, Textbox } from 'fabric';
 import type { FabricObject } from 'fabric';
 import { getFrameFillBehavior } from './frame-display';
 import { resolveCaptionBox, hasCaptionPlacement, type CaptionBoxOverrides } from '@/lib/caption-layout';
+import { blurRgba } from '@/lib/box-blur';
 
 /**
  * Single source of truth for the "fill sides" background and per-frame caption,
@@ -314,7 +315,7 @@ export function buildBleedWrap(
   if ('filter' in sctx) {
     sctx.filter = `blur(${blurPx}px)`;
     sctx.drawImage(pad, 0, 0);
-  } else {
+  } else if (!blurWithoutFilter(sctx, pad, blurPx)) {
     drawSoftened(sctx, pad, pad.width, pad.height);
   }
   octx.drawImage(soft, -margin, -margin);
@@ -340,6 +341,60 @@ export function buildBleedWrap(
  *  goes up. Twin of `_nearest_quarter_turn` in engine.py. */
 export function nearestQuarterTurn(deg: number): number {
   return (((Math.floor(deg / 90 + 0.5) * 90) % 360) + 360) % 360;
+}
+
+// Without canvas `filter` the ring is blurred in JavaScript on a picture
+// shrunk until the blur is this many pixels wide.
+const FALLBACK_BLUR_SIGMA = 4;
+
+/**
+ * The ring's blur for a browser whose canvas has no `filter` (Safari, so
+ * every iPhone browser), at the strength asked for: `source` is shrunk in
+ * halves until the blur is a few pixels, blurred there (lib/box-blur.ts) and
+ * stretched back over `ctx`. A blurred picture stretches cleanly;
+ * `drawSoftened` at this strength left a grid over the ring (seen in the iOS
+ * simulator, 2026-12-05). False when the pixels cannot be read, and the
+ * caller then softens the old way.
+ */
+function blurWithoutFilter(ctx: CanvasRenderingContext2D, source: HTMLCanvasElement, blurPx: number): boolean {
+  const w = source.width;
+  const h = source.height;
+  if (!(w > 0) || !(h > 0)) return false;
+  const k = Math.min(1, FALLBACK_BLUR_SIGMA / Math.max(blurPx, FALLBACK_BLUR_SIGMA));
+  const smallW = Math.max(1, Math.round(w * k));
+  const smallH = Math.max(1, Math.round(h * k));
+  const shrunk = (from: HTMLCanvasElement, tw: number, th: number): HTMLCanvasElement | null => {
+    const c = document.createElement('canvas');
+    c.width = tw;
+    c.height = th;
+    const cctx = c.getContext('2d');
+    if (!cctx) return null;
+    cctx.imageSmoothingEnabled = true;
+    cctx.imageSmoothingQuality = 'high';
+    cctx.drawImage(from, 0, 0, tw, th);
+    return c;
+  };
+  // In halves, so the small picture is an average of the big one and not a sample of it.
+  let current = source;
+  while (current.width > smallW * 2 || current.height > smallH * 2) {
+    const next = shrunk(current, Math.max(smallW, Math.ceil(current.width / 2)), Math.max(smallH, Math.ceil(current.height / 2)));
+    if (!next) return false;
+    current = next;
+  }
+  const small = shrunk(current, smallW, smallH);
+  const smallCtx = small?.getContext('2d');
+  if (!small || !smallCtx) return false;
+  try {
+    const pixels = smallCtx.getImageData(0, 0, smallW, smallH);
+    blurRgba(pixels.data, smallW, smallH, blurPx * (smallW / w));
+    smallCtx.putImageData(pixels, 0, 0);
+  } catch {
+    return false;
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(small, 0, 0, w, h);
+  return true;
 }
 
 /** The blur for a browser whose canvas has no `filter` (Safari, so every
