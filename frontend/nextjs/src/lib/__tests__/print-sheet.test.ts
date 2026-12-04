@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   boxKey, boxLabelIn, inches, printAreaBoxMm, printSheetAreaMm, printSheetAreaPx, printSheetLabel, printSheetMode, readPrintSheet,
-  seeThroughPrintBoxPx, transparentBackground, windowBoxMm, windowsBleedAreaMm,
+  seeThroughPrintBoxPx, transparentBackground, windowBoxMm, windowGuidesPx, windowsBleedAreaMm,
 } from '../print-sheet';
 
 // Two windows as the ops editor holds them (visible rect + bleed).
@@ -148,5 +148,71 @@ describe('a see-through print (printed straight onto the product)', () => {
     const px = [{ x: 200, y: 300, width: 600, height: 900 }];
     expect(seeThroughPrintBoxPx({ mode: 'bleed', background: 'transparent' }, { width: 500, height: 750 }, px, 1000))
       .toEqual({ x: 100, y: 150, width: 300, height: 450 });
+  });
+});
+
+describe("the guide lines the customer's editor draws for one print area", () => {
+  // A 100 x 150 mm canvas at 10 px/mm. The ops editor stores a print area
+  // grown by its bleed: 20..80 x 30..120 mm with 3 mm is 17..83 x 27..123 mm.
+  const canvas = { width: 1000, height: 1500 };
+  const stored = { x: 0.17, y: 0.18, width: 0.66, height: 0.64, bleedMm: 3 };
+
+  it('puts the print edge on the stored rectangle and the visible window a bleed inside it', () => {
+    const g = windowGuidesPx(stored, canvas, 10);
+    expect(g.print).toEqual({ x: 170, y: 270, width: 660, height: 960 });
+    expect(g.bleedPx).toBe(30);
+    expect(g.visible.x).toBeCloseTo(200);
+    expect(g.visible.y).toBeCloseTo(300);
+    expect(g.visible.width).toBeCloseTo(600);
+    expect(g.visible.height).toBeCloseTo(900);
+  });
+
+  it('never draws anything outside what prints', () => {
+    const g = windowGuidesPx(stored, canvas, 10);
+    expect(g.visible.x).toBeGreaterThanOrEqual(g.print.x);
+    expect(g.visible.y).toBeGreaterThanOrEqual(g.print.y);
+    expect(g.visible.x + g.visible.width).toBeLessThanOrEqual(g.print.x + g.print.width);
+    expect(g.visible.y + g.visible.height).toBeLessThanOrEqual(g.print.y + g.print.height);
+  });
+
+  it('is one rectangle when the print area has no bleed', () => {
+    const g = windowGuidesPx({ x: 0.2, y: 0.2, width: 0.6, height: 0.6 }, canvas, 10);
+    expect(g.bleedPx).toBe(0);
+    expect(g.visible).toEqual(g.print);
+  });
+
+  it('keeps the window round on a badge: the radius is the window\'s, the bleed lies outside it', () => {
+    // A 58 mm circle with a 3 mm bleed on a 64 mm canvas, stored as the whole canvas.
+    const g = windowGuidesPx({ x: 0, y: 0, width: 1, height: 1, bleedMm: 3, borderRadiusMm: 29 }, { width: 640, height: 640 }, 10);
+    expect(g.visible).toEqual({ x: 30, y: 30, width: 580, height: 580 });
+    expect(g.visibleRadius).toBe(290);
+    expect(g.printRadius).toBe(320);
+  });
+
+  it('a 48 mm circle with 2 mm bleed has a round print edge too', () => {
+    // Stored as the 52 mm box (area plus bleed), corner far over half: both edges are circles.
+    const g = windowGuidesPx({ x: 0, y: 0, width: 1, height: 1, bleedMm: 2, borderRadiusMm: 24 }, { width: 520, height: 520 }, 10);
+    expect(g.visibleRadius).toBe(240);
+    expect(g.printRadius).toBe(260);
+  });
+
+  it('ignores a bleed too deep for its print area, as the template size does', () => {
+    const g = windowGuidesPx({ x: 0.4, y: 0.4, width: 0.05, height: 0.05, bleedMm: 30 }, canvas, 10);
+    expect(g.bleedPx).toBe(0);
+    expect(g.visible).toEqual(g.print);
+  });
+
+  it('reads a print area stored in pixels, and one with strings for its numbers', () => {
+    const g = windowGuidesPx({ x: 170, y: 270, width: 660, height: 960, bleedMm: '3', borderRadiusMm: '5' }, canvas, 10);
+    expect(g.print).toEqual({ x: 170, y: 270, width: 660, height: 960 });
+    expect(g.visible).toEqual({ x: 200, y: 300, width: 600, height: 900 });
+    expect(g.printRadius).toBe(80);
+    expect(g.visibleRadius).toBe(50);
+  });
+
+  it('has no bleed or radius to draw when the layout has no millimetres', () => {
+    const g = windowGuidesPx(stored, canvas, 0);
+    expect(g.bleedPx).toBe(0);
+    expect(g.printRadius).toBe(0);
   });
 });

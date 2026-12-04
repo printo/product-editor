@@ -19,6 +19,7 @@
  * editor and the layout cards draw. `bleed` is never a default.
  */
 
+import { frameRadiusMm } from '@/lib/frame-corner';
 import { mmToUnit } from '@/lib/units';
 
 export type PrintSheetMode = 'canvas' | 'bleed';
@@ -148,6 +149,59 @@ export function seeThroughPrintBoxPx(
   const bottom = Math.min(canvas.height, Math.max(...rects.map(r => r.y + r.height)));
   if (right - left <= 0 || bottom - top <= 0) return null;
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+// ── One print area's guide lines in the customer's editor ───────────────────
+//
+// A stored print area already includes its bleed (the ops editor grows the
+// rectangle on save), so the photo fills it to the edge and that edge is
+// where the print ends. What the customer keeps in view is that rectangle
+// less the bleed: the strip is hidden under a frame, trimmed off, or wraps
+// round the side of a canvas.
+
+/** A print area as the customer's editor reads it: fractions of the canvas or, in an older layout, pixels. */
+export interface GuideWindow extends WindowFraction {
+  bleedMm?: number | string;
+  borderRadiusMm?: number | string;
+}
+
+export interface WindowGuides {
+  /** Where the print ends for this print area: the stored rectangle, bleed included. */
+  print: PxRect;
+  /** Its corner radius, as the photo is clipped and printed: the corner plus the bleed, so it stays concentric with the visible window. */
+  printRadius: number;
+  /** What stays in view: the print rectangle less its bleed on every side. */
+  visible: PxRect;
+  visibleRadius: number;
+  /** Depth of the strip between the two; 0 when the print area has no bleed. */
+  bleedPx: number;
+}
+
+/**
+ * The two outlines the customer's editor draws for one print area, in canvas
+ * pixels. A bleed too deep for its print area is ignored, the same rule as
+ * `printAreaBoxMm`.
+ */
+export function windowGuidesPx(window: GuideWindow, canvas: CanvasSize, pxPerMm: number): WindowGuides {
+  const fraction = window.width <= 1 && window.height <= 1;
+  const print: PxRect = fraction
+    ? { x: window.x * canvas.width, y: window.y * canvas.height, width: window.width * canvas.width, height: window.height * canvas.height }
+    : { x: window.x, y: window.y, width: window.width, height: window.height };
+  const scale = pxPerMm > 0 ? pxPerMm : 0;
+  const radiusPx = Math.max(0, num(window.borderRadiusMm)) * scale;
+  let bleedPx = Math.max(0, num(window.bleedMm)) * scale;
+  if (print.width - 2 * bleedPx <= 0 || print.height - 2 * bleedPx <= 0) bleedPx = 0;
+  const visible: PxRect = {
+    x: print.x + bleedPx, y: print.y + bleedPx,
+    width: print.width - 2 * bleedPx, height: print.height - 2 * bleedPx,
+  };
+  return {
+    print,
+    printRadius: Math.min(print.width / 2, print.height / 2, frameRadiusMm(window) * scale),
+    visible,
+    visibleRadius: Math.min(visible.width / 2, visible.height / 2, radiusPx),
+    bleedPx,
+  };
 }
 
 // ── Window box: the size a layout template is keyed on ─────────────────────

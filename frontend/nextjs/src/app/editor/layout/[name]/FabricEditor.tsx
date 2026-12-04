@@ -12,7 +12,7 @@ const logGroupEnd      = _DEV ? () => console.groupEnd()                       :
 import { frameRadiusMm } from '@/lib/frame-corner';
 import React, { useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { resolveMaskSlots } from '@/lib/mask-slots';
-import { seeThroughPrintBoxPx, transparentBackground } from '@/lib/print-sheet';
+import { seeThroughPrintBoxPx, transparentBackground, windowGuidesPx, type PxRect } from '@/lib/print-sheet';
 import { computePinch, pointerDistance, pointerMidpoint, type PinchStart } from './pinch-utils';
 import {
   Canvas, FabricImage, Textbox, Point, Path,
@@ -85,6 +85,56 @@ const SAFE_KEY    = '__safeLayer';
 // (#0f172a safe, #450a0a bleed), so the legend and the canvas disagreed.
 const SAFE_ZONE_COLOR  = '#10b981'; // emerald-500
 const BLEED_ZONE_COLOR = '#f43f5e'; // rose-500
+// The strip between the two lines: printed, but hidden under a frame, trimmed
+// off or wrapped round a side. Rose again, light enough to see the photo through.
+const BLEED_STRIP_TINT = 'rgba(244, 63, 94, 0.45)';
+
+/**
+ * One closed sub-path for a rectangle with rounded corners (a plain rectangle
+ * when `r` is 0), as an SVG path string. The paper overlay punches one of
+ * these out for every print area.
+ */
+function roundedRectSubpath(fx: number, fy: number, fw: number, fh: number, fr: number): string {
+  if (fr > 0) {
+    // Punched-out rounded rect (A command for arcs)
+    // Optimization: skip zero-length lines when fr is exactly half the width/height (circle)
+    // Winding order: CCW (Top-Left -> Bottom-Left -> Bottom-Right -> Top-Right)
+    const leftBar = fh - 2 * fr > 0.1 ? ` L ${fx} ${fy + fh - fr}` : '';
+    const bottomBar = fw - 2 * fr > 0.1 ? ` L ${fx + fw - fr} ${fy + fh}` : '';
+    const rightBar = fh - 2 * fr > 0.1 ? ` L ${fx + fw} ${fy + fr}` : '';
+
+    return ` M ${fx + fr} ${fy} A ${fr} ${fr} 0 0 0 ${fx} ${fy + fr}${leftBar} A ${fr} ${fr} 0 0 0 ${fx + fr} ${fy + fh}${bottomBar} A ${fr} ${fr} 0 0 0 ${fx + fw} ${fy + fh - fr}${rightBar} A ${fr} ${fr} 0 0 0 ${fx + fw - fr} ${fy} Z`;
+  }
+  // Punched-out rect
+  return ` M ${fx} ${fy} L ${fx} ${fy + fh} L ${fx + fw} ${fy + fh} L ${fx + fw} ${fy} Z`;
+}
+
+const tenth = (v: number): number => Math.round(v * 10) / 10;
+
+/**
+ * A dashed guide line round `rect`, an ellipse when its corners meet. The
+ * stroke is centred on the rectangle's edge; pass `inside` for a line that
+ * must stay within it (the paper overlay covers everything outside a print
+ * area, so a line on the print edge would be half hidden).
+ */
+function guideOutline(
+  rect: PxRect, radius: number, stroke: number, colour: string, dash: number[], inside: boolean,
+  extra: { opacity: number; visible?: boolean },
+): FabricObject {
+  const inset = inside ? stroke / 2 : 0;
+  const w = Math.max(0, rect.width - 2 * inset);
+  const h = Math.max(0, rect.height - 2 * inset);
+  const r = Math.max(0, Math.min(w / 2, h / 2, radius - inset));
+  const base = {
+    left: rect.x + inset - stroke / 2, top: rect.y + inset - stroke / 2,
+    originX: 'left' as const, originY: 'top' as const,
+    fill: 'transparent', stroke: colour, strokeWidth: stroke, strokeDashArray: dash,
+    selectable: false, evented: false, strokeUniform: true, ...extra,
+  };
+  return r > 0 && r > w / 2 - 1 && r > h / 2 - 1
+    ? new Ellipse({ ...base, rx: w / 2, ry: h / 2 })
+    : new Rect({ ...base, width: w, height: h, rx: r, ry: r });
+}
 
 // ─── Interactive shape controls styling ──────────────────────────────────────
 
@@ -328,7 +378,12 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   const prevFillSigRef = useRef<string>('');
 
   // ✅ Helper to generate paper overlay path string (punched holes)
-  const getPaperPath = useCallback((isTransforming: boolean) => {
+  //
+  // Each hole is the print area as stored, bleed included: that is where the
+  // photo is clipped and where the print ends. The hole used to grow by one
+  // more bleed while the photo was being moved, which showed a ring outside
+  // the print as though it were part of it.
+  const getPaperPath = useCallback(() => {
     let path = `M 0 0 L ${canvasW} 0 L ${canvasW} ${canvasH} L 0 ${canvasH} Z`;
     const frames = layout?.frames?.length > 0
       ? layout.frames
@@ -342,15 +397,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         let fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
 
       const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
-      let frMm = frameRadiusMm(frameSpec);
+      const frMm = frameRadiusMm(frameSpec);
       const bleed = Number(frameSpec.bleedMm || 0);
-
-      // Smart clipping: expand hole to include bleed zone during transformation
-      if (isTransforming && bleed > 0) {
-        const bleedPx = bleed * pxPerMm;
-        fx -= bleedPx; fy -= bleedPx; fw += bleedPx * 2; fh += bleedPx * 2;
-        if (frMm > 0) frMm += bleed;
-      }
 
       // Round all coordinates to avoid floating point precision issues in SVG path strings
       fx = Math.round(fx * 10) / 10;
@@ -363,7 +411,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       if (_DEV) {
         log(
           `[getPaperPath] Frame[${_fIdx}]:`,
-          `isPercent=${isPercent} | isTransforming=${isTransforming}`,
+          `isPercent=${isPercent}`,
           `| raw=(x:${frameSpec.x}, y:${frameSpec.y}, w:${frameSpec.width}, h:${frameSpec.height})`,
           `| hole px=(x:${fx}, y:${fy}, w:${fw}, h:${fh})`,
           `| coverage=${(fw / canvasW * 100).toFixed(1)}%×${(fh / canvasH * 100).toFixed(1)}%`,
@@ -371,19 +419,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         );
       }
 
-      if (fr > 0) {
-        // Punched-out rounded rect (A command for arcs)
-        // Optimization: skip zero-length lines when fr is exactly half the width/height (circle)
-        // Winding order: CCW (Top-Left -> Bottom-Left -> Bottom-Right -> Top-Right)
-        const leftBar = fh - 2 * fr > 0.1 ? ` L ${fx} ${fy + fh - fr}` : '';
-        const bottomBar = fw - 2 * fr > 0.1 ? ` L ${fx + fw - fr} ${fy + fh}` : '';
-        const rightBar = fh - 2 * fr > 0.1 ? ` L ${fx + fw} ${fy + fr}` : '';
-
-        path += ` M ${fx + fr} ${fy} A ${fr} ${fr} 0 0 0 ${fx} ${fy + fr}${leftBar} A ${fr} ${fr} 0 0 0 ${fx + fr} ${fy + fh}${bottomBar} A ${fr} ${fr} 0 0 0 ${fx + fw} ${fy + fh - fr}${rightBar} A ${fr} ${fr} 0 0 0 ${fx + fw - fr} ${fy} Z`;
-      } else {
-        // Punched-out rect
-        path += ` M ${fx} ${fy} L ${fx} ${fy + fh} L ${fx + fw} ${fy + fh} L ${fx + fw} ${fy} Z`;
-      }
+      path += roundedRectSubpath(fx, fy, fw, fh, fr);
     });
     return path;
   }, [canvasW, canvasH, layout]);
@@ -625,7 +661,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       if (paperObj) {
         if (transformChanged || !paperObj.path) {
           // Use Path constructor to parse string into array of commands to avoid TypeError in toDataURL/toJSON
-          const updatedPath = getPaperPath(isTransforming);
+          const updatedPath = getPaperPath();
           if (_DEV) log(`  [Paper In-place] transformChanged=${transformChanged} | path (first 80 chars): "${updatedPath.substring(0, 80)}..."`);
           const tempPath = new Path(updatedPath);
           paperObj.set({ path: tempPath.path });
@@ -769,42 +805,31 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
     const frameZStart = zIndex; 
     
+    // ── Guide lines ─────────────────────────
+    // A stored print area already includes its bleed, so the photo fills it
+    // to the edge and that edge is where the print ends (windowGuidesPx in
+    // lib/print-sheet.ts). Green marks what stays in view. While the photo
+    // is being moved, rose marks the print edge and the strip between the
+    // two is tinted: printed, but hidden under a frame, trimmed off or
+    // wrapped round a side. Until 2026-12-01 green sat on the print edge and
+    // rose a further bleed outside it, where nothing prints.
+    const guideStroke = 2 * guideScale;
+    const guidesFor = (frameSpec: any) => windowGuidesPx(
+      frameSpec, { width: canvasW, height: canvasH }, canvasW / (layout?.canvas?.widthMm || 1),
+    );
+
     // ── Safe Areas ──────────────────────────
     frames.forEach((frameSpec: any, frameIdx: number) => {
-      const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-      const fx = isPercent ? frameSpec.x * canvasW : frameSpec.x;
-      const fy = isPercent ? frameSpec.y * canvasH : frameSpec.y;
-      const fw = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-      const fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
-      const frMm = frameRadiusMm(frameSpec);
-      const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
-      const fr = Math.min(fw / 2, fh / 2, frMm * pxPerMm);
+      const g = guidesFor(frameSpec);
+      if (_DEV) log(`  [SafeZone Frame ${frameIdx}]`, g);
 
-      if (_DEV) {
-        log(
-          `  [SafeZone Frame ${frameIdx}]`,
-          `isPercent=${isPercent}`,
-          `| raw: x=${frameSpec.x} y=${frameSpec.y} w=${frameSpec.width} h=${frameSpec.height}`,
-          `| px: x=${fx.toFixed(1)} y=${fy.toFixed(1)} w=${fw.toFixed(1)} h=${fh.toFixed(1)}`,
-          `| canvas coverage: ${(fw / canvasW * 100).toFixed(1)}% wide × ${(fh / canvasH * 100).toFixed(1)}% tall`,
-          `| pxPerMm=${pxPerMm.toFixed(3)} borderRadius=${fr.toFixed(1)}px`,
-        );
-      }
-
-      // ✅ Safe Zone Guide
-      const sr = (fr > fw / 2 - 1 && fr > fh / 2 - 1)
-        ? new Ellipse({
-            left: fx, top: fy, originX: 'left', originY: 'top', rx: fw / 2, ry: fh / 2,
-            fill: 'transparent', stroke: SAFE_ZONE_COLOR, strokeWidth: 2 * guideScale, strokeDashArray: [0.01, 4 * guideScale], strokeLineCap: 'round',
-            selectable: false, evented: false, opacity: isTransforming ? 0.4 : 0.7,
-            strokeUniform: true,
-          })
-        : new Rect({
-            left: fx, top: fy, originX: 'left', originY: 'top', width: fw, height: fh,
-            fill: 'transparent', stroke: SAFE_ZONE_COLOR, strokeWidth: 2 * guideScale, strokeDashArray: [0.01, 4 * guideScale], strokeLineCap: 'round',
-            selectable: false, evented: false, opacity: isTransforming ? 0.4 : 0.7, rx: fr, ry: fr,
-            strokeUniform: true,
-          });
+      // ✅ Safe Zone Guide. Without a bleed the visible window IS the print
+      // edge, so the line is drawn inside it like the rose one; centred on
+      // that edge, its outer half would be under the paper overlay.
+      const sr = guideOutline(
+        g.visible, g.visibleRadius, guideStroke, SAFE_ZONE_COLOR, [4 * guideScale, 3 * guideScale], g.bleedPx <= 0,
+        { opacity: isTransforming ? 0.4 : 0.7 },
+      );
       sr.__safeLayer = true;
       sr.__frameIdx = frameIdx;
       fc.add(sr);
@@ -812,43 +837,30 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
     // ── Bleed Zones ──────────────────────────
     frames.forEach((frameSpec: any, frameIdx: number) => {
-      const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-      const fx = isPercent ? frameSpec.x * canvasW : frameSpec.x;
-      const fy = isPercent ? frameSpec.y * canvasH : frameSpec.y;
-      const fw = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-      const fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
-      const bleed = Number(frameSpec.bleedMm || 0);
-      if (bleed <= 0) return;
-      const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
-      const bleedPx = bleed * pxPerMm;
-      const frMm = Number(frameSpec.borderRadiusMm || 0);
-      const fr = Math.min(fw / 2, fh / 2, frMm * pxPerMm);
+      const g = guidesFor(frameSpec);
+      if (g.bleedPx <= 0) return;
+      if (_DEV) log('Bleed Zone Calculation:', { frameSpec, canvasW, canvasH, ...g });
 
-      if (_DEV) {
-        log('Bleed Zone Calculation:', {
-          frameSpec, canvasW, canvasH, isPercent,
-          fx, fy, fw, fh, bleed, pxPerMm, bleedPx, fr,
-        });
+      // The strip: everything between the print edge and the visible window.
+      const strip = new Path(
+        (roundedRectSubpath(tenth(g.print.x), tenth(g.print.y), tenth(g.print.width), tenth(g.print.height), tenth(g.printRadius))
+          + roundedRectSubpath(tenth(g.visible.x), tenth(g.visible.y), tenth(g.visible.width), tenth(g.visible.height), tenth(g.visibleRadius))).trim(),
+        {
+          left: tenth(g.print.x), top: tenth(g.print.y), originX: 'left', originY: 'top',
+          fill: BLEED_STRIP_TINT, fillRule: 'evenodd', strokeWidth: 0,
+          selectable: false, evented: false, visible: isTransforming, opacity: 0.8,
+        },
+      );
+      // ✅ Bleed Zone Guide: on the print edge, drawn inside it so the paper overlay cannot hide it
+      const br = guideOutline(
+        g.print, g.printRadius, guideStroke, BLEED_ZONE_COLOR, [6 * guideScale, 4 * guideScale], true,
+        { opacity: 0.8, visible: isTransforming },
+      );
+      for (const o of [strip, br]) {
+        o.__bleedLayer = true;
+        o.__frameIdx = frameIdx;
+        fc.add(o);
       }
-
-      // ✅ Bleed Zone Guide
-      const br = (fr > fw / 2 - 1 && fr > fh / 2 - 1)
-        ? new Ellipse({
-            left: fx - bleedPx, top: fy - bleedPx, originX: 'left', originY: 'top', rx: fw / 2 + bleedPx, ry: fh / 2 + bleedPx,
-            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 3 * guideScale, strokeDashArray: [0.01, 6 * guideScale], strokeLineCap: 'round',
-            selectable: false, evented: false, visible: true, opacity: 0.8,
-            strokeUniform: true,
-          })
-        : new Rect({
-            left: fx - bleedPx, top: fy - bleedPx, originX: 'left', originY: 'top', width: fw + (bleedPx * 2), height: fh + (bleedPx * 2),
-            fill: 'transparent', stroke: BLEED_ZONE_COLOR, strokeWidth: 3 * guideScale, strokeDashArray: [0.01, 6 * guideScale], strokeLineCap: 'round',
-            selectable: false, evented: false, visible: true, opacity: 0.8,
-            rx: fr > 0 ? fr + bleedPx : 0, ry: fr > 0 ? fr + bleedPx : 0,
-            strokeUniform: true,
-          });
-      br.__bleedLayer = true;
-      br.__frameIdx = frameIdx;
-      fc.add(br);
     });
 
     const loadFramePromises = editingCanvas.frames.map(async (frameState, frameIdx) => {
@@ -948,7 +960,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     const guidesCount = centerGuides.length + gridLines.length;
 
     // ── Paper Overlay ──
-    const _paperPathStr = getPaperPath(isTransforming);
+    const _paperPathStr = getPaperPath();
     if (_DEV) {
       log(
         `  [Paper Overlay] fill=${editingCanvas.paperColor || '#ffffff'} | fillRule=evenodd | isTransforming=${isTransforming}`,
