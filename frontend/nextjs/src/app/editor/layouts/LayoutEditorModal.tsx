@@ -655,8 +655,9 @@ export function LayoutEditorModal({
                     <span className="block text-xs font-bold text-slate-700">Blurred bleed (canvas wrap)</span>
                     <span className="block text-[10px] text-slate-500">
                       For a print that wraps round a bar, like a gallery wrap canvas. The customer&apos;s photo fills the
-                      print area only, and its Bleed is filled with a soft, blurred mirror of the photo&apos;s edge, so
-                      nothing sharp goes round the side. Set each print area&apos;s Bleed to the depth of the wrap.
+                      print area only (the front), and its Bleed (the part that goes round the side) is filled with a
+                      soft, blurred mirror of the photo&apos;s edge, so nothing sharp goes round the side. Set each print
+                      area&apos;s Bleed to how far the canvas wraps on ONE side, not the two sides added together.
                     </span>
                     {activePrintSheet.blurBleed && !frames.some(f => Number(f.bleedMm) > 0) && (
                       <span className="block text-[10px] font-semibold text-amber-700">
