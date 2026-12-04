@@ -405,6 +405,15 @@ MAX_IMAGE_DIMENSION_PX = int(os.getenv("MAX_IMAGE_DIMENSION_PX", "16384"))
 MAX_PHOTO_MEGAPIXELS = int(os.getenv("MAX_PHOTO_MEGAPIXELS", "200"))
 MAX_NON_JPEG_MEGAPIXELS = int(os.getenv("MAX_NON_JPEG_MEGAPIXELS", "100"))
 
+# The largest canvas a layout may be saved with, in megapixels (width x height
+# of the canvas in print pixels). The engine draws a canvas whole in the
+# worker's memory and a worker that runs out is killed without a word, so the
+# size is refused at the layout save instead (services/layout_size.py). 70 is
+# a 20 x 30 in canvas with a 1.5 in wrap at 300 DPI, which peaks at about
+# 1.6 GB of the worker's 2 GB with a blurred fill. Raise it only with more
+# worker memory; 0 switches the check off.
+MAX_LAYOUT_MEGAPIXELS = float(os.getenv("MAX_LAYOUT_MEGAPIXELS", "70"))
+
 # Auto-orientation detection mode — see .env.example for the full block.
 # - "mediapipe": client-side BlazeFace only (recommended for ≤ 2 cores)
 # - "hybrid":    client MediaPipe + server-side MoveNet pose fallback

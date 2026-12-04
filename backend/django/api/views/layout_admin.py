@@ -4,6 +4,7 @@ import os
 import re
 import json
 import logging
+from django.conf import settings
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -374,6 +375,17 @@ class LayoutManagementView(APIView):
                 except _DjangoValidationError as exc:
                     msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
                     return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
+
+            # A canvas too large to draw kills the worker mid-render: the job
+            # stays in `processing` and nobody is told. Refused here, by size,
+            # before anything is stored (services/layout_size.py).
+            from services.layout_size import oversized_canvases, too_large_message
+            too_large = oversized_canvases(layout_data, settings.MAX_LAYOUT_MEGAPIXELS)
+            if too_large:
+                return Response(
+                    {"detail": too_large_message(too_large, settings.MAX_LAYOUT_MEGAPIXELS)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
             # Mask uploads: `mask` is the layout-wide mask; `mask_<target>` is
             # one surface's (multi-surface products, by surface key) or one
