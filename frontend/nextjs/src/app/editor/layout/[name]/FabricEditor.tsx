@@ -86,8 +86,18 @@ const SAFE_KEY    = '__safeLayer';
 const SAFE_ZONE_COLOR  = '#10b981'; // emerald-500
 const BLEED_ZONE_COLOR = '#f43f5e'; // rose-500
 // The strip between the two lines: printed, but hidden under a frame, trimmed
-// off or wrapped round a side. Rose again, light enough to see the photo through.
+// off or wrapped round a side. While a photo is being moved it is tinted rose
+// (a warning, with the dashed line); the rest of the time the photo is only
+// softly faded towards the paper, as a quiet reminder that the edge may not show.
+// Preview only; the print is sharp in the strip.
 const BLEED_STRIP_TINT = 'rgba(244, 63, 94, 0.45)';
+const BLEED_STRIP_IDLE_OPACITY = 0.3;
+const BLEED_STRIP_DRAG_OPACITY = 0.8;
+const bleedStripLook = (
+  dragging: boolean, paperColor: string | undefined, seeThrough: boolean,
+): { fill: string; opacity: number } => dragging
+  ? { fill: BLEED_STRIP_TINT, opacity: BLEED_STRIP_DRAG_OPACITY }
+  : { fill: seeThrough ? '#ffffff' : (paperColor || '#ffffff'), opacity: BLEED_STRIP_IDLE_OPACITY };
 
 /**
  * One closed sub-path for a rectangle with rounded corners (a plain rectangle
@@ -674,11 +684,14 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         });
       }
 
-      // ✅ The bleed strip and its line show only while a photo is being moved
+      // ✅ The bleed strip is always there (soft when idle, rose while a photo is
+      // being moved); its dashed line shows only while a photo is being moved
       objs.forEach((o: any) => {
         if (o[BLEED_KEY]) {
-          if (_DEV) log(`  [Bleed update] Frame[${o.__frameIdx ?? '?'}] visible=${isTransforming} opacity=0.8`);
-          o.set({ visible: isTransforming, opacity: 0.8 });
+          if (_DEV) log(`  [Bleed update] Frame[${o.__frameIdx ?? '?'}] dragging=${isTransforming}`);
+          o.set(o.__bleedStrip
+            ? { visible: true, ...bleedStripLook(isTransforming, editingCanvas.paperColor, seeThrough) }
+            : { visible: isTransforming, opacity: 0.8 });
         }
         if (o[SAFE_KEY]) {
           const _safeOpacity = isTransforming ? 0.25 : 0.45;
@@ -847,10 +860,11 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
           + roundedRectSubpath(tenth(g.visible.x), tenth(g.visible.y), tenth(g.visible.width), tenth(g.visible.height), tenth(g.visibleRadius))).trim(),
         {
           left: tenth(g.print.x), top: tenth(g.print.y), originX: 'left', originY: 'top',
-          fill: BLEED_STRIP_TINT, fillRule: 'evenodd', strokeWidth: 0,
-          selectable: false, evented: false, visible: isTransforming, opacity: 0.8,
+          ...bleedStripLook(isTransforming, editingCanvas.paperColor, seeThrough), fillRule: 'evenodd', strokeWidth: 0,
+          selectable: false, evented: false, visible: true,
         },
       );
+      strip.__bleedStrip = true;
       // ✅ Bleed Zone Guide: on the print edge, drawn inside it so the paper overlay cannot hide it
       const br = guideOutline(
         g.print, g.printRadius, guideStroke, BLEED_ZONE_COLOR, [6 * guideScale, 4 * guideScale], true,
