@@ -76,6 +76,27 @@ def test_bleed_edge_of_a_circle_is_a_circle():
     assert _near(canvas.getpixel((260, 3)), (255, 0, 0)), "top of the bleed ring should print"
 
 
+def test_corner_radius_matches_the_shared_fixture():
+    """The engine rounds the saved box at the same radius the TypeScript side does
+    (storage/parity-fixtures/frame-corner.json, outerMm)."""
+    import json
+    here = os.path.dirname(__file__)
+    path = os.path.join(here, "..", "..", "..", "..", "storage", "parity-fixtures", "frame-corner.json")
+    if not os.path.exists(path):  # inside the backend container storage is /app/storage
+        path = os.path.join(here, "..", "..", "storage", "parity-fixtures", "frame-corner.json")
+    with open(path) as f:
+        cases = json.load(f)["cases"]
+    assert cases, "fixture has no cases"
+    for c in cases:
+        bleed = c["bleedMm"]
+        box_w = (c["areaWidthMm"] + 2 * max(0, bleed)) * 10  # 10 px per mm
+        box_h = (c["areaHeightMm"] + 2 * max(0, bleed)) * 10
+        surface = {"canvas": {"width": box_w, "height": box_h, "widthMm": box_w / 10, "dpi": 254}}
+        frame = {"width": box_w, "height": box_h, "borderRadiusMm": c["cornerMm"], "bleedMm": bleed}
+        got = LayoutEngine._frame_corner_radius(frame, surface) / 10
+        assert abs(got - c["outerMm"]) < 1e-6, f"{c['name']}: engine {got} mm, fixture {c['outerMm']} mm"
+
+
 def test_square_frame_is_unaffected_by_shape_mask():
     """borderRadiusMm=0 -> no clipping; corners stay RED (regression guard for
     the common square-frame path)."""

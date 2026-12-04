@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "purpose": "Shared ground truth for how a saved print-area frame is rounded. A saved frame is the box around the print area PLUS its bleed. The box is rounded at min(corner + bleed, half the box) (outerMm, what prints and what the customer editor clips to); the print area inside it keeps min(corner, half its own side) (innerMm, the shape that is cut). No corner means square, and a bleed below zero counts as none.",
+    "units": "all millimetres; areaWidthMm/areaHeightMm are the print area WITHOUT its bleed",
+    "loaded_by": {
+      "python": "backend/django/services/tests/test_frame_shape.py (engine._frame_corner_radius, outerMm)",
+      "typescript": "frontend/nextjs/src/lib/__tests__/frame-corner.test.ts (frameCornerRadiiMm, frameRadiusMm and windowGuidesPx, outerMm and innerMm)"
+    }
+  },
+  "cases": [
+    { "name": "no corner is square, whatever the bleed", "cornerMm": 0, "bleedMm": 3, "areaWidthMm": 50, "areaHeightMm": 50, "outerMm": 0, "innerMm": 0 },
+    { "name": "no bleed: both edges take the corner", "cornerMm": 6, "bleedMm": 0, "areaWidthMm": 50, "areaHeightMm": 50, "outerMm": 6, "innerMm": 6 },
+    { "name": "the bleed edge sits one bleed outside the corner", "cornerMm": 6, "bleedMm": 3, "areaWidthMm": 50, "areaHeightMm": 50, "outerMm": 9, "innerMm": 6 },
+    { "name": "a bleed below zero counts as none", "cornerMm": 6, "bleedMm": -1, "areaWidthMm": 50, "areaHeightMm": 50, "outerMm": 6, "innerMm": 6 },
+    { "name": "a 48 mm circle with 2 mm bleed is a circle at both edges", "cornerMm": 24, "bleedMm": 2, "areaWidthMm": 48, "areaHeightMm": 48, "outerMm": 26, "innerMm": 24 },
+    { "name": "a corner far over half the box is held to it (non-square box)", "cornerMm": 99, "bleedMm": 2, "areaWidthMm": 60, "areaHeightMm": 40, "outerMm": 22, "innerMm": 20 },
+    { "name": "the same without bleed", "cornerMm": 99, "bleedMm": 0, "areaWidthMm": 60, "areaHeightMm": 40, "outerMm": 20, "innerMm": 20 },
+    { "name": "production: paper-coasters-rounded-corner (4 in, corner and bleed 0.25 in)", "cornerMm": 6.35, "bleedMm": 6.35, "areaWidthMm": 88.9, "areaHeightMm": 88.9, "outerMm": 12.7, "innerMm": 6.35 },
+    { "name": "production: paper-coasters-circle (stored corner 254)", "cornerMm": 254, "bleedMm": 6.35, "areaWidthMm": 88.9, "areaHeightMm": 88.9, "outerMm": 50.8, "innerMm": 44.45 },
+    { "name": "production: circle-magnet-106-in (stored corner 1270)", "cornerMm": 1270.08, "bleedMm": 6.35, "areaWidthMm": 104.14, "areaHeightMm": 104.14, "outerMm": 58.42, "innerMm": 52.07 }
+  ]
+}
