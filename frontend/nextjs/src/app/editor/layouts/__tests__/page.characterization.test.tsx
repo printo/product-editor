@@ -856,6 +856,52 @@ describe('canvas corner', () => {
     expect(save.layout.frames.map((f: { borderRadiusMm: number }) => f.borderRadiusMm)).toEqual([3, 3]);
   });
 
+  it('typing over print areas that each have their own corner asks first; Cancel keeps them, Replace sets the one', async () => {
+    setRadii('classic_4x6', [2, 5]);
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    await user.type(cornerBox(), '3');
+    const dialog = screen.getByRole('alertdialog', { name: 'Replace print area corners' });
+    expect(dialog.textContent).toMatch(/2, 5 mm/);
+    expect(radii()).toEqual([2, 5]);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog', { name: 'Replace print area corners' })).toBeNull();
+    expect(radii()).toEqual([2, 5]);
+    expect(cornerBox().value).toBe('');
+    await user.type(cornerBox(), '3');
+    await user.click(within(screen.getByRole('alertdialog', { name: 'Replace print area corners' })).getByRole('button', { name: 'Replace' }));
+    expect(radii()).toEqual([3, 3]);
+    expect(cornerBox().value).toBe('3');
+  });
+
+  it('no prompt when the areas share a corner or none is set', async () => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    await user.type(cornerBox(), '3');
+    expect(screen.queryByRole('alertdialog', { name: 'Replace print area corners' })).toBeNull();
+    expect(radii()).toEqual([3, 3]);
+  });
+
+  it('a corner bigger than half a print area says what the print does instead', async () => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    await user.type(cornerBox(), '20');
+    expect(screen.queryByText(/too small for this corner/)).toBeNull();
+    await user.type(cornerBox(), '0');
+    expect(screen.getByText(/2 print areas are too small for this corner/).textContent).toMatch(/30 mm for the smallest/);
+    await user.clear(cornerBox());
+    await user.type(cornerBox(), '25');
+    expect(screen.queryByText(/too small for this corner/)).toBeNull();
+  });
+
+  it('the hint says the bleed edge sits one bleed outside each corner', async () => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    await user.type(cornerBox(), '3');
+    expect(screen.getByText(/bleed edge sits one bleed outside each corner/)).toBeTruthy();
+    expect(screen.queryByText(/minus the bleed/)).toBeNull();
+  });
+
   it('on a two-sided product the corner goes to both sides', async () => {
     await loadPage();
     const user = await openEdit('mug_wrap');

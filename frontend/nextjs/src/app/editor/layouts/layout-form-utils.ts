@@ -190,6 +190,17 @@ export const sharedCorner = (lists: LayoutFrame[][]): number => {
   return all.every(f => round2(Number(f.borderRadiusMm || 0)) === first) ? first : 0;
 };
 
+/**
+ * The print areas whose corner is more than half their smaller side. The print rounds a box no
+ * further than that (a circle is the limit), so each prints with `maxMm` instead of what was typed.
+ */
+export const oversizeCornerAreas = (list: LayoutFrame[]): Array<{ maxMm: number }> =>
+  list.flatMap((f) => {
+    const corner = Number(f.borderRadiusMm || 0);
+    const maxMm = Math.min(Number(f.widthMm || 0), Number(f.heightMm || 0)) / 2;
+    return corner > 0 && maxMm > 0 && round2(corner) > round2(maxMm) ? [{ maxMm: round2(maxMm) }] : [];
+  });
+
 /** True when any print area, with its bleed, leaves its canvas. */
 export const framesOutOfBounds = (framesToCheck: Array<{ f: LayoutFrame; w: number; h: number }>): boolean =>
   framesToCheck.some(({ f, w, h }) => {
