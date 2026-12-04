@@ -412,7 +412,22 @@ MAX_NON_JPEG_MEGAPIXELS = int(os.getenv("MAX_NON_JPEG_MEGAPIXELS", "100"))
 # a 20 x 30 in canvas with a 1.5 in wrap at 300 DPI, which peaks at about
 # 1.6 GB of the worker's 2 GB with a blurred fill. Raise it only with more
 # worker memory; 0 switches the check off.
-MAX_LAYOUT_MEGAPIXELS = float(os.getenv("MAX_LAYOUT_MEGAPIXELS", "70"))
+# An empty or mistyped value falls back to 70 (services/layout_size.py
+# limit_from_text): a typo here must not stop the site from starting or switch
+# the check off without anyone meaning to.
+def _layout_megapixel_limit(raw, default=70.0):
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return default
+    if value != value or value in (float("inf"), float("-inf")) or value < 0:
+        return default
+    return value
+
+
+MAX_LAYOUT_MEGAPIXELS = _layout_megapixel_limit(os.getenv("MAX_LAYOUT_MEGAPIXELS"))
 
 # Auto-orientation detection mode — see .env.example for the full block.
 # - "mediapipe": client-side BlazeFace only (recommended for ≤ 2 cores)
