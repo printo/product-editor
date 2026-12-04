@@ -281,8 +281,51 @@ export function buildBleedWrap(
   fctx.drawImage(photo.el, -photo.imgW / 2, -photo.imgH / 2, photo.imgW, photo.imgH);
   fctx.restore();
 
-  // 2. Mirrored outward at each edge: a 3 x 3 tiling, every other tile
-  //    flipped, on a canvas with room for the blur to read past the frame.
+  // 2. Grown by the bleed in the print's own steps (_blurred_bleed): the left
+  //    and right strips are the print area's edge columns mirrored, then the
+  //    top and bottom strips are the edge rows of that whole band mirrored,
+  //    so each corner is mirrored both ways. A bleed deeper than the print
+  //    area is stretched from all of it, as in the print.
+  const bleedX = (W - faceW) / 2;
+  const bleedY = (H - faceH) / 2;
+  if (!(bleedX > 0) || !(bleedY > 0)) return null;
+  const takeX = Math.min(bleedX, faceW);
+  const takeY = Math.min(bleedY, faceH);
+  const band = document.createElement('canvas');
+  band.width = W;
+  band.height = faceH;
+  const core = document.createElement('canvas');
+  core.width = W;
+  core.height = H;
+  const bctx = band.getContext('2d');
+  const cctx = core.getContext('2d');
+  if (!bctx || !cctx) return null;
+  bctx.drawImage(faceCanvas, bleedX, 0);
+  bctx.save();
+  bctx.translate(bleedX, 0);
+  bctx.scale(-bleedX / takeX, 1);
+  bctx.drawImage(faceCanvas, 0, 0, takeX, faceH, 0, 0, takeX, faceH);
+  bctx.restore();
+  bctx.save();
+  bctx.translate(bleedX + faceW, 0);
+  bctx.scale(-bleedX / takeX, 1);
+  bctx.drawImage(faceCanvas, faceW - takeX, 0, takeX, faceH, -takeX, 0, takeX, faceH);
+  bctx.restore();
+  cctx.drawImage(band, 0, bleedY);
+  cctx.save();
+  cctx.translate(0, bleedY);
+  cctx.scale(1, -bleedY / takeY);
+  cctx.drawImage(band, 0, 0, W, takeY, 0, 0, W, takeY);
+  cctx.restore();
+  cctx.save();
+  cctx.translate(0, bleedY + faceH);
+  cctx.scale(1, -bleedY / takeY);
+  cctx.drawImage(band, 0, faceH - takeY, W, takeY, 0, -takeY, W, takeY);
+  cctx.restore();
+
+  //    With room round it for the blur to read: past the frame's own edge the
+  //    edge pixel is repeated, as Pillow's blur does, so the two agree right
+  //    up to the edge.
   const blurPx = wrapBlurPx(outer.fw, outer.fh, printScale) * q;
   const margin = Math.ceil(blurPx * 3);
   const pad = document.createElement('canvas');
@@ -290,17 +333,17 @@ export function buildBleedWrap(
   pad.height = H + 2 * margin;
   const pctx = pad.getContext('2d');
   if (!pctx) return null;
-  const ox = margin + (W - faceW) / 2;
-  const oy = margin + (H - faceH) / 2;
-  for (const ix of [-1, 0, 1]) {
-    for (const iy of [-1, 0, 1]) {
-      const x0 = ox + ix * faceW;
-      const y0 = oy + iy * faceH;
-      pctx.setTransform(ix ? -1 : 1, 0, 0, iy ? -1 : 1, ix ? x0 + faceW : x0, iy ? y0 + faceH : y0);
-      pctx.drawImage(faceCanvas, 0, 0);
-    }
+  pctx.drawImage(core, margin, margin);
+  if (margin > 0) {
+    pctx.drawImage(core, 0, 0, 1, H, 0, margin, margin, H);
+    pctx.drawImage(core, W - 1, 0, 1, H, margin + W, margin, margin, H);
+    pctx.drawImage(core, 0, 0, W, 1, margin, 0, W, margin);
+    pctx.drawImage(core, 0, H - 1, W, 1, margin, margin + H, W, margin);
+    pctx.drawImage(core, 0, 0, 1, 1, 0, 0, margin, margin);
+    pctx.drawImage(core, W - 1, 0, 1, 1, margin + W, 0, margin, margin);
+    pctx.drawImage(core, 0, H - 1, 1, 1, 0, margin + H, margin, margin);
+    pctx.drawImage(core, W - 1, H - 1, 1, 1, margin + W, margin + H, margin, margin);
   }
-  pctx.setTransform(1, 0, 0, 1, 0, 0);
 
   // 3. Blurred as a whole, then cut back to the frame.
   const soft = document.createElement('canvas');

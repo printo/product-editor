@@ -102,6 +102,11 @@ const bleedStripLook = (
   ? { fill: BLEED_STRIP_TINT, opacity: BLEED_STRIP_DRAG_OPACITY }
   : { fill: seeThrough ? '#ffffff' : (paperColor || '#ffffff'), opacity: BLEED_STRIP_IDLE_OPACITY };
 
+// A pinch and the zoom and rotate sliders commit a new state on every frame,
+// and one ring is several canvases and a blur: it is redrawn this long after
+// the photo last changed, not on each of those frames.
+const WRAP_REDRAW_DELAY_MS = 180;
+
 /** What a wrapped photo's ring was drawn for: it is redrawn when any of it changes. */
 function wrapSignature(fs: FrameState, paperColor: string | undefined): string {
   return [fs.fitMode, fs.fillStyle || '', fs.rotation || 0, fs.scale, fs.offset.x, fs.offset.y, paperColor || ''].join('|');
@@ -293,6 +298,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   const activePointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ frameIdx: number; start: PinchStart } | null>(null);
   const pinchRafRef = useRef<number | null>(null);
+  // A ring of a print that wraps waiting to be redrawn, by print area.
+  const wrapTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
   const gestureActiveRef = useRef(false);
 
   const handlePinchPointerDown = (e: React.PointerEvent) => {
@@ -435,6 +442,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     const container = containerRef.current;
     if (!el || !container) return;
 
+    const wrapTimers = wrapTimersRef.current;
     const fc = new Canvas(el, {
       width: 100, height: 100,
       backgroundColor: 'transparent', // Allow CSS background to show through workspace
@@ -557,6 +565,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       observer.disconnect();
+      wrapTimers.forEach(clearTimeout);
+      wrapTimers.clear();
       fc.dispose();
       fabricRef.current = null;
     };
@@ -771,25 +781,37 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         // when the move ends, not on every frame of it.
         const oldWrap = fc.getObjects().find(o => o.__fabricEditor === 'frameWrap' && o.__wrapIdx === idx);
         const wrapSig = wrapSignature(frameState, editingCanvas.paperColor);
+        const waiting = wrapTimersRef.current.get(idx);
+        if (waiting !== undefined) {
+          clearTimeout(waiting);
+          wrapTimersRef.current.delete(idx);
+        }
         if (oldWrap && img.__wrapOuter && !isTransforming && oldWrap.__wrapSig !== wrapSig) {
-          const newWrap = buildBleedWrap(
-            fillStateFor(frameState, seeThrough), img.__wrapOuter,
-            { fx: clip.fx, fy: clip.fy, fw: clip.fw, fh: clip.fh, fr: clip.fr ?? 0 },
-            {
-              el: img.getElement() as CanvasImageSource, imgW, imgH,
-              cx: imgX + (effW * scale) / 2, cy: imgY + (effH * scale) / 2, scale, rotation: frameState.rotation || 0,
-            },
-            editingCanvas.paperColor, 1,
-          );
-          const at = fc.getObjects().indexOf(oldWrap);
-          fc.remove(oldWrap);
-          if (newWrap) {
-            newWrap.__fabricEditor = 'frameWrap';
-            newWrap.__wrapIdx = idx;
-            newWrap.__wrapSig = wrapSig;
-            fc.add(newWrap);
-            fc.moveObjectTo(newWrap, at);
-          }
+          const outer = img.__wrapOuter;
+          const face = { fx: clip.fx, fy: clip.fy, fw: clip.fw, fh: clip.fh, fr: clip.fr ?? 0 };
+          const placed = {
+            el: img.getElement() as CanvasImageSource, imgW, imgH,
+            cx: imgX + (effW * scale) / 2, cy: imgY + (effH * scale) / 2, scale, rotation: frameState.rotation || 0,
+          };
+          const fill = fillStateFor(frameState, seeThrough);
+          const paper = editingCanvas.paperColor;
+          wrapTimersRef.current.set(idx, setTimeout(() => {
+            wrapTimersRef.current.delete(idx);
+            // The canvas may have been rebuilt, or the photo replaced, while this waited.
+            const stale = fc.getObjects().find(o => o.__fabricEditor === 'frameWrap' && o.__wrapIdx === idx);
+            if (!stale || !fc.getObjects().includes(img)) return;
+            const newWrap = buildBleedWrap(fill, outer, face, placed, paper, 1);
+            const at = fc.getObjects().indexOf(stale);
+            fc.remove(stale);
+            if (newWrap) {
+              newWrap.__fabricEditor = 'frameWrap';
+              newWrap.__wrapIdx = idx;
+              newWrap.__wrapSig = wrapSig;
+              fc.add(newWrap);
+              fc.moveObjectTo(newWrap, at);
+            }
+            fc.requestRenderAll();
+          }, WRAP_REDRAW_DELAY_MS));
         }
       });
 
@@ -799,6 +821,9 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
     // ── Full structural rebuild ──────────────────────────────────────────
     const gen = ++buildGenRef.current;
+    // Every object is about to be replaced: no ring is left waiting to be redrawn.
+    wrapTimersRef.current.forEach(clearTimeout);
+    wrapTimersRef.current.clear();
 
     fc.getObjects().forEach(o => fc.remove(o));
     fc.discardActiveObject();
