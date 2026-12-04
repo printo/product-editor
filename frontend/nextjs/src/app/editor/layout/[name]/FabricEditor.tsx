@@ -674,11 +674,11 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         });
       }
 
-      // ✅ Update bleed zone visibility during transform
+      // ✅ The bleed strip and its line show only while a photo is being moved
       objs.forEach((o: any) => {
         if (o[BLEED_KEY]) {
-          if (_DEV) log(`  [Bleed update] Frame[${o.__frameIdx ?? '?'}] visible=true opacity=0.8`);
-          o.set({ visible: true, opacity: 0.8 });
+          if (_DEV) log(`  [Bleed update] Frame[${o.__frameIdx ?? '?'}] visible=${isTransforming} opacity=0.8`);
+          o.set({ visible: isTransforming, opacity: 0.8 });
         }
         if (o[SAFE_KEY]) {
           const _safeOpacity = isTransforming ? 0.25 : 0.45;
