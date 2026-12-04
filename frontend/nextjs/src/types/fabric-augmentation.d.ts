@@ -59,6 +59,7 @@ declare module 'fabric' {
     __paper?: boolean         // mirrors PAPER_KEY = '__paper'
     __bgLayer?: boolean
     __bleedLayer?: boolean
+    __bleedStrip?: boolean
     __safeLayer?: boolean
     __outlineLayer?: boolean
     __gridLayer?: boolean
