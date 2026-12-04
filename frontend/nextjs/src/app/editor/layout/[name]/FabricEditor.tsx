@@ -9,6 +9,7 @@ const logGroup         = _DEV ? (...a: unknown[]) => console.group(...a)        
 const logGroupCollapsed = _DEV ? (...a: unknown[]) => console.groupCollapsed(...a) : (..._: unknown[]) => {};
 const logGroupEnd      = _DEV ? () => console.groupEnd()                       : () => {};
 
+import { frameRadiusMm } from '@/lib/frame-corner';
 import React, { useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { resolveMaskSlots } from '@/lib/mask-slots';
 import { seeThroughPrintBoxPx, transparentBackground } from '@/lib/print-sheet';
@@ -341,7 +342,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         let fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
 
       const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
-      let frMm = Number(frameSpec.borderRadiusMm || 0);
+      let frMm = frameRadiusMm(frameSpec);
       const bleed = Number(frameSpec.bleedMm || 0);
 
       // Smart clipping: expand hole to include bleed zone during transformation
@@ -775,7 +776,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const fy = isPercent ? frameSpec.y * canvasH : frameSpec.y;
       const fw = isPercent ? frameSpec.width * canvasW : frameSpec.width;
       const fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
-      const frMm = Number(frameSpec.borderRadiusMm || 0);
+      const frMm = frameRadiusMm(frameSpec);
       const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
       const fr = Math.min(fw / 2, fh / 2, frMm * pxPerMm);
 
@@ -880,7 +881,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
         // ✅ Add clipPath to images in editor for robust circular/rounded layout support
         const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
-        const frMm = Number(frameSpec.borderRadiusMm || 0);
+        const frMm = frameRadiusMm(frameSpec);
         const fr = Math.min(fw / 2, fh / 2, frMm * pxPerMm);
         const clipRect = new Rect({
           left: 0, top: 0, width: fw, height: fh,
@@ -979,7 +980,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const fw = isPercent ? frameSpec.width * canvasW : frameSpec.width;
       const fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
       const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
-      const fr = Math.min(fw / 2, fh / 2, Number(frameSpec.borderRadiusMm || 0) * pxPerMm);
+      const fr = Math.min(fw / 2, fh / 2, frameRadiusMm(frameSpec) * pxPerMm);
       const outlineRect = new Rect({
         left: fx,
         top: fy,
