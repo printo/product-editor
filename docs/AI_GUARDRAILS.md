@@ -83,7 +83,7 @@ same thing in its own words.
 
 ---
 
-- **A customer-controlled size is bounded before a worker allocates for it** (2026-11-17): overlay width/height/font/stroke are clamped to a few canvas sizes (`overlay_renderer._fit_box`, `_cap`), a photo's total pixels are capped at upload (`MAX_PHOTO_MEGAPIXELS` 200, `MAX_NON_JPEG_MEGAPIXELS` 100), and a JPEG over 60 MP is decoded at reduced size (`open_source_rgba(fit_to=…)`). The render worker has 2 GB and runs two tasks.
+- **A customer-controlled size is bounded before a worker allocates for it** (2026-11-17): overlay width/height/font/stroke are clamped to a few canvas sizes (`overlay_renderer._fit_box`, `_cap`), a photo's total pixels are capped at upload (`MAX_PHOTO_MEGAPIXELS` 200, `MAX_NON_JPEG_MEGAPIXELS` 100), and a JPEG over 60 MP is decoded at reduced size (`open_source_rgba(fit_to=…)`). A layout's own canvas is bounded too, at the layout save (`MAX_LAYOUT_MEGAPIXELS` 70, `services/layout_size.py`, 2026-12-04): the engine draws it whole. The render worker has 2 GB and runs two tasks.
 - **`/api/upload/` is exempt from the per-IP limit, so each of its endpoints keeps its own count**: `upload/init`, `orientation/detect`, `upload/from-url`, `photos/…/preview`. A new endpoint under an exempt prefix needs one too.
 - **A 500 never carries an exception's text, and the failure webhook sends only our own fixed texts.** `logger.exception` and "Internal server error."; `_PUBLIC_FAILURE_PREFIXES`.
 - **An API key reads only its own renders** — `GET /api/exports/<path>` (job of that key or its own sync export, else 404) as `GET /api/jobs/<id>/download/` always did.
