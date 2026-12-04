@@ -34,7 +34,7 @@ declare module 'fabric' {
      * - LayoutFabricPreview sets: 'frame' | 'guide' | 'grid' | 'bleed' | 'label' | 'mask' | 'sheet' | 'frameCaption'
      * - CalendarFabricPreview sets: 'frame' | 'calendar' | 'calendarLabel' | 'guide' | 'grid' | 'label'
      */
-    __fabricEditor?: 'frame' | 'text' | 'shape' | 'image' | 'mask' | 'guide' | 'grid' | 'bleed' | 'label' | 'sheet' | 'calendar' | 'calendarLabel' | 'frameFill' | 'frameCaption'
+    __fabricEditor?: 'frame' | 'text' | 'shape' | 'image' | 'mask' | 'guide' | 'grid' | 'bleed' | 'label' | 'sheet' | 'calendar' | 'calendarLabel' | 'frameFill' | 'frameCaption' | 'frameWrap'
 
     /**
      * Which mask slot a 'mask' object is: the artwork (inside the bleed area,
@@ -71,6 +71,12 @@ declare module 'fabric' {
 
     /** On a frame's fill (`__fabricEditor: 'frameFill'`): the quarter turn of the photo it was drawn for, so the live editor redraws it when the photo is turned past the next one. */
     __fillRotation?: number
+    /** On the ring of a print that wraps (`__fabricEditor: 'frameWrap'`): what it was drawn for, so the live editor redraws it when the photo it mirrors changes. */
+    __wrapSig?: string
+    /** On that ring: the print area it belongs to. Deliberately not `__frameIdx`, which the selection looks a print area's object up by. */
+    __wrapIdx?: number
+    /** On a frame photo of a print that wraps: the saved frame (print area plus bleed) round its print area. */
+    __wrapOuter?: { fx: number; fy: number; fw: number; fh: number; fr: number }
   }
 
   interface Canvas {

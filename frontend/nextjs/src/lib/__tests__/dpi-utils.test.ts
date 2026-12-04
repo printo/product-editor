@@ -160,3 +160,43 @@ describe('collectLowDpiFrames', () => {
     expect(out).toHaveLength(0);
   });
 });
+
+describe('collectLowDpiFrames on a print that wraps (a canvas on a bar)', () => {
+  const fakeFile = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
+  const getSize = async () => ({ width: 1300, height: 1950 });
+  // An 8 x 12 in print area with a 1.5 in wrap all round: the saved frame is the whole 11 x 15 in canvas.
+  const frame = { x: 0, y: 0, width: 1, height: 1, bleedMm: 38.1 };
+  const canvas = { width: 3300, height: 4500, widthMm: 279.4 };
+  const placed = [{ frames: [{ originalFile: fakeFile('photo.jpg'), scale: 1, rotation: 0, fitMode: 'cover' as const }] }];
+
+  it('measures the photo against the print area it is held to, not the frame with its bleed', async () => {
+    const out = await collectLowDpiFrames(
+      [{ canvases: placed, layoutDef: { canvas, frames: [frame], printSheet: { mode: 'bleed', bleedFill: 'blur' } }, surfaceKey: null }],
+      getSize,
+    );
+    // 1300 px across the 8 in print area is 162 DPI: no warning.
+    expect(out).toHaveLength(0);
+  });
+
+  it('still measures against the whole saved frame on a layout whose photo runs into its bleed', async () => {
+    const out = await collectLowDpiFrames(
+      [{ canvases: placed, layoutDef: { canvas, frames: [frame], printSheet: { mode: 'bleed' } }, surfaceKey: null }],
+      getSize,
+    );
+    // The same photo stretched over all 11 in is 118 DPI.
+    expect(out).toHaveLength(1);
+    expect(out[0].dpi).toBeCloseTo(118.2, 0);
+  });
+
+  it('reads the setting from the first side of a product layout', async () => {
+    const out = await collectLowDpiFrames(
+      [{
+        canvases: placed,
+        layoutDef: { canvas, frames: [frame], surfaces: [{ printSheet: { mode: 'bleed', bleedFill: 'blur' } }] },
+        surfaceKey: null,
+      }],
+      getSize,
+    );
+    expect(out).toHaveLength(0);
+  });
+});

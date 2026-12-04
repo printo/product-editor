@@ -13,6 +13,8 @@
  * pixels per printed inch).
  */
 
+import { printSheetOf, wrapGuidesPx } from './print-sheet';
+
 export const DPI_TARGET = 300;
 /** Below this the print may look soft (2× linear upscale from source). */
 export const DPI_WARN = 150;
@@ -96,7 +98,12 @@ interface CanvasGroup {
   canvases: ReadonlyArray<{ frames: ReadonlyArray<FrameLike> }>;
   layoutDef: {
     canvas?: { width?: number; height?: number; widthMm?: number; dpi?: number };
-    frames?: Array<{ width?: number; height?: number }>;
+    frames?: Array<{
+      x?: number; y?: number; width?: number; height?: number;
+      bleedMm?: number | string; borderRadiusMm?: number | string;
+    }>;
+    printSheet?: unknown;
+    surfaces?: Array<{ printSheet?: unknown }>;
   } | null | undefined;
   surfaceKey?: string | null;
   surfaceLabel?: string;
@@ -132,7 +139,19 @@ export async function collectLowDpiFrames(
           continue; // undecodable file → other guards own the messaging
         }
 
-        const { w, h } = frameSizePx(group.layoutDef?.frames?.[frameIdx], canvasW, canvasH);
+        // The box the photo is fitted to: the saved frame, or on a print
+        // that wraps the print area inside it (the photo never runs into
+        // its bleed there, so it is stretched over less).
+        const spec = group.layoutDef?.frames?.[frameIdx];
+        const wrapBox = spec && wrapGuidesPx(
+          printSheetOf(group.layoutDef), group.layoutDef?.canvas,
+          {
+            x: spec.x ?? 0, y: spec.y ?? 0, width: spec.width ?? 1, height: spec.height ?? 1,
+            bleedMm: spec.bleedMm, borderRadiusMm: spec.borderRadiusMm,
+          },
+          canvasW, canvasH,
+        )?.visible;
+        const { w, h } = wrapBox ? { w: wrapBox.width, h: wrapBox.height } : frameSizePx(spec, canvasW, canvasH);
         const dpi = computeEffectiveDpi({
           imgW: size.width,
           imgH: size.height,

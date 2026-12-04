@@ -1,6 +1,6 @@
 'use client';
 
-import { transparentBackground } from '@/lib/print-sheet';
+import { transparentBackground, wrapGuidesPx } from '@/lib/print-sheet';
 import React, { useEffect, useId, useState, useRef } from 'react';
 import { Minus, Plus, AlignLeft, AlignCenter, AlignRight, Trash2, Type, ImagePlus, Image, Sparkles, RotateCw, AlignCenterHorizontal, AlignCenterVertical, CheckCircle2, AlertTriangle, Layers, Palette } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -381,10 +381,12 @@ export function CanvasEditorSidebar({
     const layoutFrame = layout?.frames?.[fIdx] || { x: 0, y: 0, width: canvasW, height: canvasH };
     // Normalize layout dimensions if they are percentages
     const isPercent = layoutFrame.width <= 1 && layoutFrame.height <= 1;
-    const fw = isPercent ? layoutFrame.width * canvasW : layoutFrame.width;
-    const fh = isPercent ? layoutFrame.height * canvasH : layoutFrame.height;
-    const fx = isPercent ? layoutFrame.x * canvasW : layoutFrame.x;
-    const fy = isPercent ? layoutFrame.y * canvasH : layoutFrame.y;
+    // On a print that wraps the photo sits in the print area inside the saved frame.
+    const wrapBox = wrapGuidesPx(layout?.printSheet, layout?.canvas, layoutFrame, canvasW, canvasH)?.visible;
+    const fw = wrapBox?.width ?? (isPercent ? layoutFrame.width * canvasW : layoutFrame.width);
+    const fh = wrapBox?.height ?? (isPercent ? layoutFrame.height * canvasH : layoutFrame.height);
+    const fx = wrapBox?.x ?? (isPercent ? layoutFrame.x * canvasW : layoutFrame.x);
+    const fy = wrapBox?.y ?? (isPercent ? layoutFrame.y * canvasH : layoutFrame.y);
     // Overlay expects percentages 0-100
     return {
       type: 'image',
@@ -419,8 +421,9 @@ export function CanvasEditorSidebar({
       const canvasH = layout?.canvas?.height || 1800;
       const frameSpec = layout?.frames?.[fIdx] || { x: 0, y: 0, width: canvasW, height: canvasH };
       const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-      const fw = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-      const fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+      const wrapBox = wrapGuidesPx(layout?.printSheet, layout?.canvas, frameSpec, canvasW, canvasH)?.visible;
+      const fw = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
+      const fh = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
       offset = await calculateSmartCropOffsets(element, fw, fh, 0, fileId ? `${fileId}:${fw}x${fh}:0` : undefined);
     }
     const frames = editingCanvas.frames.map((f, i) => i === fIdx
@@ -646,8 +649,9 @@ export function CanvasEditorSidebar({
                             const canvasH = layout?.canvas?.height || 1800;
                             const frameSpec = layout?.frames?.[fIdx] || { x: 0, y: 0, width: canvasW, height: canvasH };
                             const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-                            const fw = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-                            const fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+                            const wrapBox = wrapGuidesPx(layout?.printSheet, layout?.canvas, frameSpec, canvasW, canvasH)?.visible;
+                            const fw = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
+                            const fh = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
                             const ck = f.fileId ? `${f.fileId}:${fw}x${fh}:${f.rotation}` : undefined;
                             newOffset = await calculateSmartCropOffsets(imgEl, fw, fh, f.rotation, ck);
                           }

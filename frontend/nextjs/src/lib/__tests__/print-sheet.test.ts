@@ -5,6 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  wrapGuidesPx,
+  printSheetOf,
+  canvasPxPerMm,
+  blurredBleed,
   boxKey, boxLabelIn, inches, printAreaBoxMm, printSheetAreaMm, printSheetAreaPx, printSheetLabel, printSheetMode, readPrintSheet,
   seeThroughPrintBoxPx, transparentBackground, windowBoxMm, windowGuidesPx, windowsBleedAreaMm,
 } from '../print-sheet';
@@ -148,6 +152,66 @@ describe('a see-through print (printed straight onto the product)', () => {
     const px = [{ x: 200, y: 300, width: 600, height: 900 }];
     expect(seeThroughPrintBoxPx({ mode: 'bleed', background: 'transparent' }, { width: 500, height: 750 }, px, 1000))
       .toEqual({ x: 100, y: 150, width: 300, height: 450 });
+  });
+});
+
+describe('a print that wraps (a canvas on a bar)', () => {
+  it('is read from `bleedFill`, and only the word blur switches it on', () => {
+    expect(blurredBleed({ mode: 'bleed', bleedFill: 'blur' })).toBe(true);
+    expect(blurredBleed({ mode: 'canvas', bleedFill: 'blur' })).toBe(true);
+    expect(blurredBleed({ mode: 'bleed', bleedFill: 'photo' })).toBe(false);
+    expect(blurredBleed({ mode: 'bleed' })).toBe(false);
+    expect(blurredBleed(undefined)).toBe(false);
+    expect(blurredBleed('blur')).toBe(false);
+  });
+
+  it('never applies on a see-through print, which takes no fill at all', () => {
+    expect(blurredBleed({ mode: 'bleed', bleedFill: 'blur', background: 'transparent' })).toBe(false);
+  });
+
+  it('is kept beside the mode, and left out when it is not set', () => {
+    expect(readPrintSheet({ mode: 'bleed', bleedFill: 'blur' })).toEqual({ mode: 'bleed', bleedFill: 'blur' });
+    expect(readPrintSheet({ mode: 'bleed', bleedFill: 'photo' })).toEqual({ mode: 'bleed' });
+    expect(readPrintSheet({ mode: 'bleed', bleedFill: 'blur', background: 'transparent' }))
+      .toEqual({ mode: 'bleed', background: 'transparent' });
+  });
+});
+
+describe('where a photo is held on a print that wraps', () => {
+  // A 100 x 150 mm print area with a 10 mm bleed, saved as the whole 120 x 170 mm canvas at 10 px per mm.
+  const canvas = { widthMm: 120 };
+  const frame = { x: 0, y: 0, width: 1, height: 1, bleedMm: 10, borderRadiusMm: 5 };
+  const WRAP = { mode: 'bleed', bleedFill: 'blur' };
+
+  it('is the print area inside the saved frame', () => {
+    const g = wrapGuidesPx(WRAP, canvas, frame, 1200, 1700);
+    expect(g?.visible).toEqual({ x: 100, y: 100, width: 1000, height: 1500 });
+    expect(g?.print).toEqual({ x: 0, y: 0, width: 1200, height: 1700 });
+    expect(g?.visibleRadius).toBe(50);
+    expect(g?.printRadius).toBe(150);
+  });
+
+  it('is nothing on any other layout: the photo keeps the saved frame', () => {
+    expect(wrapGuidesPx({ mode: 'bleed' }, canvas, frame, 1200, 1700)).toBeNull();
+    expect(wrapGuidesPx(undefined, canvas, frame, 1200, 1700)).toBeNull();
+    expect(wrapGuidesPx({ ...WRAP, background: 'transparent' }, canvas, frame, 1200, 1700)).toBeNull();
+  });
+
+  it('is nothing for a print area without a bleed, or with one too deep to leave a print area', () => {
+    expect(wrapGuidesPx(WRAP, canvas, { ...frame, bleedMm: 0 }, 1200, 1700)).toBeNull();
+    expect(wrapGuidesPx(WRAP, canvas, { ...frame, bleedMm: 60 }, 1200, 1700)).toBeNull();
+  });
+
+  it('works out pixels per millimetre as the print does: widthMm, else the dpi, else 300', () => {
+    expect(canvasPxPerMm({ widthMm: 120 }, 1200)).toBe(10);
+    expect(canvasPxPerMm({ dpi: 254 }, 1200)).toBeCloseTo(10, 6);
+    expect(canvasPxPerMm(undefined, 1200)).toBeCloseTo(300 / 25.4, 6);
+  });
+
+  it('reads the sheet of either layout shape', () => {
+    expect(printSheetOf({ printSheet: WRAP })).toBe(WRAP);
+    expect(printSheetOf({ surfaces: [{ printSheet: WRAP }, { printSheet: { mode: 'canvas' } }] })).toBe(WRAP);
+    expect(printSheetOf(null)).toBeUndefined();
   });
 });
 

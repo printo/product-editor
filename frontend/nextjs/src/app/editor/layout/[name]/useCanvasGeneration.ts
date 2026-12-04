@@ -12,6 +12,7 @@ import { renderCanvas as renderCanvasCore, calculateSmartCropOffsets } from './f
 import { planFrameSlots } from './surface-allocation';
 import type { CanvasItem, FitMode, FrameState, SurfaceState } from './types';
 import { seedCard, surfaceGeometry, type SavedTemplate } from './layout-template';
+import { printSheetOf, wrapGuidesPx } from '@/lib/print-sheet';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type Ref<T> = MutableRefObject<T>;
@@ -135,8 +136,9 @@ export function useCanvasGeneration({
             const canvasW = canvasSpec.width;
             const canvasH = canvasSpec.height;
             const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-            const frameW = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-            const frameH = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+            const wrapBox = wrapGuidesPx(printSheetOf(layoutDef), canvasSpec, frameSpec, canvasW, canvasH)?.visible;
+            const frameW = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
+            const frameH = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
 
             // Server-side MediaPipe Pose Landmarker decides rotation when the
             // aspect heuristic doesn't already call for a fill-rotate — see
@@ -258,8 +260,11 @@ export function useCanvasGeneration({
                   const frameSpec = layout.frames?.[f] || { width: 1, height: 1 };
                   const canvasW = layout.canvas?.width || layout.surfaces?.[0]?.canvas?.width || 1200;
                   const canvasH = layout.canvas?.height || layout.surfaces?.[0]?.canvas?.height || 1800;
-                  const frameW = frameSpec.width <= 1 ? frameSpec.width * canvasW : frameSpec.width;
-                  const frameH = frameSpec.height <= 1 ? frameSpec.height * canvasH : frameSpec.height;
+                  const wrapBox = wrapGuidesPx(
+                    printSheetOf(layout), layout.canvas ?? layout.surfaces?.[0]?.canvas, frameSpec, canvasW, canvasH,
+                  )?.visible;
+                  const frameW = wrapBox?.width ?? (frameSpec.width <= 1 ? frameSpec.width * canvasW : frameSpec.width);
+                  const frameH = wrapBox?.height ?? (frameSpec.height <= 1 ? frameSpec.height * canvasH : frameSpec.height);
 
                   // PDF-derived pages skip auto-orientation entirely — see
                   // the other call site above for why.
@@ -371,8 +376,9 @@ export function useCanvasGeneration({
                 const canvasW = s.def.canvas?.width || 1200;
                 const canvasH = s.def.canvas?.height || 1800;
                 const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-                const frameW = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-                const frameH = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+                const wrapBox = wrapGuidesPx(s.def.printSheet, s.def.canvas, frameSpec, canvasW, canvasH)?.visible;
+                const frameW = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
+                const frameH = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
                 const ck = f.fileId
                   ? `${f.fileId}:${frameW}x${frameH}:${f.rotation}`
                   : `${f.originalFile.name}:${f.originalFile.size}:${f.originalFile.lastModified}:${frameW}x${frameH}:${f.rotation}`;

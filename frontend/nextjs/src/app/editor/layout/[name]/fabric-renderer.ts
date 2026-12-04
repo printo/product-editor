@@ -1,10 +1,10 @@
 import { frameRadiusMm } from '@/lib/frame-corner';
 import { Canvas, Rect, FabricImage, Textbox, FabricText, Path } from 'fabric';
 import { resolveMaskSlots } from '@/lib/mask-slots';
-import { seeThroughPrintBoxPx, transparentBackground } from '@/lib/print-sheet';
+import { seeThroughPrintBoxPx, transparentBackground, wrapGuidesPx } from '@/lib/print-sheet';
 import type { CanvasItem } from './types';
 import { createShapeFromOverlay, updateRelativeClipPath, changeDpiDataUrl } from '@/lib/fabric-utils';
-import { buildFrameFill, buildFrameCaption, fillStateFor } from './frame-fill';
+import { buildBleedWrap, buildFrameFill, buildFrameCaption, fillStateFor } from './frame-fill';
 import { captionOverridesFromMm } from '@/lib/caption-layout';
 import { canvasText, loadOverlayFonts, overlayFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
@@ -265,13 +265,29 @@ export async function renderCanvas(
     return { fx, fy, fw, fh, fr };
   });
 
+  // A print that wraps (printSheet.bleedFill 'blur', a canvas on a bar): each
+  // photo is fitted and clipped to its print area, not to the saved frame, and
+  // the bleed round it is a blurred mirror of that print area (buildBleedWrap,
+  // twin of _blurred_bleed in engine.py). It prints, so an export carries it.
+  const fitRects: FrameRect[] = frames.map((frameSpec: any, i: number) => {
+    const g = wrapGuidesPx(
+      sheetRaw, usedLayout.canvas ?? usedLayout.surfaces?.[0]?.canvas, frameSpec, canvasW / multiplier, canvasH / multiplier,
+    );
+    if (!g) return frameRects[i];
+    return {
+      fx: g.visible.x * multiplier, fy: g.visible.y * multiplier,
+      fw: g.visible.width * multiplier, fh: g.visible.height * multiplier,
+      fr: g.visibleRadius * multiplier,
+    };
+  });
+
   // ── Frame images ────────────────────────────────────────────────────────────
   for (let frameIdx = 0; frameIdx < frames.length; frameIdx++) {
     if (excludeFrameIdx !== null && frameIdx === excludeFrameIdx) continue;
     const frameState = canvasItem.frames[frameIdx];
     if (!frameState) continue;
 
-      const { fx, fy, fw, fh, fr } = frameRects[frameIdx];
+      const { fx, fy, fw, fh, fr } = fitRects[frameIdx];
 
       const file = frameState.originalFile;
       if (!file) continue;
@@ -349,6 +365,17 @@ export async function renderCanvas(
       // Fill sides + caption via the shared helper (frame-fill.ts) so the live
       // editor and this thumbnail/print renderer can never draw them differently.
       const _geom = { fx, fy, fw, fh, fr };
+      if (fitRects[frameIdx] !== frameRects[frameIdx]) {
+        const wrapObj = buildBleedWrap(
+          fillStateFor(frameState, seeThrough), frameRects[frameIdx], _geom,
+          {
+            el: fabricImg.getElement() as CanvasImageSource, imgW, imgH,
+            cx: x + w / 2, cy: y + h / 2, scale: finalScale, rotation: rot,
+          },
+          canvasItem.paperColor, multiplier,
+        );
+        if (wrapObj) fabricCanvas.add(wrapObj); // behind the fill and the photo
+      }
       const fillObj = buildFrameFill(
         fillStateFor(frameState, seeThrough), _geom, imgW, imgH,
         fabricImg.getElement() as CanvasImageSource, canvasItem.paperColor,

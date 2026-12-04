@@ -13,7 +13,7 @@ from services.google_fonts import FontUnavailable
 from services.layout_frames import LayoutHasNoFrames
 from services.image_loader import MAX_IMAGE_PIXELS, open_source_rgba, srgb_profile_bytes
 from services.print_sheet import (
-    ARTWORK_MASK, FRAME_MASK, resolve_mask_slots, resolve_print_box, transparent_background,
+    ARTWORK_MASK, FRAME_MASK, blurred_bleed, resolve_mask_slots, resolve_print_box, transparent_background,
 )
 
 # The storefront mock: the customer preview at web size. Mirrored by the
@@ -469,6 +469,67 @@ class LayoutEngine:
             return
         base.alpha_composite(layer, dest=(dx, dy), source=(sx, sy, sx + w, sy + h))
 
+    @staticmethod
+    def _wrap_blur_radius(width: int, height: int) -> int:
+        """The blur of a wrap's ring, in print px: the Blur Effect's own
+        strength, 3% of the short side of the grown box and never under 8.
+        Twin of wrapBlurPx in frame-fill.ts (parity-fixtures/bleed-wrap.json)."""
+        return max(8, int(min(width, height) * 0.03))
+
+    @staticmethod
+    def _blurred_bleed(face: Image.Image, bleed: int, corner_radius: float) -> Image.Image:
+        """
+        A print area grown by its bleed on every side, for a print that wraps
+        (printSheet.bleedFill 'blur': a canvas stretched over a bar).
+
+        `face` is the print area as the customer framed it (RGBA). The layer
+        returned is `bleed` px larger all round: the ring is the face mirrored
+        at each edge and blurred, so its colours meet the picture at the fold
+        and nothing sharp goes round the side. Inside the print area the
+        result is the face itself, pixel for pixel, through its own corner.
+
+        The blur is the Blur Effect's own strength (3% of the short side of
+        the grown box). Twin of buildBleedWrap in frame-fill.ts.
+        """
+        fw, fh = face.size
+        w, h = fw + 2 * bleed, fh + 2 * bleed
+        # A face with see-through parts is blurred with its colour weighted by
+        # its alpha, so the empty parts do not darken the ring.
+        opaque = face.getextrema()[3][0] == 255
+        src = face.convert("RGB") if opaque else face.convert("RGBa")
+        padded = Image.new(src.mode, (w, h))
+        padded.paste(src, (bleed, bleed))
+        dx, dy = min(bleed, fw), min(bleed, fh)
+        left = ImageOps.mirror(src.crop((0, 0, dx, fh)))
+        right = ImageOps.mirror(src.crop((fw - dx, 0, fw, fh)))
+        src.close()
+        if dx != bleed:
+            left, right = left.resize((bleed, fh)), right.resize((bleed, fh))
+        padded.paste(left, (0, bleed))
+        padded.paste(right, (bleed + fw, bleed))
+        # Top and bottom are mirrored from the rows already widened, so each
+        # corner of the ring is the face's corner mirrored both ways.
+        top = ImageOps.flip(padded.crop((0, bleed, w, bleed + dy)))
+        bottom = ImageOps.flip(padded.crop((0, bleed + fh - dy, w, bleed + fh)))
+        if dy != bleed:
+            top, bottom = top.resize((w, bleed)), bottom.resize((w, bleed))
+        padded.paste(top, (0, 0))
+        padded.paste(bottom, (0, bleed + fh))
+        for strip in (left, right, top, bottom):
+            strip.close()
+        blurred = padded.filter(ImageFilter.GaussianBlur(LayoutEngine._wrap_blur_radius(w, h)))
+        padded.close()
+        out = blurred.convert("RGBA")
+        blurred.close()
+        if corner_radius > 0:
+            shape = Image.new("L", (fw, fh), 0)
+            ImageDraw.Draw(shape).rounded_rectangle([0, 0, fw - 1, fh - 1], radius=corner_radius, fill=255)
+            out.paste(face, (bleed, bleed), shape)
+            shape.close()
+        else:
+            out.paste(face, (bleed, bleed))
+        return out
+
     def _render_paper_mat(self, canvas: Image.Image, frames: list, surface_def: dict, paper_rgb: tuple) -> None:
         """
         Paint the customer's paper/mat colour over the whole canvas EXCEPT the
@@ -743,6 +804,11 @@ class LayoutEngine:
         px_per_mm = (canvas_w / _cap_width_mm) if _cap_width_mm else (surface_def["canvas"].get("dpi", 300) / 25.4)
         deferred_captions: List[tuple] = []
 
+        # A print that wraps (printSheet.bleedFill 'blur'): each photo is
+        # fitted to its print area, and the bleed round it is filled afterwards
+        # with a blurred mirror of what the print area shows (_blurred_bleed).
+        wrap_bleed = (not transparent) and blurred_bleed(surface_def)
+
         for idx, frame in enumerate(frames):
             # Position-explicit contract: batch[idx] pairs with frames[idx] and
             # frame_transforms[idx] by index. An empty/absent slot means the
@@ -756,6 +822,15 @@ class LayoutEngine:
                 continue
             target_w = frame["width"]
             target_h = frame["height"]
+            # On a print that wraps, everything below works on the print area
+            # alone (the saved frame less its bleed); the bleed is added back
+            # once the print area is drawn. A bleed with no room left for a
+            # print area inside it is ignored.
+            bleed_px = int(round(max(0.0, float(frame.get("bleedMm") or 0)) * px_per_mm)) if wrap_bleed else 0
+            if bleed_px and (target_w - 2 * bleed_px < 1 or target_h - 2 * bleed_px < 1):
+                bleed_px = 0
+            target_w -= 2 * bleed_px
+            target_h -= 2 * bleed_px
 
             # Per-frame overrides from the editor (offset, scale, rotation, fit_mode).
             tx = frame_transforms[idx] if frame_transforms and idx < len(frame_transforms) else {}
@@ -908,6 +983,14 @@ class LayoutEngine:
                         self._draw_frame_caption(layer, caption_text, target_w, target_h, straight_alpha=transparent)
                     except Exception:
                         logger.exception("Caption render failed for frame %d; skipping caption", idx)
+
+            if bleed_px:
+                corner = float(frame.get("borderRadiusMm") or 0) * px_per_mm
+                wrapped = self._blurred_bleed(
+                    layer, bleed_px, max(0.0, min(target_w / 2.0, target_h / 2.0, corner)),
+                )
+                layer.close()
+                layer = wrapped
 
             # Clip to the frame's rounded/circular shape (no-op for square frames),
             # matching the browser preview so print == what the customer saw.

@@ -5,6 +5,7 @@ import type React from 'react';
 import { getCanvasSpec, getFrames } from '@/lib/layout-utils';
 import { getImageMetadata } from '@/lib/image-utils';
 import type { CanvasItem, SurfaceState } from './types';
+import { printSheetOf, wrapGuidesPx } from '@/lib/print-sheet';
 
 /** Drag-to-pan a photo inside its grid card (only while repositionMode is
  *  on). Coalesces moves to one re-render per frame, serialised, and leaves a
@@ -36,7 +37,7 @@ export function usePanGesture({ repositionMode, surfaceStates, canvases, layout,
     const layoutDef = surfaceKey ? surfaceStates.find(s => s.key === surfaceKey)?.def : layout;
     const canvasSpec = getCanvasSpec(layoutDef) || { width: 1200, height: 1800 };
     const frames = getFrames(layoutDef) || [{ x: 0, y: 0, width: 1, height: 1 }];
-    return { canvasW: canvasSpec.width, canvasH: canvasSpec.height, frames };
+    return { canvasW: canvasSpec.width, canvasH: canvasSpec.height, frames, sheet: printSheetOf(layoutDef), canvasSpec };
   };
 
   /** Push the latest offset, coalesced to one re-render per frame and serialised. */
@@ -73,7 +74,7 @@ export function usePanGesture({ repositionMode, surfaceStates, canvases, layout,
       : canvases[idx];
     if (!canvas) return;
 
-    const { canvasW, canvasH, frames } = panGeometry(surfaceKey);
+    const { canvasW, canvasH, frames, sheet, canvasSpec } = panGeometry(surfaceKey);
     const ratioX = canvasW / rect.width;
     const ratioY = canvasH / rect.height;
 
@@ -100,8 +101,10 @@ export function usePanGesture({ repositionMode, surfaceStates, canvases, layout,
 
     const fs = frames[frameIdx] || { x: 0, y: 0, width: 1, height: 1 };
     const isPct = fs.width <= 1 && fs.height <= 1;
-    const fw = isPct ? fs.width * canvasW : fs.width;
-    const fh = isPct ? fs.height * canvasH : fs.height;
+    // On a print that wraps the photo is held to the print area inside the saved frame.
+    const wrapBox = wrapGuidesPx(sheet, canvasSpec, fs, canvasW, canvasH)?.visible;
+    const fw = wrapBox?.width ?? (isPct ? fs.width * canvasW : fs.width);
+    const fh = wrapBox?.height ?? (isPct ? fs.height * canvasH : fs.height);
 
     const base = frame.fitMode === 'contain'
       ? Math.min(fw / effW, fh / effH)

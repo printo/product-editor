@@ -1,4 +1,4 @@
-import { FabricImage, Rect, Textbox } from 'fabric';
+import { FabricImage, Path, Rect, Textbox } from 'fabric';
 import type { FabricObject } from 'fabric';
 import { getFrameFillBehavior } from './frame-display';
 import { resolveCaptionBox, hasCaptionPlacement, type CaptionBoxOverrides } from '@/lib/caption-layout';
@@ -113,15 +113,45 @@ export function buildFrameFill(
   // OWN frame-shaped clipPath in its own coordinate space.
   if (!imageEl) return null;
 
-  // imageEl is the RAW source element — Fabric applies the sharp photo's
-  // `angle` at render time without ever rotating the underlying pixels. Rotate
-  // into an intermediate canvas first so the blurred fill stands the way the
-  // photo on top does. Only to the nearest quarter turn: a photo turned to any
-  // other angle has empty corners around it, and stretched over the frame
-  // those left the frame's corners unfilled (engine.py does the same, see
-  // _quarter_turned_fill_source).
+  const blurCanvas = document.createElement('canvas');
+  blurCanvas.width = Math.max(1, Math.round(fw));
+  blurCanvas.height = Math.max(1, Math.round(fh));
+  const ctx = blurCanvas.getContext('2d');
+  if (ctx) paintBlurFill(ctx, blurCanvas.width, blurCanvas.height, imageEl, imgW, imgH, fs.rotation || 0, FILL_BLUR_PX);
+  return new FabricImage(blurCanvas, {
+    left: fx + fw / 2, top: fy + fh / 2,
+    originX: 'center', originY: 'center',
+    scaleX: fw / Math.max(1, blurCanvas.width),
+    scaleY: fh / Math.max(1, blurCanvas.height),
+    selectable: false, evented: false,
+    clipPath: new Rect({
+      left: 0, top: 0, width: blurCanvas.width, height: blurCanvas.height,
+      originX: 'center', originY: 'center', rx: fr, ry: fr,
+    }),
+  });
+}
+
+/** The blur of the Fit fill, in pixels of the frame-sized canvas it is drawn on. */
+const FILL_BLUR_PX = 18;
+
+/**
+ * The Blur Effect itself, painted over a `w` x `h` canvas: the photo stretched
+ * across it and blurred by `blurPx`.
+ *
+ * imageEl is the RAW source element — Fabric applies the sharp photo's `angle`
+ * at render time without ever rotating the underlying pixels. It is rotated
+ * into an intermediate canvas first so the blurred fill stands the way the
+ * photo on top does. Only to the nearest quarter turn: a photo turned to any
+ * other angle has empty corners around it, and stretched over the frame those
+ * left the frame's corners unfilled (engine.py does the same, see
+ * _quarter_turned_fill_source).
+ */
+function paintBlurFill(
+  ctx: CanvasRenderingContext2D, w: number, h: number,
+  imageEl: CanvasImageSource, imgW: number, imgH: number, rotation: number, blurPx: number,
+) {
   let blurSource: CanvasImageSource = imageEl;
-  const rot = nearestQuarterTurn(fs.rotation || 0);
+  const rot = nearestQuarterTurn(rotation);
   if (rot !== 0) {
     const rad = (rot * Math.PI) / 180;
     const sinA = Math.abs(Math.sin(rad));
@@ -139,29 +169,170 @@ export function buildFrameFill(
       blurSource = rotCanvas;
     }
   }
+  if ('filter' in ctx) {
+    ctx.save();
+    ctx.filter = `blur(${blurPx}px)`;
+    ctx.drawImage(blurSource, 0, 0, w, h);
+    ctx.restore();
+  } else {
+    drawSoftened(ctx, blurSource, w, h);
+  }
+}
 
-  const blurCanvas = document.createElement('canvas');
-  blurCanvas.width = Math.max(1, Math.round(fw));
-  blurCanvas.height = Math.max(1, Math.round(fh));
-  const ctx = blurCanvas.getContext('2d');
-  if (ctx) {
-    if ('filter' in ctx) {
-      ctx.filter = 'blur(18px)';
-      ctx.drawImage(blurSource, 0, 0, blurCanvas.width, blurCanvas.height);
-    } else {
-      drawSoftened(ctx, blurSource, blurCanvas.width, blurCanvas.height);
+/**
+ * One closed sub-path for a rectangle with rounded corners (a plain rectangle
+ * when `r` is 0), as an SVG path string with a leading space. The paper
+ * overlay punches one of these out for every print area, and the ring of a
+ * print that wraps is two of them.
+ */
+export function roundedRectSubpath(fx: number, fy: number, fw: number, fh: number, fr: number): string {
+  if (fr > 0) {
+    // Punched-out rounded rect (A command for arcs)
+    // Optimization: skip zero-length lines when fr is exactly half the width/height (circle)
+    // Winding order: CCW (Top-Left -> Bottom-Left -> Bottom-Right -> Top-Right)
+    const leftBar = fh - 2 * fr > 0.1 ? ` L ${fx} ${fy + fh - fr}` : '';
+    const bottomBar = fw - 2 * fr > 0.1 ? ` L ${fx + fw - fr} ${fy + fh}` : '';
+    const rightBar = fh - 2 * fr > 0.1 ? ` L ${fx + fw} ${fy + fr}` : '';
+
+    return ` M ${fx + fr} ${fy} A ${fr} ${fr} 0 0 0 ${fx} ${fy + fr}${leftBar} A ${fr} ${fr} 0 0 0 ${fx + fr} ${fy + fh}${bottomBar} A ${fr} ${fr} 0 0 0 ${fx + fw} ${fy + fh - fr}${rightBar} A ${fr} ${fr} 0 0 0 ${fx + fw - fr} ${fy} Z`;
+  }
+  // Punched-out rect
+  return ` M ${fx} ${fy} L ${fx} ${fy + fh} L ${fx + fw} ${fy + fh} L ${fx + fw} ${fy} Z`;
+}
+
+/** How a photo sits on the canvas, in the caller's space, as Fabric draws it. */
+export interface PlacedPhoto {
+  el: CanvasImageSource;
+  imgW: number;
+  imgH: number;
+  /** Centre of the photo. */
+  cx: number;
+  cy: number;
+  /** Caller pixels per image pixel. */
+  scale: number;
+  /** Degrees, clockwise. */
+  rotation: number;
+}
+
+// A blur has no detail to keep, so the ring is drawn small and scaled up.
+const WRAP_MAX_EDGE = 1400;
+// The ring reaches this far under the photo's edge, so the two anti-aliased
+// edges never leave a hairline of paper between them.
+const WRAP_SEAM = 1;
+
+/** The strength of the wrap's blur in the caller's pixels: the Blur Effect's
+ *  print strength (3% of the short side, at least 8 print px). Twin of the
+ *  radius in `_blurred_bleed` (engine.py). */
+export function wrapBlurPx(outerW: number, outerH: number, printScale: number): number {
+  const scale = printScale > 0 ? printScale : 1;
+  return Math.max(8, Math.floor((Math.min(outerW, outerH) / scale) * 0.03)) * scale;
+}
+
+/**
+ * The ring of a print that wraps (printSheet.bleedFill 'blur'): everything
+ * between the print area and the edge of the saved frame, filled with the
+ * print area mirrored at each edge and blurred. It sits BEHIND the photo and
+ * its Fit fill, which the caller fits and clips to `face`; inside the print
+ * area the ring is cut away, so an empty part of it still shows the paper.
+ *
+ * `outer` is the saved frame (print area plus bleed, with its corner), `face`
+ * the print area inside it. `printScale` is the caller's pixels per print
+ * pixel (1 in the live editor), for the blur's strength. Twin of
+ * `_blurred_bleed` in engine.py.
+ */
+export function buildBleedWrap(
+  fs: FrameFillState,
+  outer: FrameGeom,
+  face: FrameGeom,
+  photo: PlacedPhoto,
+  paperColor: string | undefined,
+  printScale: number,
+): FabricObject | null {
+  if (!(outer.fw > face.fw) || !(outer.fh > face.fh) || face.fw <= 0 || face.fh <= 0) return null;
+
+  const q = Math.min(1, WRAP_MAX_EDGE / Math.max(outer.fw, outer.fh));
+  const W = Math.max(1, Math.round(outer.fw * q));
+  const H = Math.max(1, Math.round(outer.fh * q));
+  const faceW = Math.max(1, Math.round(face.fw * q));
+  const faceH = Math.max(1, Math.round(face.fh * q));
+
+  // 1. The print area as the customer framed it: its Fit fill, then the photo.
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = faceW;
+  faceCanvas.height = faceH;
+  const fctx = faceCanvas.getContext('2d');
+  if (!fctx) return null;
+  if (fs.fitMode === 'contain' && fs.fillStyle) {
+    const { enabled, style } = getFrameFillBehavior(
+      { fitMode: fs.fitMode, fillStyle: fs.fillStyle }, photo.imgW, photo.imgH, face.fw, face.fh,
+    );
+    if (enabled && style === 'border') {
+      fctx.fillStyle = paperColor || '#ffffff';
+      fctx.fillRect(0, 0, faceW, faceH);
+    } else if (enabled) {
+      paintBlurFill(fctx, faceW, faceH, photo.el, photo.imgW, photo.imgH, fs.rotation || 0, FILL_BLUR_PX * q);
     }
   }
-  return new FabricImage(blurCanvas, {
-    left: fx + fw / 2, top: fy + fh / 2,
+  fctx.save();
+  fctx.translate((photo.cx - face.fx) * q, (photo.cy - face.fy) * q);
+  fctx.rotate(((photo.rotation || 0) * Math.PI) / 180);
+  fctx.scale(photo.scale * q, photo.scale * q);
+  fctx.drawImage(photo.el, -photo.imgW / 2, -photo.imgH / 2, photo.imgW, photo.imgH);
+  fctx.restore();
+
+  // 2. Mirrored outward at each edge: a 3 x 3 tiling, every other tile
+  //    flipped, on a canvas with room for the blur to read past the frame.
+  const blurPx = wrapBlurPx(outer.fw, outer.fh, printScale) * q;
+  const margin = Math.ceil(blurPx * 3);
+  const pad = document.createElement('canvas');
+  pad.width = W + 2 * margin;
+  pad.height = H + 2 * margin;
+  const pctx = pad.getContext('2d');
+  if (!pctx) return null;
+  const ox = margin + (W - faceW) / 2;
+  const oy = margin + (H - faceH) / 2;
+  for (const ix of [-1, 0, 1]) {
+    for (const iy of [-1, 0, 1]) {
+      const x0 = ox + ix * faceW;
+      const y0 = oy + iy * faceH;
+      pctx.setTransform(ix ? -1 : 1, 0, 0, iy ? -1 : 1, ix ? x0 + faceW : x0, iy ? y0 + faceH : y0);
+      pctx.drawImage(faceCanvas, 0, 0);
+    }
+  }
+  pctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  // 3. Blurred as a whole, then cut back to the frame.
+  const soft = document.createElement('canvas');
+  soft.width = pad.width;
+  soft.height = pad.height;
+  const sctx = soft.getContext('2d');
+  const out = document.createElement('canvas');
+  out.width = W;
+  out.height = H;
+  const octx = out.getContext('2d');
+  if (!sctx || !octx) return null;
+  if ('filter' in sctx) {
+    sctx.filter = `blur(${blurPx}px)`;
+    sctx.drawImage(pad, 0, 0);
+  } else {
+    drawSoftened(sctx, pad, pad.width, pad.height);
+  }
+  octx.drawImage(soft, -margin, -margin);
+
+  // 4. Shown only in the ring: the frame's own shape with the print area cut
+  //    out of it, as one even-odd path in the picture's own coordinates.
+  const seam = WRAP_SEAM * q;
+  const ring = roundedRectSubpath(-W / 2, -H / 2, W, H, Math.min(W / 2, H / 2, outer.fr * q)).trim()
+    + roundedRectSubpath(
+      -faceW / 2 + seam, -faceH / 2 + seam, Math.max(0, faceW - 2 * seam), Math.max(0, faceH - 2 * seam),
+      Math.max(0, Math.min(faceW / 2, faceH / 2, face.fr * q) - seam),
+    );
+  return new FabricImage(out, {
+    left: outer.fx + outer.fw / 2, top: outer.fy + outer.fh / 2,
     originX: 'center', originY: 'center',
-    scaleX: fw / Math.max(1, blurCanvas.width),
-    scaleY: fh / Math.max(1, blurCanvas.height),
+    scaleX: outer.fw / W, scaleY: outer.fh / H,
     selectable: false, evented: false,
-    clipPath: new Rect({
-      left: 0, top: 0, width: blurCanvas.width, height: blurCanvas.height,
-      originX: 'center', originY: 'center', rx: fr, ry: fr,
-    }),
+    clipPath: new Path(ring, { left: 0, top: 0, originX: 'center', originY: 'center', fillRule: 'evenodd', strokeWidth: 0 }),
   });
 }
 

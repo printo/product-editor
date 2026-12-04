@@ -12,7 +12,7 @@ const logGroupEnd      = _DEV ? () => console.groupEnd()                       :
 import { frameRadiusMm } from '@/lib/frame-corner';
 import React, { useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { resolveMaskSlots } from '@/lib/mask-slots';
-import { seeThroughPrintBoxPx, transparentBackground, windowGuidesPx, type PxRect } from '@/lib/print-sheet';
+import { seeThroughPrintBoxPx, transparentBackground, windowGuidesPx, wrapGuidesPx, type PxRect } from '@/lib/print-sheet';
 import { computePinch, pointerDistance, pointerMidpoint, type PinchStart } from './pinch-utils';
 import {
   Canvas, FabricImage, Textbox, Point, Path,
@@ -25,7 +25,10 @@ import {
 } from 'fabric';
 import type { CanvasItem, FrameState } from './types';
 import { ARTWORK_LABEL } from './template-authoring';
-import { buildFrameFill, buildFrameCaption, fillStateFor, rotatedBounds, frameBaseScale, nearestQuarterTurn } from './frame-fill';
+import {
+  buildBleedWrap, buildFrameFill, buildFrameCaption, fillStateFor, rotatedBounds, frameBaseScale, nearestQuarterTurn,
+  roundedRectSubpath, type FrameGeom,
+} from './frame-fill';
 import { captionOverridesFromMm } from '@/lib/caption-layout';
 import type { LayerSelection } from './LayersPanel';
 import { getShapeDef } from '@/lib/shape-catalog';
@@ -99,24 +102,9 @@ const bleedStripLook = (
   ? { fill: BLEED_STRIP_TINT, opacity: BLEED_STRIP_DRAG_OPACITY }
   : { fill: seeThrough ? '#ffffff' : (paperColor || '#ffffff'), opacity: BLEED_STRIP_IDLE_OPACITY };
 
-/**
- * One closed sub-path for a rectangle with rounded corners (a plain rectangle
- * when `r` is 0), as an SVG path string. The paper overlay punches one of
- * these out for every print area.
- */
-function roundedRectSubpath(fx: number, fy: number, fw: number, fh: number, fr: number): string {
-  if (fr > 0) {
-    // Punched-out rounded rect (A command for arcs)
-    // Optimization: skip zero-length lines when fr is exactly half the width/height (circle)
-    // Winding order: CCW (Top-Left -> Bottom-Left -> Bottom-Right -> Top-Right)
-    const leftBar = fh - 2 * fr > 0.1 ? ` L ${fx} ${fy + fh - fr}` : '';
-    const bottomBar = fw - 2 * fr > 0.1 ? ` L ${fx + fw - fr} ${fy + fh}` : '';
-    const rightBar = fh - 2 * fr > 0.1 ? ` L ${fx + fw} ${fy + fr}` : '';
-
-    return ` M ${fx + fr} ${fy} A ${fr} ${fr} 0 0 0 ${fx} ${fy + fr}${leftBar} A ${fr} ${fr} 0 0 0 ${fx + fr} ${fy + fh}${bottomBar} A ${fr} ${fr} 0 0 0 ${fx + fw} ${fy + fh - fr}${rightBar} A ${fr} ${fr} 0 0 0 ${fx + fw - fr} ${fy} Z`;
-  }
-  // Punched-out rect
-  return ` M ${fx} ${fy} L ${fx} ${fy + fh} L ${fx + fw} ${fy + fh} L ${fx + fw} ${fy} Z`;
+/** What a wrapped photo's ring was drawn for: it is redrawn when any of it changes. */
+function wrapSignature(fs: FrameState, paperColor: string | undefined): string {
+  return [fs.fitMode, fs.fillStyle || '', fs.rotation || 0, fs.scale, fs.offset.x, fs.offset.y, paperColor || ''].join('|');
 }
 
 const tenth = (v: number): number => Math.round(v * 10) / 10;
@@ -590,7 +578,6 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     // 'transparent'): no background or paper colour, no 'border' fill, and
     // the frame picture goes underneath as the product.
     const seeThrough = transparentBackground(layout?.printSheet);
-
     const currentOverlayCount = editingCanvas.overlays.length;
     const currentFrameCount = editingCanvas.frames.length;
     // An image's src is part of it: re-uploading an image that couldn't be
@@ -778,6 +765,32 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
             fc.moveObjectTo(newFill, fc.getObjects().indexOf(img));
           }
         }
+
+        // The ring of a print that wraps mirrors the print area, so it is
+        // redrawn once the photo has been moved, sized, turned or refilled:
+        // when the move ends, not on every frame of it.
+        const oldWrap = fc.getObjects().find(o => o.__fabricEditor === 'frameWrap' && o.__wrapIdx === idx);
+        const wrapSig = wrapSignature(frameState, editingCanvas.paperColor);
+        if (oldWrap && img.__wrapOuter && !isTransforming && oldWrap.__wrapSig !== wrapSig) {
+          const newWrap = buildBleedWrap(
+            fillStateFor(frameState, seeThrough), img.__wrapOuter,
+            { fx: clip.fx, fy: clip.fy, fw: clip.fw, fh: clip.fh, fr: clip.fr ?? 0 },
+            {
+              el: img.getElement() as CanvasImageSource, imgW, imgH,
+              cx: imgX + (effW * scale) / 2, cy: imgY + (effH * scale) / 2, scale, rotation: frameState.rotation || 0,
+            },
+            editingCanvas.paperColor, 1,
+          );
+          const at = fc.getObjects().indexOf(oldWrap);
+          fc.remove(oldWrap);
+          if (newWrap) {
+            newWrap.__fabricEditor = 'frameWrap';
+            newWrap.__wrapIdx = idx;
+            newWrap.__wrapSig = wrapSig;
+            fc.add(newWrap);
+            fc.moveObjectTo(newWrap, at);
+          }
+        }
       });
 
       fc.requestRenderAll();
@@ -881,10 +894,26 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const frameSpec = frames[frameIdx];
       if (!frameSpec || !frameState) return;
       const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-      const fx = isPercent ? frameSpec.x * canvasW : frameSpec.x;
-      const fy = isPercent ? frameSpec.y * canvasH : frameSpec.y;
-      const fw = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-      const fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+      // The saved frame: the print area plus its bleed.
+      const boxX = isPercent ? frameSpec.x * canvasW : frameSpec.x;
+      const boxY = isPercent ? frameSpec.y * canvasH : frameSpec.y;
+      const boxW = isPercent ? frameSpec.width * canvasW : frameSpec.width;
+      const boxH = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+      const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
+      const boxR = Math.min(boxW / 2, boxH / 2, frameRadiusMm(frameSpec) * pxPerMm);
+      // Where the photo is fitted and clipped: the saved frame, or on a print
+      // that wraps (printSheet.bleedFill 'blur', a canvas on a bar) the print
+      // area inside it, with the bleed round it drawn as a blurred mirror of
+      // that print area (buildBleedWrap).
+      const guides = wrapGuidesPx(layout?.printSheet, layout?.canvas, frameSpec, canvasW, canvasH);
+      const wrapOuter: FrameGeom | null = guides
+        ? { fx: guides.print.x, fy: guides.print.y, fw: guides.print.width, fh: guides.print.height, fr: guides.printRadius }
+        : null;
+      const fx = guides ? guides.visible.x : boxX;
+      const fy = guides ? guides.visible.y : boxY;
+      const fw = guides ? guides.visible.width : boxW;
+      const fh = guides ? guides.visible.height : boxH;
+      const fr = guides ? guides.visibleRadius : boxR;
       const imgSource = frameState.originalFile ? getFileUrl(frameState.originalFile) : (frameState as FrameState & { url?: string }).url;
       if (!imgSource) return;
       try {
@@ -906,9 +935,6 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         const imgY = fy + (fh - h) / 2 + frameState.offset.y;
 
         // ✅ Add clipPath to images in editor for robust circular/rounded layout support
-        const pxPerMm = canvasW / (layout?.canvas?.widthMm || 1);
-        const frMm = frameRadiusMm(frameSpec);
-        const fr = Math.min(fw / 2, fh / 2, frMm * pxPerMm);
         const clipRect = new Rect({
           left: 0, top: 0, width: fw, height: fh,
           originX: 'center', originY: 'center',
@@ -946,6 +972,24 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
           fillObj.__frameIdx = frameIdx;
           fillObj.__fillRotation = nearestQuarterTurn(frameState.rotation || 0);
           fc.add(fillObj);
+        }
+        // The ring of a print that wraps: behind the fill and the photo
+        // (slotted there with them once every load has settled). It carries
+        // its print area as __wrapIdx, never __frameIdx: the selection looks
+        // a print area's object up by __frameIdx alone and would pick the ring.
+        img.__wrapOuter = wrapOuter ?? undefined;
+        if (wrapOuter) {
+          const wrapObj = buildBleedWrap(
+            fillStateFor(frameState, seeThrough), wrapOuter, _geom,
+            { el: img.getElement() as CanvasImageSource, imgW, imgH, cx: imgX + w / 2, cy: imgY + h / 2, scale, rotation: rot },
+            editingCanvas.paperColor, 1,
+          );
+          if (wrapObj) {
+            wrapObj.__fabricEditor = 'frameWrap';
+            wrapObj.__wrapIdx = frameIdx;
+            wrapObj.__wrapSig = wrapSignature(frameState, editingCanvas.paperColor);
+            fc.add(wrapObj);
+          }
         }
         const _capPxPerMm = canvasW / (layout?.canvas?.widthMm || layout?.surfaces?.[0]?.canvas?.widthMm || 1);
         const captionObj = buildFrameCaption(
@@ -1163,6 +1207,15 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         .forEach((cap) => {
           const photo = findFramePhoto(cap.__frameIdx);
           if (photo) fc.moveObjectTo(cap, fc.getObjects().indexOf(photo) + 1);
+        });
+      // The ring of a print that wraps goes under its photo's fill, or under
+      // the photo when there is none.
+      fc.getObjects()
+        .filter(o => o.__fabricEditor === 'frameWrap')
+        .forEach((ring) => {
+          const under = fc.getObjects().find(o => o.__fabricEditor === 'frameFill' && o.__frameIdx === ring.__wrapIdx)
+            ?? findFramePhoto(ring.__wrapIdx);
+          if (under) fc.moveObjectTo(ring, fc.getObjects().indexOf(under));
         });
 
       // ── Overlay z-order ────────────────────────────────────────────────────
