@@ -14260,7 +14260,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_backend_django_entrypoint_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_backend_django_entrypoint_sh__entry",
       "community": 276,
       "community_name": "Small group: entrypoint.sh",
       "norm_label": "entrypoint.sh script"
@@ -41680,7 +41680,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_benchmark_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_benchmark_sh__entry",
       "community": 245,
       "community_name": "Benchmark Script",
       "norm_label": "benchmark.sh script"
@@ -41755,7 +41755,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "community": 110,
       "community_name": "Deploy Script",
       "norm_label": "deploy.sh script"
@@ -42010,7 +42010,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_fresh_install_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_fresh_install_sh__entry",
       "community": 234,
       "community_name": "Fresh Install Script",
       "norm_label": "fresh-install.sh script"
@@ -42148,7 +42148,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_frontend_nextjs_docker_entrypoint_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_frontend_nextjs_docker_entrypoint_sh__entry",
       "community": 279,
       "community_name": "Small group: docker-entrypoint.sh",
       "norm_label": "docker-entrypoint.sh script"
@@ -66521,7 +66521,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_reset_db_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_reset_db_sh__entry",
       "community": 281,
       "community_name": "Small group: reset-db.sh script",
       "norm_label": "reset-db.sh script"
@@ -66551,7 +66551,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_backup_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_backup_sh__entry",
       "community": 136,
       "community_name": "Purge Replay & Backups",
       "norm_label": "backup.sh script"
@@ -66596,7 +66596,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_compute_mem_limits_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_compute_mem_limits_sh__entry",
       "community": 268,
       "community_name": "Memory Limit Script",
       "norm_label": "compute-mem-limits.sh script"
@@ -66641,7 +66641,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_dependency_audit_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_dependency_audit_sh__entry",
       "community": 251,
       "community_name": "Small group: dependency-audit.sh script",
       "norm_label": "dependency-audit.sh script"
@@ -66749,7 +66749,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_lib_print_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_lib_print_sh__entry",
       "community": 224,
       "community_name": "Shell Print Helpers",
       "norm_label": "print.sh script"
@@ -66869,7 +66869,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_lib_smoke_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_lib_smoke_sh__entry",
       "community": 236,
       "community_name": "Smoke Test Helpers",
       "norm_label": "smoke.sh script"
@@ -66974,7 +66974,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_load_baseline_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_load_baseline_sh__entry",
       "community": 248,
       "community_name": "Small group: Load Baselines",
       "norm_label": "load-baseline.sh script"
@@ -67107,7 +67107,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_prune_env_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_prune_env_sh__entry",
       "community": 282,
       "community_name": "Small group: prune-env.sh script",
       "norm_label": "prune-env.sh script"
@@ -67225,7 +67225,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_restore_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_restore_sh__entry",
       "community": 136,
       "community_name": "Purge Replay & Backups",
       "norm_label": "restore.sh script"
@@ -67255,7 +67255,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_rotate_api_key_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_rotate_api_key_sh__entry",
       "community": 260,
       "community_name": "API Key Rotation Script",
       "norm_label": "rotate-api-key.sh script"
@@ -67315,7 +67315,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_book_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_smoke_test_book_sh__entry",
       "community": 269,
       "community_name": "Book Smoke Test",
       "norm_label": "smoke-test-book.sh script"
@@ -67360,7 +67360,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_calendar_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_smoke_test_calendar_sh__entry",
       "community": 270,
       "community_name": "Calendar Smoke Test",
       "norm_label": "smoke-test-calendar.sh script"
@@ -67405,7 +67405,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_embed_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_smoke_test_embed_sh__entry",
       "community": 261,
       "community_name": "Embed Smoke Test",
       "norm_label": "smoke-test-embed.sh script"
@@ -67465,7 +67465,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_templates_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_smoke_test_templates_sh__entry",
       "community": 242,
       "community_name": "Templates Smoke Test",
       "norm_label": "smoke-test-templates.sh script"
@@ -67555,7 +67555,7 @@
         "kind": "bash_entrypoint"
       },
       "_origin": "ast",
-      "id": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_test_backup_restore_sh__entry",
+      "id": "users_kannan_downloads_code_product_editor_scripts_test_backup_restore_sh__entry",
       "community": 271,
       "community_name": "Backup Restore Test",
       "norm_label": "test-backup-restore.sh script"
@@ -107944,7 +107944,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "django_entrypoint",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_backend_django_entrypoint_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_backend_django_entrypoint_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -161278,7 +161278,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "benchmark",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_benchmark_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_benchmark_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -161288,7 +161288,7 @@
       "source_location": "L72",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_benchmark_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_benchmark_sh__entry",
       "target": "benchmark_bench",
       "confidence_score": 1.0
     },
@@ -161449,7 +161449,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "deploy",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -161479,7 +161479,7 @@
       "source_location": "L920",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_do_rollback",
       "confidence_score": 1.0
     },
@@ -161490,7 +161490,7 @@
       "source_location": "L620",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_ensure_port_free",
       "confidence_score": 1.0
     },
@@ -161501,7 +161501,7 @@
       "source_location": "L934",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_fail",
       "confidence_score": 1.0
     },
@@ -161512,7 +161512,7 @@
       "source_location": "L1203",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_load_env_safely",
       "confidence_score": 1.0
     },
@@ -161523,7 +161523,7 @@
       "source_location": "L1375",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_print_final_summary",
       "confidence_score": 1.0
     },
@@ -161534,7 +161534,7 @@
       "source_location": "L1282",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_prune_backup_images",
       "confidence_score": 1.0
     },
@@ -161545,7 +161545,7 @@
       "source_location": "L1081",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_run_backend_health_checks",
       "confidence_score": 1.0
     },
@@ -161556,7 +161556,7 @@
       "source_location": "L1140",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_run_frontend_health_checks",
       "confidence_score": 1.0
     },
@@ -161567,7 +161567,7 @@
       "source_location": "L1205",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_run_smoke_tests",
       "confidence_score": 1.0
     },
@@ -161578,7 +161578,7 @@
       "source_location": "L913",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_sync_proxy_config",
       "confidence_score": 1.0
     },
@@ -161589,7 +161589,7 @@
       "source_location": "L95",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_usage",
       "confidence_score": 1.0
     },
@@ -161600,7 +161600,7 @@
       "source_location": "L956",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_deploy_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_deploy_sh__entry",
       "target": "deploy_wait_for_healthy",
       "confidence_score": 1.0
     },
@@ -161749,7 +161749,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "fresh_install",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_fresh_install_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_fresh_install_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -161759,7 +161759,7 @@
       "source_location": "L70",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_fresh_install_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_fresh_install_sh__entry",
       "target": "fresh_install_log_error",
       "confidence_score": 1.0
     },
@@ -161770,7 +161770,7 @@
       "source_location": "L56",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_fresh_install_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_fresh_install_sh__entry",
       "target": "fresh_install_log_header",
       "confidence_score": 1.0
     },
@@ -161781,7 +161781,7 @@
       "source_location": "L86",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_fresh_install_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_fresh_install_sh__entry",
       "target": "fresh_install_log_info",
       "confidence_score": 1.0
     },
@@ -161792,7 +161792,7 @@
       "source_location": "L88",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_fresh_install_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_fresh_install_sh__entry",
       "target": "fresh_install_log_success",
       "confidence_score": 1.0
     },
@@ -161803,7 +161803,7 @@
       "source_location": "L81",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_fresh_install_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_fresh_install_sh__entry",
       "target": "fresh_install_log_warning",
       "confidence_score": 1.0
     },
@@ -161834,7 +161834,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "nextjs_docker_entrypoint",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_frontend_nextjs_docker_entrypoint_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_frontend_nextjs_docker_entrypoint_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -216597,7 +216597,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "reset_db",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_reset_db_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_reset_db_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -216617,7 +216617,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_backup",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_backup_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_backup_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -216637,7 +216637,7 @@
       "source_location": "L106",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_backup_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_scripts_backup_sh__entry",
       "target": "scripts_backup_prune",
       "confidence_score": 1.0
     },
@@ -216648,7 +216648,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_compute_mem_limits",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_compute_mem_limits_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_compute_mem_limits_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -216668,7 +216668,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_dependency_audit",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_dependency_audit_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_dependency_audit_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -216708,7 +216708,7 @@
       "source_location": "L85",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_dependency_audit_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_scripts_dependency_audit_sh__entry",
       "target": "scripts_dependency_audit_audit_backend",
       "confidence_score": 1.0
     },
@@ -216719,7 +216719,7 @@
       "source_location": "L86",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_dependency_audit_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_scripts_dependency_audit_sh__entry",
       "target": "scripts_dependency_audit_audit_frontend",
       "confidence_score": 1.0
     },
@@ -216820,7 +216820,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "lib_print",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_lib_print_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_lib_print_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -216880,7 +216880,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "lib_smoke",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_lib_smoke_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_lib_smoke_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -216900,7 +216900,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_load_baseline",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_load_baseline_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_load_baseline_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -216920,7 +216920,7 @@
       "source_location": "L82",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_load_baseline_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_scripts_load_baseline_sh__entry",
       "target": "scripts_load_baseline_run_ab",
       "confidence_score": 1.0
     },
@@ -217078,7 +217078,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_prune_env",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_prune_env_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_prune_env_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -217148,7 +217148,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_restore",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_restore_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_restore_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -217158,7 +217158,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_rotate_api_key",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_rotate_api_key_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_rotate_api_key_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -217188,7 +217188,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_smoke_test_book",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_book_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_smoke_test_book_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -217208,7 +217208,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_smoke_test_calendar",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_calendar_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_smoke_test_calendar_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -217228,7 +217228,7 @@
       "source_location": "L293",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_calendar_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_scripts_smoke_test_calendar_sh__entry",
       "target": "scripts_smoke_test_calendar_check_proxy_path",
       "confidence_score": 1.0
     },
@@ -217239,7 +217239,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_smoke_test_embed",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_embed_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_smoke_test_embed_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -217269,7 +217269,7 @@
       "source_location": "L253",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_embed_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_scripts_smoke_test_embed_sh__entry",
       "target": "scripts_smoke_test_embed_resolve_render_layout",
       "confidence_score": 1.0
     },
@@ -217280,7 +217280,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_smoke_test_templates",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_templates_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_smoke_test_templates_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -217330,7 +217330,7 @@
       "source_location": "L176",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_smoke_test_templates_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_scripts_smoke_test_templates_sh__entry",
       "target": "scripts_smoke_test_templates_make_png",
       "confidence_score": 1.0
     },
@@ -217341,7 +217341,7 @@
       "source_location": "L1",
       "weight": 1.0,
       "source": "scripts_test_backup_restore",
-      "target": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_test_backup_restore_sh__entry",
+      "target": "users_kannan_downloads_code_product_editor_scripts_test_backup_restore_sh__entry",
       "confidence_score": 1.0
     },
     {
@@ -217361,7 +217361,7 @@
       "source_location": "L45",
       "weight": 1.0,
       "context": "call",
-      "source": "private_tmp_claude_501_s_326181150747_scratchpad_wt_graph_scripts_test_backup_restore_sh__entry",
+      "source": "users_kannan_downloads_code_product_editor_scripts_test_backup_restore_sh__entry",
       "target": "scripts_test_backup_restore_check_table",
       "confidence_score": 1.0
     },
