@@ -8,6 +8,8 @@ import logging
 from django.http import JsonResponse
 from django.utils.deprecation import MiddlewareMixin
 
+from services import rate_limit
+
 logger = logging.getLogger(__name__)
 
 
@@ -202,7 +204,10 @@ class RateLimitMiddleware(MiddlewareMixin):
     (django-redis) for production-grade enforcement; LocMemCache is
     per-process so limits are still per-worker with that backend.
 
-    Limits: RATE_LIMIT requests per WINDOW_SECONDS per IP.
+    Limits: rate_limit.per_minute() requests per WINDOW_SECONDS per IP: 200
+    unless API_RATE_LIMIT_PER_MINUTE raises it (services/rate_limit.py, which
+    also says why it can only be raised, and only to 10,000). Read on each
+    request, so a test can override the setting.
 
     Bursty paths (chunked upload init/chunk/complete, render-status
     polling) are exempt — they have their own safeguards (auth-gated,
@@ -210,8 +215,7 @@ class RateLimitMiddleware(MiddlewareMixin):
     200-photo calendar legitimately fires ~600 API calls in <60 s.
     """
 
-    RATE_LIMIT = 200        # requests allowed per window (general API)
-    WINDOW_SECONDS = 60     # rolling window length in seconds
+    WINDOW_SECONDS = rate_limit.WINDOW_SECONDS   # window length in seconds
 
     # Path prefixes that bypass the rate limit. Order matters: longest /
     # most-specific first so the prefix check is unambiguous.
@@ -243,10 +247,11 @@ class RateLimitMiddleware(MiddlewareMixin):
                 else:
                     count = 1
 
-                if count > self.RATE_LIMIT:
+                limit = rate_limit.per_minute()
+                if count > limit:
                     logger.warning(
                         f"Rate limit exceeded for IP {client_ip} "
-                        f"(count={count}, limit={self.RATE_LIMIT})"
+                        f"(count={count}, limit={limit})"
                     )
                     response = JsonResponse({
                         'error': 'Rate limit exceeded',

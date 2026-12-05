@@ -157,10 +157,27 @@ export async function purgeOrder(orderId: string, opts: { force?: boolean } = {}
   return res.status;
 }
 
-/** Celery workers the backend can see (GET /api/celery/monitor/ → workers.total). */
-export async function workerCount(): Promise<number> {
+/**
+ * The fewest requests a minute the backend must allow one address before the
+ * suite will start. The run reaches the backend from a single address (there
+ * is no edge server here to tell visitors apart), and on the default of 200
+ * the last checks of a whole run were refused with 429, and the purge with
+ * them. Ten times the default: a round number with room to grow, not a
+ * measurement. The backend accepts up to 10,000.
+ */
+export const MIN_RATE_LIMIT_PER_MINUTE = 2000;
+
+/**
+ * What the backend says about itself (GET /api/celery/monitor/, ops key):
+ * the Celery workers it can see, and the per-address request limit it
+ * enforces. `rateLimitPerMinute` is null when it does not say: the call was
+ * not answered 200 (`monitorStatus` has what it was answered), or the backend
+ * was built before the limit became a setting.
+ */
+export async function serverStatus(): Promise<{ workers: number; rateLimitPerMinute: number | null; monitorStatus: number }> {
   const res = await api('celery/monitor/');
-  if (!res.ok) return 0;
-  const data = (await res.json()) as { workers?: { total?: number } };
-  return data.workers?.total ?? 0;
+  if (!res.ok) return { workers: 0, rateLimitPerMinute: null, monitorStatus: res.status };
+  const data = (await res.json()) as { workers?: { total?: number }; rate_limit?: { per_minute?: number } };
+  const limit = data.rate_limit?.per_minute;
+  return { workers: data.workers?.total ?? 0, rateLimitPerMinute: typeof limit === 'number' ? limit : null, monitorStatus: res.status };
 }

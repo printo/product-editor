@@ -429,6 +429,19 @@ def _layout_megapixel_limit(raw, default=70.0):
 
 MAX_LAYOUT_MEGAPIXELS = _layout_megapixel_limit(os.getenv("MAX_LAYOUT_MEGAPIXELS"))
 
+# How many requests one client address may make to the API in a minute before
+# it is answered 429 (api/middleware.RateLimitMiddleware, which also lists the
+# bursty paths it does not count). Unset, it is 200, production's value. Set
+# it only where many visitors reach the server from one address: a stack the
+# browser suite runs against has no edge server to tell them apart, so the
+# whole suite counts as one visitor (frontend/nextjs/e2e/README.md).
+# This holds the environment's text as it is. services/rate_limit.py is the
+# one place that reads it: a whole number from 200 to 10,000 is used, anything
+# else means 200 (a typo must not stop the site from starting, lower the limit
+# onto customers, or switch it off), and a value that is not the default is
+# logged as a warning when each process starts.
+API_RATE_LIMIT_PER_MINUTE = os.getenv("API_RATE_LIMIT_PER_MINUTE", "")
+
 # Auto-orientation detection mode — see .env.example for the full block.
 # - "mediapipe": client-side BlazeFace only (recommended for ≤ 2 cores)
 # - "hybrid":    client MediaPipe + server-side MoveNet pose fallback

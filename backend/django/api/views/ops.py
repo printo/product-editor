@@ -89,7 +89,11 @@ class CeleryMonitoringView(APIView):
             "not a quiet day. `dashboard` is the `DIRECT`/`INTERNAL` keys and `embed` "
             "is every other key; while prod has no separate INTERNAL key, `DIRECT` "
             "also carries QA embed sessions, so `dashboard` is an upper bound. "
-            "`by_source` breaks the window down by key name so that can be checked."
+            "`by_source` breaks the window down by key name so that can be checked.\n\n"
+            "`rate_limit` is the per-address request limit this server enforces "
+            "(`API_RATE_LIMIT_PER_MINUTE`, default 200 a minute). The browser test "
+            "suite reads it before it starts: every check there arrives from one "
+            "address, so a stack left on the default refuses part of a run."
         ),
         responses={
             200: inline_serializer(
@@ -116,6 +120,12 @@ class CeleryMonitoringView(APIView):
                             "or {error} if the audit query failed."
                         ),
                     ),
+                    "rate_limit": inline_serializer(name="MonitorRateLimit", fields={
+                        "per_minute": drf_serializers.IntegerField(
+                            help_text="Requests one client address may make in a window before 429.",
+                        ),
+                        "window_seconds": drf_serializers.IntegerField(),
+                    }),
                 },
             ),
             403: OpenApiResponse(description="Caller is not on the ops team."),
@@ -128,6 +138,7 @@ class CeleryMonitoringView(APIView):
         from django.utils import timezone
         from datetime import timedelta
         from services.gc_status import read_gc_status
+        from services import rate_limit
 
         inspect = current_app.control.inspect()
         
@@ -197,6 +208,13 @@ class CeleryMonitoringView(APIView):
             # reason. `pressure` mirrors the >80% threshold the GC itself uses.
             'disk': _disk_status(),
             'jobs_per_day': _jobs_per_day_status(),
+            # The per-address request limit in force, so a caller can tell what
+            # this server enforces without tripping it. The browser suite
+            # refuses to start against a server left on the default.
+            'rate_limit': {
+                'per_minute': rate_limit.per_minute(),
+                'window_seconds': rate_limit.WINDOW_SECONDS,
+            },
         })
 
 

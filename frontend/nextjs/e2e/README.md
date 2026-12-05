@@ -17,7 +17,12 @@ pnpm typecheck:e2e       # type-check the suite (the app's `pnpm typecheck` cove
 ```
 
 Needs: the local backend (`docker-compose up -d db redis backend`, published on
-`127.0.0.1:8001` on this Mac), Google Chrome, and node 22 on PATH. The
+`127.0.0.1:8001` on this Mac), Google Chrome, and node 22 on PATH. **The
+backend must allow one address at least 2000 requests a minute**: put
+`API_RATE_LIMIT_PER_MINUTE=2000` in the root `.env` of the **test** stack the
+suite runs against, never production's, and recreate its backend
+(`docker compose up -d backend`). The suite checks this before it starts and
+says so if it is missing (see the gotchas below). The
 "Download renders on the server" test also needs a **Celery worker** and skips
 itself without one — start a throwaway one from the current backend image:
 
@@ -33,11 +38,15 @@ Settings (env vars, all optional) are documented at the top of
 `E2E_ENV_LOCAL` / `E2E_ROOT_ENV` (where the secrets are read from — point them
 at the main checkout when running from a worktree), `E2E_LAYOUT`,
 `E2E_SERVER_COMMAND` (e.g. `pnpm start -p 3057` to reuse the last build),
-`E2E_SKIP_SERVER=1` (use a server you started yourself).
+`E2E_SKIP_SERVER=1` (use a server you started yourself),
+`E2E_SKIP_RATE_LIMIT_CHECK=1` (start although the backend's request limit is
+too low for a whole run; only for a spec or two against a backend you cannot
+change).
 
 **Safety:** it refuses to run unless both the frontend and the backend are on
 this machine (`E2E_ALLOW_REMOTE=1` overrides). Every order it creates is purged
-at the end through the ops erasure endpoint (`global-teardown.ts`).
+at the end through the ops erasure endpoint (`global-teardown.ts`), and the run
+fails if one could not be: it names the orders left behind.
 
 ## What it covers
 
@@ -65,6 +74,27 @@ at the end through the ops erasure endpoint (`global-teardown.ts`).
   Chrome treats a route-fulfilled page as public, and its Local Network Access
   checks then block it from framing localhost
   (`net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`).
+- **The whole run is one visitor to the backend.** On production nginx tells
+  the API each customer's address and the API allows each address 200 requests
+  a minute. Here nothing sits in front of the frontend, so every check, and
+  every call the suite makes itself, reaches the backend from the same address.
+  At 54 checks a whole run had its last checks fail with `429` on things they
+  do not check (an embed session refused, a page saying "Layout not found."),
+  and the purge at the end had been refused in part even at 39 checks, under a
+  line nobody read. So the test stack raises the limit
+  (`API_RATE_LIMIT_PER_MINUTE=2000`; ten times the default, a round number
+  with room to grow, and the backend accepts no more than 10,000),
+  `global-setup.ts` reads the limit in force from `GET /api/celery/monitor/`
+  (`rate_limit.per_minute`) and refuses to start below 2000, and
+  `global-teardown.ts` waits a minute and tries again if a purge is refused
+  (up to three times, at two points in the clean-up, so a purge that keeps
+  being refused can add about seven minutes at worst). A backend
+  image built before the setting existed does not report the limit: build it
+  again. With the limit raised the limiter should refuse nothing in a run. If
+  a `429` still appears, read which request was refused before blaming the
+  check that failed: the start-up check was skipped, or it is another of the
+  API's limits (an API key's daily cap, the per-order upload limits), or the
+  editor really is asking more than 2000 times a minute, which is a fault.
 - **The suite picks a layout with no templates** when the local catalogue has one (`global-setup.ts`): a published template opens its picker over every fresh dashboard design. Leftover `e2e-` templates from a crashed run are hidden at setup.
 - The downloaded ZIP is named by the server's `Content-Disposition`
   (`<layout>-<job id prefix>.zip`), which wins over the link's `download` name.
