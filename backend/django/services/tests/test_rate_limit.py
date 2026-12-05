@@ -155,10 +155,23 @@ def test_the_exempt_paths_are_still_not_counted():
     with override_settings(API_RATE_LIMIT_PER_MINUTE=""):
         cache = _FakeCache()
         for path in ("/api/upload/init", "/api/photos/abc/preview", "/api/render-status/abc/",
-                     "/api/jobs/abc/download/", "/api/health", "/api/icons/mdi/heart.svg"):
+                     "/api/jobs/abc/download/", "/api/health", "/api/icons/mdi/heart.svg",
+                     "/api/orientation/detect"):
             assert _statuses(_send(300, cache, path=path)) == [200] * 300, path
         assert cache.counts == {}
         assert _statuses(_send(201, cache))[-2:] == [200, 429]
+
+
+def test_a_big_pick_does_not_starve_its_own_autosave():
+    """Every picked photo asks /api/orientation/detect once; 160 of them in a
+    minute (production, 2026-12-05) used up the address's 200 and the
+    autosave and later checks were refused. The checks are not counted here
+    (the view caps them per key and order); other requests still are."""
+    with override_settings(API_RATE_LIMIT_PER_MINUTE=""):
+        cache = _FakeCache()
+        assert _statuses(_send(400, cache, path="/api/orientation/detect")) == [200] * 400
+        assert _statuses(_send(5, cache, path="/api/canvas-state/PE-1/")) == [200] * 5
+        assert _statuses(_send(200, cache))[-1] == 429
 
 
 def test_the_default_refuses_what_a_raised_limit_lets_through():

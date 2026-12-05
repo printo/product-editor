@@ -226,6 +226,7 @@ class RateLimitMiddleware(MiddlewareMixin):
         '/api/jobs/',            # ZIP download (single hit but large body)
         '/api/health',           # docker healthcheck (every 30 s)
         '/api/icons/',           # icon tiles, sixty a search; what they may fetch is capped in the store
+        '/api/orientation/',     # one check per picked photo; capped per key and order in the view
     )
 
     def __init__(self, get_response):
