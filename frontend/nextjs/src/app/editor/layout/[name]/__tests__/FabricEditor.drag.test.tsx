@@ -128,20 +128,26 @@ async function openEditor(first: CanvasItem, layout: unknown = FULL_PAGE) {
   });
   type At = { x: number; y: number };
   /** One finger of two, as the pointer event the editor's own pinch handling listens for. */
-  const pointer = (type: string, id: number, at: At) => act(async () => {
+  const sendPointer = (type: string, id: number, at: At) => {
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperties(event, { pointerId: { value: id }, clientX: { value: at.x }, clientY: { value: at.y } });
     fc.upperCanvasEl.dispatchEvent(event);
-  });
+  };
   /** The touch event the same fingers send to Fabric: `down` are the fingers on the glass, `changed` the ones this event is about. */
-  const fingers = (type: string, down: Array<At & { id: number }>, changed: Array<At & { id: number }>, on: EventTarget) => act(async () => {
+  const sendFingers = (type: string, down: Array<At & { id: number }>, changed: Array<At & { id: number }>, on: EventTarget) => {
     const point = (f: At & { id: number }) => ({ identifier: f.id, clientX: f.x, clientY: f.y, pageX: f.x, pageY: f.y });
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperties(event, { touches: { value: down.map(point) }, changedTouches: { value: changed.map(point) } });
     on.dispatchEvent(event);
-  });
+  };
+  const pointer = (type: string, id: number, at: At) => act(async () => { sendPointer(type, id, at); });
+  const fingers = (type: string, down: Array<At & { id: number }>, changed: Array<At & { id: number }>, on: EventTarget) =>
+    act(async () => { sendFingers(type, down, changed, on); });
+  /** Several events with no frame drawn and nothing rendered between them, as a busy phone delivers them. */
+  const burst = (send: (pointer: typeof sendPointer, fingers: typeof sendFingers) => void) =>
+    act(async () => { send(sendPointer, sendFingers); });
   return {
-    fc, find, onScreen, zoom: fc.getZoom(), pointer, fingers,
+    fc, find, onScreen, zoom: fc.getZoom(), pointer, fingers, burst,
     press: (at: { x: number; y: number }) => mouse('mousedown', at, fc.upperCanvasEl),
     move: (at: { x: number; y: number }) => mouse('mousemove', at, document),
     release: (at: { x: number; y: number }) => mouse('mouseup', at, document),
@@ -369,6 +375,9 @@ describe('a gesture the browser takes away counts as the release', () => {
 // design, as the Zoom slider does, and the canvas follows the design. Two fingers that land
 // in the same instant reach Fabric as one touch as well, which starts a drag of its own; the
 // photo is then "in the hand" by Fabric's account while the pinch is what the customer is doing.
+// That drag is ended as soon as the pinch is on: left running it pulled the photo towards one
+// finger, and its place was saved over the pinch's when the fingers lifted (seen on a real
+// iPhone, 2026-12-05: the photo jumped by a seventh of its height at the end of a pinch).
 describe('a two-finger pinch still sizes the photo', () => {
   const A = 1, B = 2;
 
@@ -381,12 +390,16 @@ describe('a two-finger pinch still sizes the photo', () => {
     await pointer('pointerdown', A, a0);
     await pointer('pointerdown', B, b0);
     await fingers('touchstart', [a0, b0], [a0, b0], fc.upperCanvasEl);
+    // Fabric took the touch for a drag with the first finger. The pinch owns the photo: no drag runs beside it.
+    expect(fc._currentTransform).toBeFalsy();
 
     for (const step of [10, 20, 30]) {
       const a = { id: A, ...by(mid, -30 - step, 0) }, b = { id: B, ...by(mid, 30 + step, 0) };
       await pointer('pointermove', A, a);
       await pointer('pointermove', B, b);
       await fingers('touchmove', [a, b], [a, b], document);
+      // The fingers move apart evenly, so the photo grows where it stands and is not pulled towards one of them.
+      expect([photo.left, photo.top]).toEqual([600, 900]);
       await settle();
     }
     // The fingers are twice as far apart: the photo is twice the size, on the canvas and in the design.
@@ -400,6 +413,69 @@ describe('a two-finger pinch still sizes the photo', () => {
     await settle();
     expect(design.frames[0].scale).toBeCloseTo(2, 3);
     expect(photo.scaleX).toBeCloseTo(0.45 * 2, 3);
+    // Nothing but the pinch placed it: no drag was saved over the pinch at the lift, and it did not jump.
+    expect(reported).toHaveLength(0);
+    expect(design.frames[0].offset).toEqual({ x: 0, y: 0 });
+    expect([photo.left, photo.top]).toEqual([600, 900]);
+  });
+
+  it('when the fingers lift before the page has drawn a frame', async () => {
+    const { fc, find, onScreen, burst } = await openEditor(card());
+    const photo = find('frame');
+    const mid = onScreen(600, 900);
+    const a0 = { id: A, ...by(mid, -30, 0) }, b0 = { id: B, ...by(mid, 30, 0) };
+    const a1 = { id: A, ...by(mid, -60, 0) }, b1 = { id: B, ...by(mid, 60, 0) };
+    // A quick pinch on a busy phone: every event arrives before one frame is drawn.
+    await burst((pointer, fingers) => {
+      pointer('pointerdown', A, a0);
+      pointer('pointerdown', B, b0);
+      fingers('touchstart', [a0, b0], [a0, b0], fc.upperCanvasEl);
+      pointer('pointermove', A, a1);
+      pointer('pointermove', B, b1);
+      fingers('touchmove', [a1, b1], [a1, b1], document);
+      pointer('pointerup', A, a1);
+      pointer('pointerup', B, b1);
+      fingers('touchend', [], [a1, b1], document);
+    });
+    await settle();
+    expect(design.frames[0].scale).toBeCloseTo(2, 3);
+    expect(design.frames[0].offset).toEqual({ x: 0, y: 0 });
+    expect(photo.scaleX).toBeCloseTo(0.45 * 2, 3);
+    expect([photo.left, photo.top]).toEqual([600, 900]);
+    expect(reported).toHaveLength(0);
+  });
+
+  it('the finger that stays down after a pinch does not drag the photo', async () => {
+    const { fc, find, onScreen, pointer, fingers } = await openEditor(card());
+    const photo = find('frame');
+    const mid = onScreen(600, 900);
+    const a0 = { id: A, ...by(mid, -30, 0) }, b0 = { id: B, ...by(mid, 30, 0) };
+    await pointer('pointerdown', A, a0);
+    await pointer('pointerdown', B, b0);
+    await fingers('touchstart', [a0, b0], [a0, b0], fc.upperCanvasEl);
+    const a1 = { id: A, ...by(mid, -60, 0) }, b1 = { id: B, ...by(mid, 60, 0) };
+    await pointer('pointermove', A, a1);
+    await pointer('pointermove', B, b1);
+    await fingers('touchmove', [a1, b1], [a1, b1], document);
+    await settle();
+    expect(photo.scaleX).toBeCloseTo(0.45 * 2, 3);
+
+    // The second finger lifts; the first lingers and slides before it lifts too.
+    await pointer('pointerup', B, b1);
+    await fingers('touchend', [a1], [b1], document);
+    const a2 = { id: A, ...by(mid, -20, 40) };
+    await pointer('pointermove', A, a2);
+    await fingers('touchmove', [a2], [a2], document);
+    await settle();
+    expect([photo.left, photo.top]).toEqual([600, 900]);
+
+    await pointer('pointerup', A, a2);
+    await fingers('touchend', [], [a2], document);
+    await settle();
+    expect(reported).toHaveLength(0);
+    expect(design.frames[0].scale).toBeCloseTo(2, 3);
+    expect(design.frames[0].offset).toEqual({ x: 0, y: 0 });
+    expect([photo.left, photo.top]).toEqual([600, 900]);
   });
 
   it('when one finger lands, moves the photo a little, and the second joins', async () => {
