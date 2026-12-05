@@ -204,10 +204,10 @@ class RateLimitMiddleware(MiddlewareMixin):
     (django-redis) for production-grade enforcement; LocMemCache is
     per-process so limits are still per-worker with that backend.
 
-    Limits: settings.API_RATE_LIMIT_PER_MINUTE requests (200 unless the
-    environment says otherwise, services/rate_limit.py) per WINDOW_SECONDS
-    per IP. RATE_LIMIT is that default, kept for reference; the limit in
-    force is read on each request.
+    Limits: rate_limit.per_minute() requests per WINDOW_SECONDS per IP: 200
+    unless API_RATE_LIMIT_PER_MINUTE raises it (services/rate_limit.py, which
+    also says why it can only be raised, and only to 10,000). Read on each
+    request, so a test can override the setting.
 
     Bursty paths (chunked upload init/chunk/complete, render-status
     polling) are exempt — they have their own safeguards (auth-gated,
@@ -215,7 +215,6 @@ class RateLimitMiddleware(MiddlewareMixin):
     200-photo calendar legitimately fires ~600 API calls in <60 s.
     """
 
-    RATE_LIMIT = rate_limit.DEFAULT_PER_MINUTE   # the default (general API)
     WINDOW_SECONDS = rate_limit.WINDOW_SECONDS   # window length in seconds
 
     # Path prefixes that bypass the rate limit. Order matters: longest /

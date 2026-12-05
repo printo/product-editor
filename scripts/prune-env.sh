@@ -54,7 +54,7 @@ DEAD=(
   # Previous Node/Express auth stack — this app uses NextAuth + PIA.
   JWT_SECRET JWT_EXPIRY REFRESH_TOKEN_EXPIRY
   # Previous rate limiter — now api/middleware.py RateLimitMiddleware,
-  # whose limits are class constants, not env-driven.
+  # whose one setting has another name (API_RATE_LIMIT_PER_MINUTE).
   RATE_LIMIT_MAX_REQUESTS RATE_LIMIT_WINDOW_MS UPLOAD_RATE_LIMIT_MAX
   # Previous worker/queue implementation — now Celery.
   WORKER_POLLING_INTERVAL WORKER_TIMEOUT_MINUTES MAX_RETRIES

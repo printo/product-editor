@@ -68,3 +68,18 @@ class ApiConfig(AppConfig):
             logging.getLogger(__name__).warning(
                 "services.fonts startup_check failed to run", exc_info=True,
             )
+
+        # Say so when the per-address request limit is not the default, or when
+        # the value given for it was not used. Either is otherwise invisible
+        # without asking the server (GET /api/celery/monitor/).
+        try:
+            from services import rate_limit
+            note = rate_limit.startup_note()
+            if note:
+                import logging
+                logging.getLogger(__name__).warning(note)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning(
+                "Could not read the API rate limit setting at start-up", exc_info=True,
+            )

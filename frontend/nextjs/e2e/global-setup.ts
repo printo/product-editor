@@ -23,16 +23,25 @@ export default async function globalSetup() {
   const server = await serverStatus();
   const limit = server.rateLimitPerMinute;
   if (process.env.E2E_SKIP_RATE_LIMIT_CHECK !== '1' && (limit == null || limit < MIN_RATE_LIMIT_PER_MINUTE)) {
-    const asItIs = limit == null
-      ? 'does not say how many requests a minute it allows one address (it was built before that became a setting, or the API key is not an ops key)'
-      : `allows one address ${limit} requests a minute`;
-    throw new Error(
-      `The backend at ${env.apiUrl} ${asItIs}. The whole suite reaches it from one address and needs at least `
-      + `${MIN_RATE_LIMIT_PER_MINUTE}, or checks fail at random with 429. Put API_RATE_LIMIT_PER_MINUTE=${MIN_RATE_LIMIT_PER_MINUTE} `
-      + 'in the .env of the stack under test and recreate its backend (docker compose up -d backend; build it first '
-      + 'if it predates the setting). To run a spec or two against a backend you cannot change, set '
-      + 'E2E_SKIP_RATE_LIMIT_CHECK=1. See e2e/README.md.',
-    );
+    const need = `The whole suite reaches the backend from one address and needs it to allow at least ${MIN_RATE_LIMIT_PER_MINUTE} `
+      + 'requests a minute, or checks fail at random with 429.';
+    const raise = `In the root .env of the TEST stack the suite runs against (never production's), put `
+      + `API_RATE_LIMIT_PER_MINUTE=${MIN_RATE_LIMIT_PER_MINUTE} and recreate its backend (docker compose up -d backend).`;
+    const skip = 'To run a spec or two against a backend you cannot change, set E2E_SKIP_RATE_LIMIT_CHECK=1. See e2e/README.md.';
+    if (server.monitorStatus !== 200) {
+      throw new Error(
+        `The backend at ${env.apiUrl} answered HTTP ${server.monitorStatus} to GET celery/monitor/, so the suite cannot tell `
+        + 'what request limit it runs with (401 or 403: E2E_API_KEY is not an ops key, and the purge at the end needs one too; '
+        + `anything else: the backend itself is not well). ${need} ${skip}`,
+      );
+    }
+    if (limit == null) {
+      throw new Error(
+        `The backend at ${env.apiUrl} does not say how many requests a minute it allows one address: it was built before `
+        + `that became a setting. Build it again. ${need} ${raise} ${skip}`,
+      );
+    }
+    throw new Error(`The backend at ${env.apiUrl} allows one address ${limit} requests a minute. ${need} ${raise} ${skip}`);
   }
   const layouts = await listLayouts();
   const plain = layouts.filter((l) => !l.productType || !['calendar', 'book'].includes(l.productType))
