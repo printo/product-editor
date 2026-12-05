@@ -135,6 +135,24 @@ describe('the Print file box: transparent background', () => {
   });
 });
 
+describe('the Print file box: blurred bleed (canvas wrap)', () => {
+  it('is stored only when ticked', () => {
+    expect(printSheetJson({ mode: 'bleed', blurBleed: true })).toEqual({ mode: 'bleed', bleedFill: 'blur' });
+    expect(printSheetJson({ mode: 'canvas', blurBleed: true })).toEqual({ mode: 'canvas', bleedFill: 'blur' });
+    expect(printSheetJson({ mode: 'bleed', blurBleed: false })).toEqual({ mode: 'bleed' });
+  });
+
+  it('is never sent with a transparent background, which the server refuses', () => {
+    expect(printSheetJson({ mode: 'bleed', blurBleed: true, transparent: true }))
+      .toEqual({ mode: 'bleed', background: 'transparent' });
+  });
+
+  it('is read back from a saved layout', () => {
+    expect(printSheetStateFrom({ mode: 'bleed', bleedFill: 'blur' })).toEqual({ mode: 'bleed', blurBleed: true });
+    expect(printSheetStateFrom({ mode: 'bleed', bleedFill: 'photo' })).toEqual({ mode: 'bleed' });
+  });
+});
+
 describe('requiredSizeProblems', () => {
   const ok = { widthMm: 100, heightMm: 150, dpi: 300 };
 

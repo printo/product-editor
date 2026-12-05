@@ -11,6 +11,7 @@ import { calculateSmartCropOffsets } from './fabric-renderer';
 import { surfaceFrameCount } from './surface-allocation';
 import { usePanGesture } from './usePanGesture';
 import type { CanvasItem, FitMode, FrameState, SurfaceState } from './types';
+import { printSheetOf, wrapGuidesPx } from '@/lib/print-sheet';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type CardTarget = { idx: number; surfaceKey: string | null };
@@ -183,8 +184,9 @@ export function useCardActions({
           const canvasW = canvasSpec.width;
           const canvasH = canvasSpec.height;
           const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-          const frameW = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-          const frameH = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+          const wrapBox = wrapGuidesPx(printSheetOf(layoutDef), canvasSpec, frameSpec, canvasW, canvasH)?.visible;
+          const frameW = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
+          const frameH = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
 
           newOffset = await calculateSmartCropOffsets(imgEl, frameW, frameH, newRotation);
         }
@@ -210,8 +212,9 @@ export function useCardActions({
           const canvasW = canvasSpec.width;
           const canvasH = canvasSpec.height;
           const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-          const frameW = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-          const frameH = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+          const wrapBox = wrapGuidesPx(printSheetOf(layoutDef), canvasSpec, frameSpec, canvasW, canvasH)?.visible;
+          const frameW = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
+          const frameH = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
 
           newOffset = await calculateSmartCropOffsets(imgEl, frameW, frameH, f.rotation);
         } else if (newFitMode === 'contain') {

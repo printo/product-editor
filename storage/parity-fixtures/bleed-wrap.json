@@ -1,0 +1,47 @@
+{
+  "_comment": "The blur of a wrap's ring (printSheet.bleedFill 'blur'), in print px, from the size of the print area plus its bleed. Loaded by services/tests/test_bleed_wrap.py (LayoutEngine._wrap_blur_radius) and app/editor/layout/[name]/__tests__/bleed-wrap.test.ts (wrapBlurPx). Change one formula and both suites must change together.",
+  "cases": [
+    {
+      "name": "a small badge never goes under 8",
+      "outerW": 100,
+      "outerH": 200,
+      "radius": 8
+    },
+    {
+      "name": "just under the point where 3% passes 8",
+      "outerW": 299,
+      "outerH": 900,
+      "radius": 8
+    },
+    {
+      "name": "just over it",
+      "outerW": 300,
+      "outerH": 900,
+      "radius": 9
+    },
+    {
+      "name": "a 100 x 150 mm print area with a 10 mm bleed",
+      "outerW": 1417,
+      "outerH": 2008,
+      "radius": 42
+    },
+    {
+      "name": "a 12 x 18 in canvas with a 1.5 in wrap",
+      "outerW": 4500,
+      "outerH": 6300,
+      "radius": 135
+    },
+    {
+      "name": "the short side decides, whichever way the canvas faces",
+      "outerW": 6300,
+      "outerH": 4500,
+      "radius": 135
+    },
+    {
+      "name": "a 20 x 30 in canvas with a 2 in wrap",
+      "outerW": 7200,
+      "outerH": 10200,
+      "radius": 216
+    }
+  ]
+}

@@ -13,6 +13,12 @@
  * and every preview shows the product picture through it. Absent means the
  * white sheet every layout has always printed.
  *
+ * `bleedFill: 'blur'` is for a print that wraps (a canvas stretched over a
+ * bar): the photo is fitted to each print area and the bleed round it is a
+ * blurred mirror of the print area's own edge, so the picture the customer
+ * framed faces the room and nothing sharp goes round the side. Absent means
+ * the photo runs on into the bleed, as it always has.
+ *
  * Nothing is ever typed: what prints is exactly what the customer's windows
  * show. The print itself is cut by the server (`services/print_sheet.py`);
  * this module only reads the setting and works out the rectangle the ops
@@ -27,6 +33,7 @@ export type PrintSheetMode = 'canvas' | 'bleed';
 export interface PrintSheet {
   mode: PrintSheetMode;
   background?: 'transparent';
+  bleedFill?: 'blur';
 }
 
 export interface MmRect { xMm: number; yMm: number; widthMm: number; heightMm: number }
@@ -71,10 +78,23 @@ export function transparentBackground(raw: unknown): boolean {
   return !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).background === 'transparent';
 }
 
+/**
+ * True when the layout's (or surface's) print areas wrap: the photo is held
+ * to each print area and its bleed is a blurred mirror of the edge. Never on
+ * a see-through layout, which takes no fill at all. Twin of `blurred_bleed`
+ * in services/print_sheet.py.
+ */
+export function blurredBleed(raw: unknown): boolean {
+  return !!raw && typeof raw === 'object'
+    && (raw as Record<string, unknown>).bleedFill === 'blur'
+    && !transparentBackground(raw);
+}
+
 /** A clean sheet from whatever a layout carries; `canvas` when absent or unreadable. */
 export function readPrintSheet(raw: unknown): PrintSheet {
   const sheet: PrintSheet = { mode: printSheetMode(raw) };
   if (transparentBackground(raw)) sheet.background = 'transparent';
+  if (blurredBleed(raw)) sheet.bleedFill = 'blur';
   return sheet;
 }
 
@@ -202,6 +222,46 @@ export function windowGuidesPx(window: GuideWindow, canvas: CanvasSize, pxPerMm:
     visibleRadius: Math.min(visible.width / 2, visible.height / 2, radiusPx),
     bleedPx,
   };
+}
+
+/** Pixels per millimetre of a layout canvas, as the print works it out
+ *  (engine.py): from `widthMm`, else its `dpi`, else 300. */
+export function canvasPxPerMm(
+  canvas: { widthMm?: number | string; dpi?: number | string } | null | undefined, canvasW: number,
+): number {
+  const mm = num(canvas?.widthMm);
+  return canvasW > 0 && mm > 0 ? canvasW / mm : (num(canvas?.dpi) || 300) / 25.4;
+}
+
+/** The sheet a layout definition prints on: its own, or its first side's
+ *  (the same reading `getCanvasSpec` and `getFrames` make of the two shapes). */
+export function printSheetOf(layoutDef: unknown): unknown {
+  if (!layoutDef || typeof layoutDef !== 'object') return undefined;
+  const def = layoutDef as { printSheet?: unknown; surfaces?: Array<{ printSheet?: unknown }> };
+  return def.printSheet ?? def.surfaces?.[0]?.printSheet;
+}
+
+/**
+ * One print area of a print that wraps (`bleedFill: 'blur'`): its saved frame
+ * (`print`) and, inside it, the print area the photo is held to (`visible`).
+ * Null on every other layout, and for a print area without a bleed: there the
+ * photo is fitted to the saved frame, as it always was.
+ *
+ * Everything that sizes, crops, aligns, pans or measures a photo against its
+ * print area asks here first and falls back to its own saved-frame sum, so
+ * the editor agrees with the print, which takes the bleed off the frame in
+ * the same way (`_composite_canvas` in engine.py).
+ */
+export function wrapGuidesPx(
+  sheet: unknown,
+  canvas: { widthMm?: number | string; dpi?: number | string } | null | undefined,
+  window: GuideWindow,
+  canvasW: number,
+  canvasH: number,
+): WindowGuides | null {
+  if (!blurredBleed(sheet)) return null;
+  const g = windowGuidesPx(window, { width: canvasW, height: canvasH }, canvasPxPerMm(canvas, canvasW));
+  return g.bleedPx > 0 ? g : null;
 }
 
 // ── Window box: the size a layout template is keyed on ─────────────────────

@@ -629,7 +629,9 @@ export function LayoutEditorModal({
                     type="checkbox"
                     className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                     checked={!!activePrintSheet.transparent}
-                    onChange={e => setActivePrintSheet(p => ({ ...p, transparent: e.target.checked }))}
+                    onChange={e => setActivePrintSheet(p => ({
+                      ...p, transparent: e.target.checked, blurBleed: e.target.checked ? false : p.blurBleed,
+                    }))}
                   />
                   <span>
                     <span className="block text-xs font-bold text-slate-700">Transparent background</span>
@@ -638,6 +640,30 @@ export function LayoutEditorModal({
                       see-through wherever the customer placed nothing, and the frame picture shows there in every
                       preview, so it needs no hole. Customers get no background colour, and PDF is not offered.
                     </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    checked={!!activePrintSheet.blurBleed}
+                    onChange={e => setActivePrintSheet(p => ({
+                      ...p, blurBleed: e.target.checked, transparent: e.target.checked ? false : p.transparent,
+                    }))}
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-slate-700">Blurred bleed (canvas wrap)</span>
+                    <span className="block text-[10px] text-slate-500">
+                      For a print that wraps round a bar, like a gallery wrap canvas. The customer&apos;s photo fills the
+                      print area only (the front), and its Bleed (the part that goes round the side) is filled with a
+                      soft, blurred mirror of the photo&apos;s edge, so nothing sharp goes round the side. Set each print
+                      area&apos;s Bleed to how far the canvas wraps on ONE side, not the two sides added together.
+                    </span>
+                    {activePrintSheet.blurBleed && !frames.some(f => Number(f.bleedMm) > 0) && (
+                      <span className="block text-[10px] font-semibold text-amber-700">
+                        No print area on this side has a Bleed yet, so there is nothing to blur.
+                      </span>
+                    )}
                   </span>
                 </label>
               </div>

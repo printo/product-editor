@@ -49,6 +49,10 @@ PRINT_SHEET_MODES = ("canvas", "bleed")
 # material (a bag, a shirt, most gifts): no ink goes down there, so the PNG is
 # see-through there and every preview shows the product picture through it.
 PRINT_SHEET_BACKGROUNDS = ("white", "transparent")
+# What fills a print area's bleed: the photo running on into it (as always),
+# or a blurred mirror of the photo's edge with the photo itself held to the
+# print area, for a canvas stretched over a bar.
+PRINT_SHEET_BLEED_FILLS = ("photo", "blur")
 FRAME_MASK = "frameMaskUrl"
 ARTWORK_MASK = "artworkMaskUrl"
 
@@ -189,6 +193,21 @@ def transparent_background(block: dict) -> bool:
     return isinstance(sheet, dict) and sheet.get("background") == "transparent"
 
 
+def blurred_bleed(block: dict) -> bool:
+    """True when the block's print areas wrap (`printSheet.bleedFill ==
+    'blur'`): each photo is fitted to its print area and the bleed round it is
+    a blurred mirror of the print area's edge, so the picture a customer
+    framed is what faces the room and the blur is what goes round the bar.
+    Never on a see-through sheet, which takes no fill at all. Twin of
+    `blurredBleed` in frontend/nextjs/src/lib/print-sheet.ts."""
+    sheet = block.get("printSheet") if isinstance(block, dict) else None
+    return (
+        isinstance(sheet, dict)
+        and sheet.get("bleedFill") == "blur"
+        and sheet.get("background") != "transparent"
+    )
+
+
 def any_transparent_background(definition: dict) -> bool:
     """True when any side of a generic layout prints on a see-through
     background. Calendars and books never do."""
@@ -201,10 +220,11 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
     """A cleaned `printSheet` for storage, or None when the block has none.
 
     Raises ValueError with an ops-readable message for anything but
-    `{mode: 'canvas' | 'bleed', background?: 'white' | 'transparent'}`: the
-    bleed area always comes from the photo windows, so a rectangle of any
-    kind is refused rather than stored. `background` is stored only when it
-    is 'transparent', so a layout without it keeps the shape it always had.
+    `{mode: 'canvas' | 'bleed', background?: 'white' | 'transparent',
+    bleedFill?: 'photo' | 'blur'}`: the bleed area always comes from the photo
+    windows, so a rectangle of any kind is refused rather than stored.
+    `background` is stored only when it is 'transparent' and `bleedFill` only
+    when it is 'blur', so a layout without them keeps the shape it always had.
     """
     sheet = block.get("printSheet")
     if sheet is None:
@@ -214,18 +234,28 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
     mode = sheet.get("mode", "canvas")
     if mode not in PRINT_SHEET_MODES:
         raise ValueError("printSheet.mode must be 'canvas' (the whole canvas) or 'bleed' (the bleed area).")
-    extra = sorted(k for k in sheet if k not in ("mode", "background"))
+    extra = sorted(k for k in sheet if k not in ("mode", "background", "bleedFill"))
     if extra:
         raise ValueError(
-            "printSheet takes only `mode` and `background`; the bleed area always comes "
+            "printSheet takes only `mode`, `background` and `bleedFill`; the bleed area always comes "
             f"from the photo windows (unexpected: {', '.join(extra)})."
         )
     background = sheet.get("background", "white")
     if background not in PRINT_SHEET_BACKGROUNDS:
         raise ValueError("printSheet.background must be 'white' or 'transparent'.")
+    bleed_fill = sheet.get("bleedFill", "photo")
+    if bleed_fill not in PRINT_SHEET_BLEED_FILLS:
+        raise ValueError("printSheet.bleedFill must be 'photo' (the photo runs into the bleed) or 'blur' (a blurred edge).")
+    if bleed_fill == "blur" and background == "transparent":
+        raise ValueError(
+            "A blurred bleed cannot be used with a transparent background: "
+            "a see-through print has nothing behind the photo. Untick one of the two."
+        )
     cleaned = {"mode": mode}
     if background == "transparent":
         cleaned["background"] = "transparent"
+    if bleed_fill == "blur":
+        cleaned["bleedFill"] = "blur"
     return cleaned
 
 

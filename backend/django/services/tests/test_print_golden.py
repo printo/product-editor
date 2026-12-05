@@ -262,6 +262,25 @@ def _text_and_shapes(work):
     return layout, [_photo(work, "a.png", (600, 900))], {"overlays_per_canvas": overlays}
 
 
+def _canvas_with_a_blurred_wrap(work):
+    """A canvas stretched over a bar: the photo is held to the print area and
+    the bleed that goes round the side is a blurred mirror of its edge."""
+    layout = {"name": "wrap", "canvas": _canvas(100, 150), "frames": [_area(15, 15, 70, 120, bleed_mm=10)],
+              "printSheet": {"mode": "bleed", "bleedFill": "blur"}}
+    return layout, [_photo(work, "a.png", (600, 900), 1)], {}
+
+
+def _rounded_wrap_in_fit(work):
+    """The same wrap round a print area with rounded corners, the photo in
+    Fit with its Blur Effect inside the print area."""
+    layout = {"name": "wrap_fit", "canvas": _canvas(100, 150),
+              "frames": [_area(15, 20, 70, 110, bleed_mm=6, radius_mm=8)],
+              "printSheet": {"mode": "canvas", "bleedFill": "blur"}}
+    return layout, [_photo(work, "a.png", (900, 600), 2)], {
+        "fit_mode": "contain", "frame_transforms": [{"fit_mode": "contain", "fill_style": "blur", "scale": 0.9}],
+    }
+
+
 CASES = {
     "photo_print": _photo_print,
     "moved_zoomed_turned": _moved_zoomed_turned,
@@ -277,6 +296,8 @@ CASES = {
     "see_through_print": _see_through_print,
     "phone_photo_stored_sideways": _phone_photo_stored_sideways,
     "text_and_shapes": _text_and_shapes,
+    "canvas_with_a_blurred_wrap": _canvas_with_a_blurred_wrap,
+    "rounded_wrap_in_fit": _rounded_wrap_in_fit,
 }
 
 

@@ -73,6 +73,8 @@ export interface PrintSheetState {
   mode: PrintSheetMode;
   /** Printed straight onto the product: the file is see-through where nothing is placed. */
   transparent?: boolean;
+  /** A print that wraps (a canvas on a bar): each Bleed is a blurred mirror of its print area's edge. */
+  blurBleed?: boolean;
 }
 
 export interface SurfaceEditorState {
@@ -230,11 +232,19 @@ export const frameSlotFromData = (block: unknown): MaskSlotSource => ({
 
 export const printSheetStateFrom = (raw: unknown): PrintSheetState => {
   const sheet = readPrintSheet(raw);
-  return sheet.background === 'transparent' ? { mode: sheet.mode, transparent: true } : { mode: sheet.mode };
+  const state: PrintSheetState = { mode: sheet.mode };
+  if (sheet.background === 'transparent') state.transparent = true;
+  if (sheet.bleedFill === 'blur') state.blurBleed = true;
+  return state;
 };
 
-export const printSheetJson = (s: PrintSheetState): PrintSheet =>
-  s.transparent ? { mode: s.mode, background: 'transparent' } : { mode: s.mode };
+/** A see-through print takes no fill at all, so it never carries the blurred bleed (the server refuses the pair). */
+export const printSheetJson = (s: PrintSheetState): PrintSheet => {
+  const sheet: PrintSheet = { mode: s.mode };
+  if (s.transparent) sheet.background = 'transparent';
+  else if (s.blurBleed) sheet.bleedFill = 'blur';
+  return sheet;
+};
 
 /** Everything the save needs from the form. */
 export interface LayoutFormState {

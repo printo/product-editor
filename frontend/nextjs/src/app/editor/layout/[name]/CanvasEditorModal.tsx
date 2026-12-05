@@ -19,6 +19,7 @@ import { TextRemovedToast } from './EditorNotices';
 import { alignOverlay, isLostLocalImage, type OverlayAlignment } from './editor-utils';
 import { markEditedTemplateOverlays } from './layout-template';
 import type { ServerHeicConverter } from '@/lib/heic-convert';
+import { wrapGuidesPx } from '@/lib/print-sheet';
 
 // Dynamically import FabricEditor so that Fabric.js (~2 MB) is excluded from
 // the initial bundle and only downloaded when the editor modal opens.
@@ -269,8 +270,10 @@ export function CanvasEditorModal({
     const canvasH = layout.canvas?.height || 1800;
     const frameSpec = layout.frames?.[frameIdx] || { x: 0, y: 0, width: canvasW, height: canvasH };
     const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-    const fw = isPercent ? frameSpec.width * canvasW : frameSpec.width;
-    const fh = isPercent ? frameSpec.height * canvasH : frameSpec.height;
+    // On a print that wraps the photo is aligned within the print area inside the saved frame.
+    const wrapBox = wrapGuidesPx(layout.printSheet, layout.canvas, frameSpec, canvasW, canvasH)?.visible;
+    const fw = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
+    const fh = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
 
     const file = frameState.originalFile;
     if (!file) return;
