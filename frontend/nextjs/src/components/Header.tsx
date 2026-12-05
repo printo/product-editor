@@ -71,10 +71,16 @@ export const Header = () => {
       {/* Row 1: Brand + Actions — the only row on desktop; on mobile this is the sticky top bar */}
       <div className="h-[72px] md:h-20 flex items-center justify-between px-4 md:px-6">
         {/* Left: Branding & Context — the context block flexes/truncates on mobile
-            (no room for a fixed 280px column there) and locks to the fixed desktop width at md+.
+            (no room for a fixed 280px column there) and locks to the fixed desktop width at xl+.
             Only a page with a title needs that width: without one the column is just the brand,
-            and holding 480px for it squeezed the centre search box to nothing (Layouts page). */}
-        <div className={`flex items-center gap-3 md:gap-6 flex-1 min-w-0 md:flex-none md:shrink-0 ${title ? 'md:w-[480px]' : 'md:w-auto'}`}>
+            and holding 480px for it squeezed the centre search box to nothing (Layouts page).
+
+            The two 480px side columns are an xl (1280px) rule, never an md one: together with
+            the padding they need 1040px, and this bar is fixed to the window, so on anything
+            narrower the right-hand controls ran past the edge where nothing could reach them.
+            From md up to xl each side is as wide as what it holds, and the title is the one
+            piece that gives way (it is cut with an ellipsis). */}
+        <div className={`flex items-center gap-3 xl:gap-6 flex-1 min-w-0 ${title ? 'md:flex-initial xl:flex-none xl:shrink-0 xl:w-[480px]' : 'md:flex-none md:shrink-0'}`}>
           <HeaderBrand />
 
           {/* Page context — only rendered when a page actually sets a title.
@@ -84,7 +90,7 @@ export const Header = () => {
             <>
               <div className="block w-px h-6 md:h-7 bg-slate-300 shrink-0" />
 
-              <div className="flex flex-col flex-1 min-w-0 md:flex-none md:w-[280px] md:shrink-0 overflow-hidden">
+              <div className="flex flex-col flex-1 min-w-0 md:flex-initial md:max-w-[280px] xl:flex-none xl:w-[280px] xl:shrink-0 overflow-hidden">
                 <span className={`${ubuntu.className} text-xs md:text-[13px] font-medium text-slate-900/90 uppercase tracking-tight leading-none truncate`}>
                   {title}
                 </span>
@@ -102,15 +108,19 @@ export const Header = () => {
             No overflow-hidden here: centerActions can include a Dropdown (e.g. TagFilter) whose open
             panel is position:absolute and must paint outside this row, not get clipped by it. Content
             (SearchInput min-w-0, fixed-width TagFilter/Fonts) already shrinks to fit via flex, so this
-            never needed the clip for horizontal safety. */}
-        <div className="hidden md:flex flex-1 justify-center px-2 md:px-4 min-w-0">
+            never needed the clip for horizontal safety. With nothing in it, it is only the
+            space between the title and the right-hand controls, so it keeps the smaller padding. */}
+        <div className={`hidden md:flex flex-1 justify-center px-2 min-w-0 ${centerActions ? 'md:px-4' : ''}`}>
           {centerActions}
         </div>
 
         {/* Right: Actions & Universal Nav — page action slot stays visible on mobile (pages
             provide a compact icon-only variant there); the Dashboard/Layouts toggle hides
-            on mobile here and reappears in row 2 below instead */}
-        <div className="flex items-center gap-3 md:gap-4 md:w-[480px] justify-end shrink-0">
+            on mobile here and reappears in row 2 below instead. Never shrinks: what it holds
+            are controls, and a control that is squeezed is drawn over its neighbour. The
+            wider gaps, here and on the left, are for xl: below it the page with the most in
+            its bar (a layout's templates page, two buttons) had 5px left for its title. */}
+        <div className="flex items-center gap-3 xl:gap-4 xl:w-[480px] justify-end shrink-0">
           {rightActions && (
             <div className="flex items-center gap-2 md:pr-3 md:border-r md:border-slate-100 shrink-0">
               {rightActions}
