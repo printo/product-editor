@@ -273,13 +273,39 @@ describe('useCardActions — swap and drag', () => {
     expect(result.current.canvases[0].dataUrl).toBe('data:x.jpg');
   });
 
-  it('swapping two sides swaps their photos and rebuilds both', async () => {
-    const sides = [side('front', [photo('f.jpg')]), side('back', [photo('b.jpg')])];
-    const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: [photo('f.jpg')], canvases: sides[0].canvases });
+  it('swapping two sides of the same shape moves their cards whole and redraws both', async () => {
+    const [f, b] = [photo('f.jpg'), photo('b.jpg')];
+    const text = { id: 'o-1', type: 'text', text: 'Front words' } as never;
+    // The lists are left empty on purpose: a swap reads the cards, not the lists
+    // (a restore fills only the open side's list).
+    const sides = [
+      side('front', [], [canvas({ id: 0, overlays: [text], bgColor: '#ff0000' }, [frame({ originalFile: f })])]),
+      side('back', [], [canvas({ id: 0 }, [frame({ originalFile: b })])]),
+    ];
+    const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: [f], canvases: sides[0].canvases });
     await act(async () => { await result.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
-    expect(result.current.surfaceStates.map(s => names(s.files))).toEqual([['b.jpg'], ['f.jpg']]);
+    const [front, back] = result.current.surfaceStates;
+    expect(front.canvases[0].frames[0].originalFile).toBe(b);
+    expect(back.canvases[0].frames[0].originalFile).toBe(f);
+    // The card goes whole: the text and the colour travel with the photo.
+    expect(back.canvases[0].overlays).toEqual([text]);
+    expect(back.canvases[0].bgColor).toBe('#ff0000');
+    expect([front, back].map(s => names(s.files))).toEqual([['b.jpg'], ['f.jpg']]);
     expect(names(result.current.files)).toEqual(['b.jpg']);
-    expect(generateCanvasesForLayout).toHaveBeenCalledTimes(2);
+    expect(result.current.canvases[0]).toBe(front.canvases[0]);
+    expect(generateCanvasesForLayout).not.toHaveBeenCalled();
+    expect(renderCanvas).toHaveBeenCalledTimes(2);
+  });
+
+  it('swapping sides of different sizes lays each side\'s photos out again from its cards', async () => {
+    const [f, b] = [photo('f.jpg'), photo('b.jpg')];
+    const wide = { ...side('back', [], [canvas({ id: 0 }, [frame({ originalFile: b })])]), def: { canvas: { width: 1200, height: 900 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] } } as unknown as SurfaceState;
+    const sides = [side('front', [], [canvas({ id: 0 }, [frame({ originalFile: f })])]), wide];
+    const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: [f], canvases: sides[0].canvases });
+    await act(async () => { await result.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
+    // Each side is handed the photos of the other's cards (the back first, as the target).
+    expect(jest.mocked(generateCanvasesForLayout).mock.calls.map(([, laidOut]) => names(laidOut))).toEqual([['f.jpg'], ['b.jpg']]);
+    expect(renderCanvas).not.toHaveBeenCalled();
   });
 
   it('ignores drops while photos are processing', async () => {

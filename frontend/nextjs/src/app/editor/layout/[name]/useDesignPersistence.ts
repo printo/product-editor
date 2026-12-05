@@ -16,6 +16,7 @@ import { MAX_SKELETON_CARDS, ORPHAN_FILE_MIN_AGE_MS, readCardCountHint, writeCar
 import { renderCanvas as renderCanvasCore } from './fabric-renderer';
 import { collectFileIds, unreferencedFileIds } from './file-refs';
 import { markFilesOnCards } from './files-on-cards';
+import { sideFilesFor } from './side-cards';
 import type { RestoredPhotos } from './restored-photos';
 import type { CanvasItem, FitMode, SurfaceState } from './types';
 import { isLayoutTemplate, toSavedTemplate, type LayoutTemplate, type SavedTemplate } from './layout-template';
@@ -591,9 +592,15 @@ export function useAutosaveAndRestore({
           setSurfaceStates(prev => prev.map(s => {
             const saved = savedSurfaces.find(ss => ss.key === s.key);
             if (!saved || !saved.canvases?.length) return s;
+            const canvases = coverHydrated[s.key] ?? hydrate(saved.canvases);
             return {
               ...s,
-              canvases: coverHydrated[s.key] ?? hydrate(saved.canvases),
+              // Each side's photo list follows its cards. Only the side that
+              // was open is loaded into the page below, and a list left empty
+              // on every other side made anything that read it (a swap, the
+              // photo count, Download) see a side with no photos.
+              files: sideFilesFor(canvases),
+              canvases,
               globalFitMode: saved.globalFitMode ?? s.globalFitMode,
             };
           }));

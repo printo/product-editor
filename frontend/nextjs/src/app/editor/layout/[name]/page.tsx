@@ -432,6 +432,7 @@ export default function LayoutEditorPage() {
     repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty: photoQty, setQtyUnder,
     dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
     setUnsupportedWarning, beforeOpenEditor: prepareOriginals,
+    setNotice: (text) => { setUploadWarning(text); setTimeout(() => setUploadWarning(null), 8000); },
     onEmptySide: (key) => requestReplacePhotoRef.current?.(0, 0, key),
   });
 
