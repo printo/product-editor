@@ -131,6 +131,9 @@ export default function LayoutEditorPage() {
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const renderTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipNextGenerateRef = useRef(false);
+  // The side a restore has already put on the page (its cards, photos and fit
+  // mode), so the effect below does not load that side's stored copy over them.
+  const sideRestoredRef = useRef<string | null>(null);
 
   const [dragOverIdx, setDragOverIdx] = useState<{ idx: number, surfaceKey: string | null } | null>(null);
 
@@ -213,7 +216,15 @@ export default function LayoutEditorPage() {
 
   useEffect(() => {
     if (!activeSurface) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the stored side into the working state on a side SWITCH; see the note below
+    // The restore that opened this side has put the same cards on the page, and
+    // the photos and fit mode with them. This effect runs after the browser has
+    // painted, with the stored copy as it was when the page was updated; a
+    // picture drawn for those cards in between is on the page's copy only, and
+    // loading the stored one would put the cards back without it.
+    const restoredHere = sideRestoredRef.current === activeSurfaceKey;
+    sideRestoredRef.current = null;
+    if (restoredHere) return;
+    // Loads the stored side into the working state on a side SWITCH; see the note below.
     setFiles(activeSurface.files);
     setCanvases(activeSurface.canvases);
     setGlobalFitMode(activeSurface.globalFitMode);
@@ -284,7 +295,7 @@ export default function LayoutEditorPage() {
     layout, layoutLoading, layoutName, orderId, apiBase, getAuthHeaders, normalizedLayoutState,
     canvases, setCanvases, setFiles, surfaceStatesRef, setSurfaceStates, activeSurfaceKey, activeSurfaceKeyRef, setActiveSurfaceKey,
     frontCoverCanvases, backCoverCanvases, surfaceStates,
-    setGlobalFitMode, setGlobalBlurFill, getFileUrl, skipNextGenerateRef,
+    setGlobalFitMode, setGlobalBlurFill, getFileUrl, skipNextGenerateRef, sideRestoredRef,
     isCalendarProduct, calendarTheme, setCalendarTheme, calendarType, setCalendarType, genzPalette, setGenzPalette,
     calendarCells, setCalendarCells, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPagesRef, setBookHiddenPages,
     activeTemplateRef, setActiveTemplate, activeTemplateId: activeTemplate?.id ?? null, restoreFromParent, restoreFromCopies,

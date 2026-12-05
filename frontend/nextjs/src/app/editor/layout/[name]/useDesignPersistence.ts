@@ -55,7 +55,7 @@ export function useAutosaveAndRestore({
   layout, layoutLoading, layoutName, orderId, apiBase, getAuthHeaders, normalizedLayoutState,
   canvases, setCanvases, setFiles, surfaceStatesRef, setSurfaceStates, activeSurfaceKey, activeSurfaceKeyRef, setActiveSurfaceKey,
   frontCoverCanvases, backCoverCanvases, surfaceStates,
-  setGlobalFitMode, setGlobalBlurFill, getFileUrl, skipNextGenerateRef,
+  setGlobalFitMode, setGlobalBlurFill, getFileUrl, skipNextGenerateRef, sideRestoredRef,
   isCalendarProduct, calendarTheme, setCalendarTheme, calendarType, setCalendarType, genzPalette, setGenzPalette,
   calendarCells, setCalendarCells, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPagesRef, setBookHiddenPages,
   activeTemplateRef, setActiveTemplate, activeTemplateId = null, restoreFromParent, restoreFromCopies,
@@ -84,6 +84,10 @@ export function useAutosaveAndRestore({
   setGlobalBlurFill: Setter<boolean>;
   getFileUrl: (file: File) => string;
   skipNextGenerateRef: Ref<boolean>;
+  /** Set to the side's key when the restore opens a side other than the one the
+   *  page started on, so the page's side switch (which loads a stored side into
+   *  the working state) does not run for that one switch. */
+  sideRestoredRef?: Ref<string | null>;
   isCalendarProduct: boolean;
   calendarTheme: CalendarTheme;
   setCalendarTheme: Setter<CalendarTheme>;
@@ -709,6 +713,12 @@ export function useAutosaveAndRestore({
             // swallowed the customer's next pick (2026-12-05).
             if (hydrated.some(c => c.frames.some(f => !!f.originalFile))) skipNextGenerateRef.current = true;
             setCanvases(hydrated);
+            // The page's own side switch (page.tsx) would load the stored copy of
+            // this side over what is set here, with the cards and photo list as
+            // they were before this restore: a picture drawn meanwhile is lost,
+            // and the photo list comes back empty. Everything it would load is
+            // set here already, so that one switch is skipped.
+            if (sideRestoredRef && savedActiveKey && savedActiveKey !== activeSurfaceKey) sideRestoredRef.current = savedActiveKey;
             // The side that was open is also stored in surfaceStates, and the
             // page loads that stored copy into its working state when the open
             // side is not the one the page started on (the side-switch effect

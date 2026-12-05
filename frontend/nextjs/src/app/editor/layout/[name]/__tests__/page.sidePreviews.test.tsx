@@ -35,21 +35,43 @@ jest.mock('next-auth/react', () => ({
 // can tell which side was drawn with which side's own geometry and which state
 // of the card a picture shows. A case can hold back the next drawing of a photo.
 let mockHold = new Map<string, Promise<void>>();
+// Photos whose picture finishes right after the next commit of the page.
+const mockAfterCommit = new Set<string>();
 jest.mock('@/app/editor/layout/[name]/fabric-renderer', () => ({
   renderCanvas: jest.fn(async (card: { frames: Array<{ fileName?: string; fillStyle?: string }> }, layout: { canvas?: { width: number } }) => {
     const name = card.frames[0]?.fileName ?? 'none';
     const held = mockHold.get(name);
     mockHold.delete(name);
     await held;
+    if (mockAfterCommit.delete(name)) await new Promise<void>(r => { mockOnCommit = r; });
     return `data:image/png;base64,${btoa(`${name}@${layout.canvas?.width}:${card.frames[0]?.fillStyle ?? 'off'}`)}`;
   }),
   calculateSmartCropOffsets: jest.fn(async () => ({ x: 0, y: 0 })),
 }));
 jest.mock('@/app/editor/layout/[name]/CanvasEditorModal', () => ({ CanvasEditorModal: () => null }));
-jest.mock('@/components/GoogleFontLinks', () => ({
-  ...jest.requireActual('@/components/GoogleFontLinks'),
-  GoogleFontLinks: () => null,
-}));
+// Always mounted, so its layout effect runs in every commit of the page: a case
+// can ask to be told about the next commit, and that commit to take a while, as
+// a big page does in a browser (React then lets the browser paint before it runs
+// the commit's own effects, which is when a picture drawn meanwhile arrives).
+let mockOnCommit: (() => void) | null = null;
+jest.mock('@/components/GoogleFontLinks', () => {
+  const { useLayoutEffect } = jest.requireActual('react');
+  return {
+    ...jest.requireActual('@/components/GoogleFontLinks'),
+    GoogleFontLinks: () => {
+      useLayoutEffect(() => {
+        const signal = mockOnCommit;
+        mockOnCommit = null;
+        if (signal) {
+          signal();
+          const until = performance.now() + 12;
+          while (performance.now() < until) { /* a slow commit */ }
+        }
+      });
+      return null;
+    },
+  };
+});
 jest.mock('@/lib/image-utils', () => ({
   getImageMetadata: jest.fn(async () => ({
     width: 1200, height: 1200, orientation: 1,
@@ -146,6 +168,8 @@ beforeEach(() => {
   global.fetch = jest.fn(backend.fetch) as unknown as typeof fetch;
   mockKept = new Map();
   mockHold = new Map();
+  mockAfterCommit.clear();
+  mockOnCommit = null;
   localStorage.clear();
   setEditorUrl('embed', ORDER_ID);
 });
@@ -195,6 +219,47 @@ describe('editor page — a restored front and back product', () => {
     await new Promise(r => setTimeout(r, 500));
 
     release();
+    await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
+  });
+
+  // The page puts the open side's cards on screen, and a moment later (after the
+  // browser has painted, in a real one) runs its effects, among them the one that
+  // loads the stored copy of that side. A picture that finishes drawing in between
+  // was written to the cards the page held then, and the effect, still holding the
+  // cards from before it, wrote those back over it.
+  it('and when the open side\'s picture finishes just after the page was updated, before its effects have run, it stays', async () => {
+    mockAfterCommit.add('b.jpg');
+    backend.savedEditorState = design('back', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+
+    await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
+  });
+
+  it('and Save and continue works after a reload that opens on the back', async () => {
+    backend.savedEditorState = design('back', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled());
+  });
+
+  it('and the customer can still switch sides after such a reload, each side keeping its own picture', async () => {
+    backend.savedEditorState = design('back', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+    await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
+
+    const user = userEvent.setup();
+    await user.click(sideCard('Front'));
+    await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
+    await user.click(sideCard('Back'));
     await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
   });
 
