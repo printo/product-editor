@@ -8,7 +8,7 @@ Run: python -m services.tests.test_layout_size
 """
 import sys
 
-from services.layout_size import megapixels, oversized_canvases, too_large_message
+from services.layout_size import limit_from_text, megapixels, oversized_canvases, too_large_message
 
 # 4 x 6 in at 300 DPI, and a 30 x 40 in canvas with a 1.5 in wrap.
 SMALL = {"width": 1200, "height": 1800, "widthMm": 101.6, "heightMm": 152.4, "dpi": 300}
@@ -30,10 +30,15 @@ def test_a_layout_that_fits_is_left_alone():
 
 def test_a_plain_layout_over_the_limit_is_named_with_its_size():
     found = oversized_canvases({"canvas": HUGE, "frames": [FRAME]}, 70)
-    assert found == [{"side": "default", "width": 9900, "height": 12900, "megapixels": 127.7}], found
+    assert found == [{"side": "default", "width": 9900, "height": 12900, "megapixels": 127.7,
+                      "widthIn": 33.0, "heightIn": 43.0}], found
     text = too_large_message(found, 70)
-    assert "9900 x 12900 px" in text and "127.7 megapixels" in text and "70 megapixels" in text, text
-    assert text.startswith("This canvas"), text
+    assert "9900 x 12900 px" in text and "127.7 million pixels" in text and "70 million pixels" in text, text
+    assert text.startswith("This canvas is 33 x 43 in"), text
+    # The largest canvas of the same shape that fits: 33 x 43 in shrunk to 70 million pixels.
+    assert "the largest that fits is about 24.4 x 31.8 in" in text, text
+    # Ops are told what to do, never how to get round it.
+    assert "MAX_LAYOUT_MEGAPIXELS" not in text and "megapixels" not in text, text
 
 
 def test_exactly_the_limit_fits():
@@ -67,6 +72,31 @@ def test_no_limit_checks_nothing():
 def test_an_unreadable_layout_is_not_judged():
     for odd in (None, "a string", [], {"canvas": "nope"}, {"surfaces": "nope"}, {"surfaces": [None, {"canvas": None}]}):
         assert oversized_canvases(odd, 70) == []
+
+
+def test_the_size_in_inches_comes_from_millimetres_or_from_the_dpi():
+    by_mm = oversized_canvases({"canvas": {"width": 9000, "height": 9000, "widthMm": 762, "heightMm": 762}}, 70)
+    assert (by_mm[0]["widthIn"], by_mm[0]["heightIn"]) == (30.0, 30.0), by_mm
+    by_dpi = oversized_canvases({"canvas": {"width": 9000, "height": 9000, "dpi": 150}}, 70)
+    assert (by_dpi[0]["widthIn"], by_dpi[0]["heightIn"]) == (60.0, 60.0), by_dpi
+    plain = oversized_canvases({"canvas": {"width": 9000, "height": 9000}}, 70)
+    assert (plain[0]["widthIn"], plain[0]["heightIn"]) == (30.0, 30.0), plain
+
+
+def test_a_mistyped_limit_falls_back_to_the_default_and_never_switches_the_check_off():
+    assert limit_from_text("70", 70.0) == 70.0
+    assert limit_from_text(" 45.5 ", 70.0) == 45.5
+    assert limit_from_text("0", 70.0) == 0.0          # the documented way to switch it off
+    for typo in (None, "", "   ", "seventy", "nan", "inf", "-inf", "-5"):
+        assert limit_from_text(typo, 70.0) == 70.0, typo
+
+
+def test_the_setting_is_read_the_same_way():
+    """settings.py carries its own copy of the parser (it must not import the
+    services package while Django is still starting): the two agree."""
+    from product_editor import settings as project_settings
+    for raw in (None, "", "70", "0", "45.5", "nan", "inf", "-1", "seventy"):
+        assert project_settings._layout_megapixel_limit(raw) == limit_from_text(raw, 70.0), raw
 
 
 if __name__ == "__main__":

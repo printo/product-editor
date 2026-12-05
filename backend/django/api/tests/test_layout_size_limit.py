@@ -33,8 +33,10 @@ class LayoutSizeLimitTest(TestCase):
         self.assertEqual(res.status_code, 400, res.content)
         detail = res.json()['detail']
         self.assertIn('9900 x 12900 px', detail)
-        self.assertIn('127.7 megapixels', detail)
-        self.assertIn('70 megapixels', detail)
+        self.assertIn('127.7 million pixels', detail)
+        self.assertIn('70 million pixels', detail)
+        self.assertIn('the largest that fits is about', detail)
+        self.assertNotIn('MAX_LAYOUT_MEGAPIXELS', detail)
         self.assertFalse(LayoutCatalogue.objects.filter(name=NAME).exists())
 
     def test_an_ordinary_layout_saves(self):
