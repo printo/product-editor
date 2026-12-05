@@ -112,11 +112,23 @@ async function openEditor(first: CanvasItem, layout: unknown = FULL_PAGE) {
   const mouse = (type: string, at: { x: number; y: number }, on: EventTarget) => act(async () => {
     on.dispatchEvent(new MouseEvent(type, { clientX: at.x, clientY: at.y, button: 0, bubbles: true, cancelable: true }));
   });
+  /** One finger, as the touch events Fabric listens for. `still` says whether the finger is still down afterwards. */
+  const finger = (type: string, at: { x: number; y: number }, on: EventTarget, still: boolean) => act(async () => {
+    const point = { identifier: 7, clientX: at.x, clientY: at.y, pageX: at.x, pageY: at.y };
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { touches: { value: still ? [point] : [] }, changedTouches: { value: [point] } });
+    on.dispatchEvent(event);
+  });
   return {
     fc, find, onScreen, zoom: fc.getZoom(),
     press: (at: { x: number; y: number }) => mouse('mousedown', at, fc.upperCanvasEl),
     move: (at: { x: number; y: number }) => mouse('mousemove', at, document),
     release: (at: { x: number; y: number }) => mouse('mouseup', at, document),
+    touch: (at: { x: number; y: number }) => finger('touchstart', at, fc.upperCanvasEl, true),
+    slide: (at: { x: number; y: number }) => finger('touchmove', at, document, true),
+    lift: (at: { x: number; y: number }) => finger('touchend', at, document, false),
+    /** The phone takes the touch for itself: no touchend follows. */
+    touchTaken: (at: { x: number; y: number }) => finger('touchcancel', at, fc.upperCanvasEl, false),
   };
 }
 
@@ -177,6 +189,36 @@ describe('an object moved and then held still keeps its move', () => {
     expect(photo.scaleX).toBeCloseTo(grown, 3);
   });
 
+  it('a photo turned by its handle', async () => {
+    const { find, press, move, release } = await openEditor(card());
+    const photo = find('frame');
+    const handle = { x: photo.oCoords.mtr.x, y: photo.oCoords.mtr.y };
+    await press(handle);
+    await move(by(handle, 80, 0));
+    const turned = photo.angle;
+    expect(turned).toBeGreaterThan(3);
+
+    await release(by(handle, 80, 0));
+    expect(reported).toHaveLength(1);
+    expect(reported[0].frames[0].rotation).toBe(Math.round(turned));
+    expect(photo.angle).toBeCloseTo(Math.round(turned), 6);
+  });
+
+  it('a photo moved with a finger: one step, a pause, lifted', async () => {
+    const { find, onScreen, zoom, touch, slide, lift } = await openEditor(card());
+    const photo = find('frame');
+    const start = onScreen(600, 900);
+    await touch(start);
+    await slide(by(start, 60, 40));
+    expect(photo.left).toBeCloseTo(600 + 60 / zoom, 3);
+    expect(photo.top).toBeCloseTo(900 + 40 / zoom, 3);
+
+    await lift(by(start, 60, 40));
+    expect(reported).toHaveLength(1);
+    expect(reported[0].frames[0].offset.x).toBeCloseTo(60 / zoom, 3);
+    expect(reported[0].frames[0].offset.y).toBeCloseTo(40 / zoom, 3);
+  });
+
   it('a shape', async () => {
     const { find, onScreen, zoom, press, move, release } = await openEditor(card([RED_BOX]));
     const box = find('shape');
@@ -224,6 +266,81 @@ describe('what the saved design still decides', () => {
     await act(async () => { saveCard(c => ({ ...c, frames: [photoFrame({ x: 100, y: 0 })] })); });
     expect(photo.left).toBe(700);
     await release(by(start, 50, 30));
+  });
+});
+
+// Fabric ends a gesture only on mouseup or touchend. One the browser takes away
+// sends neither, and the object would stay held: deaf to the sidebar, and saved
+// in its stale place, over whatever was changed meanwhile, at the next release anywhere.
+describe('a gesture the browser takes away counts as the release', () => {
+  const zoomedFromTheSidebar = () => act(async () => {
+    saveCard(c => ({ ...c, frames: [{ ...c.frames[0], scale: 1.5 }] }));
+  });
+
+  it('a touch the phone takes for itself (a call, the app switcher)', async () => {
+    const { find, onScreen, zoom, touch, slide, touchTaken, lift } = await openEditor(card());
+    const photo = find('frame');
+    const start = onScreen(600, 900);
+    await touch(start);
+    await slide(by(start, 60, 40));
+
+    await touchTaken(by(start, 60, 40));
+    // The move so far is saved,
+    expect(reported).toHaveLength(1);
+    expect(reported[0].frames[0].offset.x).toBeCloseTo(60 / zoom, 3);
+    // and the photo is let go of: the sidebar reaches it again.
+    await zoomedFromTheSidebar();
+    expect(photo.scaleX).toBeCloseTo(0.45 * 1.5, 6);
+
+    // The next tap anywhere ends in a touchend, which Fabric still listens for: it saves nothing over that.
+    await lift({ x: 5, y: 5 });
+    expect(reported).toHaveLength(1);
+    expect(photo.scaleX).toBeCloseTo(0.45 * 1.5, 6);
+  });
+
+  it('another window coming to the front while the mouse is down', async () => {
+    const { fc, find, onScreen, zoom, press, move, release } = await openEditor(card(), WITH_BLEED);
+    const strip = fc.getObjects().find(o => o.__bleedLayer && o.__bleedStrip)!;
+    const photo = find('frame');
+    const start = onScreen(photo.left, photo.top);
+    await press(start);
+    await move(by(start, 40, 40));
+    expect(strip.opacity).toBe(0.8);
+
+    await act(async () => { window.dispatchEvent(new Event('blur')); });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].frames[0].offset.x).toBeCloseTo(40 / zoom, 3);
+    expect(strip.opacity).toBe(0.3);
+    await zoomedFromTheSidebar();
+    const zoomed = photo.scaleX;
+    expect(zoomed).toBeGreaterThan(0);
+
+    // The button comes up later, back in this window.
+    await release(by(start, 40, 40));
+    expect(reported).toHaveLength(1);
+    expect(photo.scaleX).toBe(zoomed);
+  });
+
+  it('a pointer the browser cancels', async () => {
+    const { fc, find, onScreen, zoom, press, move } = await openEditor(card());
+    const photo = find('frame');
+    const start = onScreen(600, 900);
+    await press(start);
+    await move(by(start, -50, 20));
+
+    await act(async () => { fc.upperCanvasEl.dispatchEvent(new Event('pointercancel', { bubbles: true })); });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].frames[0].offset.x).toBeCloseTo(-50 / zoom, 3);
+    await zoomedFromTheSidebar();
+    expect(photo.scaleX).toBeCloseTo(0.45 * 1.5, 6);
+  });
+
+  it('with nothing held, it changes nothing', async () => {
+    const { find } = await openEditor(card());
+    const photo = find('frame');
+    await act(async () => { window.dispatchEvent(new Event('blur')); });
+    expect(reported).toHaveLength(0);
+    expect([photo.left, photo.top]).toEqual([600, 900]);
   });
 });
 

@@ -197,6 +197,7 @@ test.describe('embed editor (customer iframe)', () => {
     await page.waitForTimeout(500);
     const settled = (await photoOnCanvas(page))!;
     expect(Math.abs(settled.left - before.left - want.x)).toBeLessThan(10);
+    expect(Math.abs(settled.top - before.top - want.y)).toBeLessThan(10);
     await editor.getByRole('button', { name: 'Close editor' }).click();
   });
 

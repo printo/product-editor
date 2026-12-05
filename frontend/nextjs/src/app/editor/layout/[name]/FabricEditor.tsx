@@ -40,7 +40,7 @@ import {
   createGridLines,
   updateRelativeClipPath,
 } from '@/lib/fabric-utils';
-import { objectInHand } from '@/lib/fabric-gesture';
+import { endAbandonedGesture, objectInHand } from '@/lib/fabric-gesture';
 import { makeCutAwayShade } from './frame-cut-shade';
 
 // ─── Handle type exposed to parent ──────────────────────────────────────────
@@ -307,6 +307,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   const pinchRef = useRef<{ frameIdx: number; start: PinchStart } | null>(null);
   const pinchRafRef = useRef<number | null>(null);
   const gestureActiveRef = useRef(false);
+  // What to do when the browser takes a gesture away; set where the canvas handlers are bound.
+  const releaseGestureRef = useRef<() => void>(() => {});
 
   const handlePinchPointerDown = (e: React.PointerEvent) => {
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1380,6 +1382,16 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       }
     };
 
+    // A gesture the browser takes away (a system gesture on a phone, another
+    // window coming to the front) never gets its release. Treat the loss as
+    // one: save the move so far, let go of the object, clear the drag look.
+    const releaseAbandonedGesture = () => {
+      endAbandonedGesture(fc);
+      handleMouseUp();
+    };
+    releaseGestureRef.current = releaseAbandonedGesture;
+    window.addEventListener('blur', releaseAbandonedGesture);
+
     fc.on('object:modified', (e) => { handleModified(e); hideGuides(); });
     fc.on('object:moving', handleMoving);
     fc.on('object:scaling', handleScalingOrRotating);
@@ -1393,6 +1405,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     fc.on('text:editing:exited', () => { isEditingRef.current = false; const active = fc.getActiveObject(); if (active) handleModified({ target: active }); });
 
     return () => {
+      window.removeEventListener('blur', releaseAbandonedGesture);
+      releaseGestureRef.current = () => {};
       fc.off('object:modified'); fc.off('object:moving'); fc.off('object:scaling'); fc.off('object:rotating');
       fc.off('mouse:up'); fc.off('selection:created'); fc.off('selection:updated'); fc.off('selection:cleared');
       fc.off('text:changed'); fc.off('text:editing:entered'); fc.off('text:editing:exited');
@@ -1456,7 +1470,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       onPointerDown={handlePinchPointerDown}
       onPointerMove={handlePinchPointerMove}
       onPointerUp={endPinchPointer}
-      onPointerCancel={endPinchPointer}
+      onPointerCancel={(e) => { endPinchPointer(e); releaseGestureRef.current(); }}
+      onTouchCancel={() => releaseGestureRef.current()}
     >
       <canvas ref={canvasElRef} />
     </div>

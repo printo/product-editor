@@ -21,3 +21,19 @@ export function objectInHand(fc: Pick<Canvas, '_currentTransform'>): FabricObjec
   const transform = fc._currentTransform;
   return transform?.actionPerformed ? transform.target : null;
 }
+
+/**
+ * Let go of whatever is held, for a gesture the browser has taken away.
+ *
+ * Fabric ends a move, resize or turn only on mouseup or touchend. A touch the
+ * phone hands to the system (a call, the app switcher), or a mouse button
+ * still down when another window comes to the front, never sends one, so the
+ * object would stay in the hand: the canvas would ignore the sidebar for it,
+ * and the next release anywhere would save its stale place over whatever had
+ * been changed meanwhile. Ending the transform here is the release that never
+ * came: Fabric fires `object:modified`, the move so far is saved, and nothing
+ * is held. Does nothing when nothing is held.
+ */
+export function endAbandonedGesture(fc: Pick<Canvas, '_currentTransform' | 'endCurrentTransform'>): void {
+  if (fc._currentTransform) fc.endCurrentTransform();
+}
