@@ -110,19 +110,31 @@ export function EditorToolbar({
             maxWidth: 1440, marginLeft: 'auto', marginRight: 'auto',
           } : undefined}
           className={clsx(
-            'z-40 px-4 md:px-8 py-3 bg-white/60 backdrop-blur-3xl border-b border-slate-200/50 flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4 shadow-sm',
+            'z-40 px-4 md:px-8 py-3 bg-white/60 backdrop-blur-3xl border-b border-slate-200/50 flex flex-col md:flex-row md:items-center gap-3 md:gap-4 shadow-sm',
             !isToolbarStuck && '-mx-4 md:-mx-8',
           )}
         >
         {/* Heading + Add Files share one row on mobile so the upload box doesn't
-            push the toolbar down a whole extra row; `md:contents` removes this
-            wrapper from the desktop layout so heading/box/toolbar go back to
-            being three independent flex-row siblings, unchanged from before. */}
+            push the toolbar down a whole extra row. From md up both wrappers
+            are `md:contents`, so the row's own items are: Back + logo, the
+            product name, the Add Photos box, the action buttons.
+
+            Who gives up width there, in order (one row, nothing may overlap):
+              1. Back + logo and the action buttons never shrink.
+              2. The product name shrinks first (shrink 1000 against the
+                 box's 1). A long name is cut, and hidden under 6rem; a
+                 name shorter than 6rem is shown whole or not at all.
+              3. The Add Photos box holds 11rem (its short label) until the
+                 name is gone, then shrinks to its plus button (3rem).
+            Spare width goes to the box, up to max-w-md; what is left after
+            that is split either side of it by the two `md:ml-auto`s. The box
+            picks its own form from its width (`.toolbar-add-slot` in
+            globals.css). It must never be allowed a width of zero: its
+            padding and plus button do not shrink, so they spilled over the
+            Fit button (2026-12-05). */}
         <div className="flex items-center justify-between gap-3 md:contents">
-        {/* Desktop: the heading and the Add Photos box give up width (and
-            truncate) before the action buttons do, so Save & Continue stays
-            on screen in a narrow embed iframe. */}
-        <div className="flex items-center gap-3 min-w-0 flex-1 md:flex-initial">
+        <div className="flex items-center gap-3 min-w-0 flex-1 md:contents">
+          <div className="flex items-center gap-3 shrink-0">
           {/* Embed only — the iframe has no "Back to Layouts" destination to
               push to (that's dashboard-only, see the HeaderContext effect
               above). Deliberately NOT router.back()/history.back(): a nested
@@ -146,6 +158,7 @@ export function EditorToolbar({
             </button>
           )}
           <img src="/printo-logo.webp" alt="Printo" width={148} height={56} className="h-10 md:h-12 w-auto shrink-0" />
+          </div>
           {/* Layout name display — hidden per CEO request (2026-09-09), restored per
               management feedback (2026-09-15): the original ask was to drop the raw
               technical identifier (e.g. "retro_polaroid_-_4.2x3.5_in"), not the name
@@ -155,8 +168,11 @@ export function EditorToolbar({
           {/* On a phone the name gets whatever width the upload box leaves; when
               that is too little to read (the wide "10 of 10 images uploaded"
               box left a lone "(") it is hidden rather than cut to a fragment.
-              `.toolbar-title-slot` in globals.css. */}
-          <div className="toolbar-title-slot min-w-0">
+              `.toolbar-title-slot` in globals.css. From md up the slot is an
+              item of the toolbar row itself (-ml-1 keeps the logo's 12px gap
+              inside the row's 16px one); the name is hidden there when it has
+              less than 6rem, or less than its own width if it is shorter. */}
+          <div className="toolbar-title-slot min-w-0 md:-ml-1 md:shrink-[1000]">
             <div className="toolbar-title flex items-center gap-3 min-w-0">
               <div className="w-px h-8 md:h-10 bg-slate-200 shrink-0" />
               <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tighter truncate">
@@ -171,18 +187,18 @@ export function EditorToolbar({
             button already does the exact same thing, so showing both at once read as two
             competing ways to add photos rather than one clear one. */}
         {(files.length > 0 || surfaceStates.some(s => s.files.length > 0)) && !qtyUnder && (
-          <div className="shrink-0 max-w-[55%] md:w-full md:max-w-md md:flex-1 md:shrink md:min-w-0 relative group">
+          <div className="toolbar-add-slot shrink-0 max-w-[55%] md:max-w-md md:grow md:shrink md:basis-44 md:min-w-12 md:ml-auto relative group">
             {allSidesFull ? (
               // Every side of a product of separate sides has its photo: a
               // pick would add nothing (useFileIntake's addToOpenSides), so
               // the same plain info as a met order quantity.
-              <div className="flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border border-emerald-200/60 bg-emerald-50/30">
+              <div title="Every card has a photo" className="toolbar-add-box relative flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border border-emerald-200/60 bg-emerald-50/30">
                 <div className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center shrink-0 bg-emerald-500 text-white">
                   <Check className="w-3.5 h-3.5 md:w-4 md:h-4" />
                 </div>
-                <p className="flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black text-emerald-700/80 uppercase tracking-tight">
-                  <span className="md:hidden">All cards filled</span>
-                  <span className="hidden md:inline">Every card has a photo</span>
+                <p className="toolbar-add-label flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black text-emerald-700/80 uppercase tracking-tight">
+                  <span className="toolbar-add-short md:hidden">All cards filled</span>
+                  <span className="toolbar-add-long hidden md:inline">Every card has a photo</span>
                 </p>
               </div>
             ) : qtyNeeded > 0 && totalUploadedCount >= qtyNeeded ? (
@@ -190,20 +206,22 @@ export function EditorToolbar({
               // "add more" pill: clicking it would immediately hit the
               // over-qty hard-cap modal (there's nowhere left to add to),
               // so an actionable-looking control here is a dead end.
-              <div className="flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border border-emerald-200/60 bg-emerald-50/30">
+              <div title={`${totalUploadedCount} of ${qtyNeeded} images uploaded`} className="toolbar-add-box relative flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border border-emerald-200/60 bg-emerald-50/30">
                 <div className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center shrink-0 bg-emerald-500 text-white">
                   <Check className="w-3.5 h-3.5 md:w-4 md:h-4" />
                 </div>
-                <p className="flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black text-emerald-700/80 uppercase tracking-tight">
-                  <span className="md:hidden">{`Uploaded (${totalUploadedCount}/${qtyNeeded})`}</span>
-                  <span className="hidden md:inline">{`${totalUploadedCount} of ${qtyNeeded} images uploaded`}</span>
+                <p className="toolbar-add-label flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black text-emerald-700/80 uppercase tracking-tight">
+                  <span className="toolbar-add-short md:hidden">{`Uploaded (${totalUploadedCount}/${qtyNeeded})`}</span>
+                  <span className="toolbar-add-long hidden md:inline">{`${totalUploadedCount} of ${qtyNeeded} images uploaded`}</span>
                 </p>
               </div>
             ) : (
               <div
-                className={clsx("relative flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border-2 border-dashed transition-all cursor-pointer", 'border-emerald-200 bg-emerald-50/30')}
+                className={clsx("toolbar-add-box relative flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border-2 border-dashed transition-all cursor-pointer", 'border-emerald-200 bg-emerald-50/30')}
                 role="button"
                 tabIndex={0}
+                // The tooltip matters once the box is down to its plus button.
+                title="Add photos"
                 onClick={() => uploadInputRef.current?.click()}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
@@ -215,11 +233,11 @@ export function EditorToolbar({
                 <div className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center shrink-0 shadow-sm bg-emerald-500 text-white">
                   <Plus className="w-3.5 h-3.5 md:w-4 md:h-4" />
                 </div>
-                <p className="flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black text-slate-800/70 uppercase tracking-tight">
-                  <span className="md:hidden">
+                <p className="toolbar-add-label flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black text-slate-800/70 uppercase tracking-tight">
+                  <span className="toolbar-add-short md:hidden">
                     {`Add Files (${totalUploadedCount}${qtyNeeded ? `/${qtyNeeded}` : ''})`}
                   </span>
-                  <span className="hidden md:inline">
+                  <span className="toolbar-add-long hidden md:inline">
                     {`Add Photos | Currently uploaded (${totalUploadedCount}${qtyNeeded ? ` of ${qtyNeeded}` : ''})`}
                   </span>
                 </p>
@@ -228,7 +246,7 @@ export function EditorToolbar({
           </div>
         )}
         </div>
-        <div className="flex items-center justify-center flex-nowrap gap-1 md:gap-3 w-full md:w-auto">
+        <div className="flex items-center justify-center flex-nowrap gap-1 md:gap-3 w-full md:w-auto md:shrink-0 md:ml-auto">
           <div className="flex items-center bg-slate-100/80 p-1 rounded-lg border border-slate-200/50 shrink-0">
             {(['contain', 'cover'] as FitMode[]).map(mode => (
               <button key={mode} disabled={isProcessing} onClick={() => { if (mode !== globalFitMode) { fitModeUserToggledRef.current = true; setGlobalFitMode(mode); } }} className={clsx('touch-hit [--touch-hit:-9px_0px] px-2 md:px-3 py-1.5 text-[9px] md:text-[10px] font-black rounded-lg transition-all uppercase disabled:opacity-50 disabled:cursor-not-allowed', globalFitMode === mode ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500')}>{mode === 'contain' ? 'Fit' : 'Cover'}</button>

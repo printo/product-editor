@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 import { createEmbedSession } from './support/api';
 import { PARENT_ORIGIN, e2eEnv } from './support/env';
 import {
-  PHOTOS, addPhotos, canvasCount, canvasStateFetches, cards, layoutName, logCanvasStateFetches,
-  openEmbedEditor, openInParentPage, parentMessages, parentPageUrl, photoOrder, recordAutosaves, startParentServer,
+  LONG_PRODUCT_NAME, PHOTOS, addPhotos, canvasCount, canvasStateFetches, cards, expectToolbarFits, layoutName, logCanvasStateFetches,
+  openEmbedEditor, openInParentPage, parentMessages, parentPageUrl, photoOrder, recordAutosaves, startParentServer, withProductName,
 } from './support/editor';
 
 test.describe('embed editor (customer iframe)', () => {
@@ -26,6 +26,30 @@ test.describe('embed editor (customer iframe)', () => {
     await page.reload();
     await expect(cards(page)).toHaveCount(3);
     await expect(page.getByText(/not on this device/)).toHaveCount(0);
+  });
+
+  test('the toolbar fits from 768 to 1300 px once a photo is placed: nothing overlaps or is cut', async ({ page }) => {
+    const { token } = await createEmbedSession();
+    await withProductName(page, LONG_PRODUCT_NAME);
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await expect(cards(page)).toHaveCount(1);
+    await expect(page.getByRole('heading', { name: LONG_PRODUCT_NAME })).toBeAttached();
+    await expectToolbarFits(page);
+  });
+
+  test('a short product name is shown whole wherever it has the room, and is never cut', async ({ page }) => {
+    const { token } = await createEmbedSession();
+    await withProductName(page, 'Mug');
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await expect(cards(page)).toHaveCount(1);
+    await expect(page.getByRole('heading', { name: 'Mug' })).toBeAttached();
+    // From 768 px up the name's slot is only as wide as the name. A rule that
+    // hid any slot under 6rem hid "Mug" on every screen, a wide desktop
+    // included (caught in review, 2026-12-05).
+    await expectToolbarFits(page, { widths: [1366, 1300, 1180, 1024], name: () => 'whole' });
+    await expectToolbarFits(page, { name: () => 'whole-or-hidden' });
   });
 
   test('a slow restore is never overwritten by autosave (PR #166)', async ({ page }) => {

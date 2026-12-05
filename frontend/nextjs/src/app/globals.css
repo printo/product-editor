@@ -110,3 +110,83 @@
     display: none;
   }
 }
+
+/* Editor toolbar from md up (one row). EditorToolbar.tsx says who gives up
+   width in which order; these rules are what each piece looks like at the
+   width it was given.
+
+   The product name keeps its own width as the slot's natural size (so no
+   container here: a container's own size cannot come from its contents). It
+   is hidden when the slot is narrower than 6rem, or narrower than the name
+   itself when the name is shorter than that: a long name may be cut down to
+   6rem, a short one ("Mug") is shown whole or not at all, and is never hidden
+   while it has the room it needs. Done by wrapping: the slot is one line high
+   and clips, and the name asks for min(6rem, its own width) before it will
+   sit on the first line. A line always keeps its first item, so an empty
+   first item of no width is there for the name to wrap away from; it is the
+   slot's full height so the first line stays a line tall once the name has
+   left it. (A test on the slot's width alone, `calc((100% - 6rem) * 9999)`,
+   hid every short name on every screen: there the slot is the name's width.) */
+@media (min-width: 768px) {
+  .toolbar-title-slot {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    height: 2.5rem;
+    overflow: hidden;
+  }
+  .toolbar-title-slot::before {
+    content: '';
+    width: 0;
+    height: 100%;
+  }
+  .toolbar-title {
+    flex: 1 1 6rem;
+    max-width: max-content;
+    height: 100%;
+  }
+  .toolbar-add-slot {
+    container: toolbar-add / inline-size;
+  }
+}
+/* The Add Photos box under 15rem: the short label the phone uses, with less
+   padding. The long one would be cut to less than "Add Photos | Currently".
+   Each rule names the slot too: Tailwind writes its md: utilities after
+   everything in this file, so a single class would lose to md:px-4. */
+@container toolbar-add (max-width: 14.99rem) {
+  .toolbar-add-slot .toolbar-add-box {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    gap: 0.5rem;
+  }
+  .toolbar-add-slot .toolbar-add-long {
+    display: none;
+  }
+  .toolbar-add-slot .toolbar-add-short {
+    display: inline;
+  }
+}
+/* Under 9.5rem not even "Add Files (1)" fits: the plus button alone, in a box
+   of its own size. The label stays for screen readers. */
+@container toolbar-add (max-width: 9.49rem) {
+  .toolbar-add-slot .toolbar-add-box {
+    width: 3rem;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 0;
+    padding-right: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  .toolbar-add-slot .toolbar-add-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
