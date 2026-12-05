@@ -559,6 +559,21 @@ print_info "Backend memory limit: ${BACKEND_MEM_LIMIT}"
 print_info "Celery worker memory limit: ${CELERY_MEM_LIMIT}"
 echo ""
 
+# ── Keep a summary of the proxy's log before anything is recreated ──────────
+# The proxy logs to Docker, and Docker deletes a container's log when the
+# container is recreated, so a restart took the evidence for questions that
+# need days of traffic (did anything reach the server's IP without
+# Cloudflare? did the rate limit refuse anyone?). This appends one line of
+# counts to ops-logs/proxy-log-summary.jsonl, which survives. It only reads,
+# and `|| true` keeps it from ever failing or delaying a deploy. The first
+# deploy that pulls it does not run it (bash is still reading the old
+# deploy.sh): run ./scripts/proxy-log-snapshot.sh by hand once after that pull.
+if [[ -x ./scripts/proxy-log-snapshot.sh ]]; then
+  print_action "Saving a summary of the proxy log before any restart..."
+  ./scripts/proxy-log-snapshot.sh || true
+  echo ""
+fi
+
 # Backup existing images
 print_header "Backing Up Current Images"
 if [[ "$MODE" == "both" ]]; then

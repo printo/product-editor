@@ -157,6 +157,9 @@ product-editor-hardening-prd.html
 # Local backup artifacts (Phase 4)
 backups/
 
+# Summaries of the proxy's log, kept across deploys (scripts/proxy-log-snapshot.sh)
+ops-logs/
+
 # .env backups — local only, never commit secrets. Deliberately `.bak*` and not
 # `.bak.*`: the dot-suffixed form only covers the timestamped convention, and a
 # hand-made `.env.bak2` (found untracked on prod 2026-09-07, holding the
