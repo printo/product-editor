@@ -14,7 +14,8 @@ const MIN_SEARCH_WIDTH = 100;
  *  - a control past the window's edge (the bar is fixed, so it cannot be scrolled to);
  *  - a control whose middle is covered by something else, so a click misses it;
  *  - two controls on top of each other;
- *  - text with a control drawn over it;
+ *  - a tab's label running to the edge of its tab, or the highlight off its tab;
+ *  - text with a control drawn over it, and named text missing or cut short;
  *  - a search box squeezed too narrow to use;
  *  - the page scrolling sideways.
  */
@@ -65,14 +66,26 @@ export function topBarFaults(page: Page, whole: string[] = []): Promise<string[]
         if (across > 1 && down > 1) faults.push(`"${a.name}" and "${b.name}" overlap by ${Math.round(across)}px`);
       }
     }
-    // Title, description and the person's name are cut with an ellipsis when
-    // short of room; that is fine, a button drawn over them is not.
-    for (const text of [...header.querySelectorAll('.truncate')].filter(shown)) {
-      if (text.closest('a, button')) continue;
-      const r = text.getBoundingClientRect();
-      if (whole.includes(text.textContent?.trim() ?? '') && text.scrollWidth > text.clientWidth + 1) {
-        faults.push(`the text "${nameOf(text)}" is cut short (${text.clientWidth} of ${text.scrollWidth}px)`);
+    // The bar's own text (title, description, the person's name and badge):
+    // every element that holds only text and is not part of a control. Found
+    // by what it is, not by a class, so a renamed class cannot hide it.
+    const texts = [...header.querySelectorAll('span, p, h1, h2')]
+      .filter((el) => el.children.length === 0 && !!el.textContent?.trim() && !el.closest('a, button'));
+    // Text the caller names must be there, showing, and whole. Squeezed to
+    // nothing is the worst case, and it is not "shown", so look for it by name.
+    for (const wanted of whole) {
+      const found = texts.filter((el) => el.textContent?.trim() === wanted && shown(el));
+      if (!found.length) faults.push(`the text "${wanted}" is not showing`);
+      for (const el of found) {
+        if (el.scrollWidth > el.clientWidth + 1) {
+          faults.push(`the text "${wanted}" is cut short (${el.clientWidth} of ${el.scrollWidth}px)`);
+        }
       }
+    }
+    // Other text may be cut with an ellipsis when short of room; that is fine,
+    // a button drawn over it is not.
+    for (const text of texts.filter(shown)) {
+      const r = text.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(text);
       const ink = range.getBoundingClientRect();
@@ -81,6 +94,20 @@ export function topBarFaults(page: Page, whole: string[] = []): Promise<string[]
       const y = r.top + r.height / 2;
       const covered = [left + 1, (left + right) / 2, right - 1].some((x) => !within(document.elementFromPoint(x, y), text));
       if (covered) faults.push(`the text "${nameOf(text)}" has something drawn over it`);
+    }
+    // The sliding highlight sits exactly on the tab of the page being shown.
+    for (const nav of [...header.querySelectorAll('nav')].filter(shown)) {
+      const active = nav.querySelector('a[aria-current="page"]');
+      if (!active) continue;
+      const pill = [...nav.querySelectorAll('div')].find((el) => getComputedStyle(el).position === 'absolute');
+      if (!pill) {
+        faults.push(`the tab "${nameOf(active)}" has no highlight`);
+        continue;
+      }
+      const a = active.getBoundingClientRect(), p = pill.getBoundingClientRect();
+      if (Math.abs(a.left - p.left) > 2 || Math.abs(a.right - p.right) > 2) {
+        faults.push(`the highlight is off its tab "${nameOf(active)}" (${Math.round(p.left - a.left)}px left, ${Math.round(p.right - a.right)}px right)`);
+      }
     }
     const search = controls.find(({ el }) => el.tagName === 'INPUT');
     if (search && search.r.width < minSearch) {

@@ -80,10 +80,13 @@ describe('Header', () => {
     expect(fixedWidthBelowXl(left)).toEqual([]);
   });
 
-  it('shows the logo alone between md and lg, and the home link keeps its name', () => {
+  it('shows the logo alone between md and lg, and a screen reader still has the heading and the link name', () => {
     renderBar({ title: 'Preview Canvas', search: false });
     const home = screen.getByRole('link', { name: 'Product Editor' });
     expect(home).toHaveAttribute('href', '/dashboard');
-    expect(screen.getByRole('heading', { name: 'Product Editor' })).toHaveClass('md:max-lg:hidden');
+    // Moved out of sight, not removed: display:none would take the heading away from a screen reader too.
+    const wordmark = screen.getByRole('heading', { name: 'Product Editor' });
+    expect(wordmark).toHaveClass('md:max-lg:sr-only');
+    expect(wordmark).not.toHaveClass('md:max-lg:hidden');
   });
 });

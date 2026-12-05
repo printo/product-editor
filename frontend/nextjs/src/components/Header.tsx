@@ -80,7 +80,7 @@ export const Header = () => {
             narrower the right-hand controls ran past the edge where nothing could reach them.
             From md up to xl each side is as wide as what it holds, and the title is the one
             piece that gives way (it is cut with an ellipsis). */}
-        <div className={`flex items-center gap-3 md:gap-4 xl:gap-6 flex-1 min-w-0 ${title ? 'md:flex-initial xl:flex-none xl:shrink-0 xl:w-[480px]' : 'md:flex-none md:shrink-0'}`}>
+        <div className={`flex items-center gap-3 xl:gap-6 flex-1 min-w-0 ${title ? 'md:flex-initial xl:flex-none xl:shrink-0 xl:w-[480px]' : 'md:flex-none md:shrink-0'}`}>
           <HeaderBrand />
 
           {/* Page context — only rendered when a page actually sets a title.
@@ -117,8 +117,10 @@ export const Header = () => {
         {/* Right: Actions & Universal Nav — page action slot stays visible on mobile (pages
             provide a compact icon-only variant there); the Dashboard/Layouts toggle hides
             on mobile here and reappears in row 2 below instead. Never shrinks: what it holds
-            are controls, and a control that is squeezed is drawn over its neighbour. */}
-        <div className="flex items-center gap-3 md:gap-4 xl:w-[480px] justify-end shrink-0">
+            are controls, and a control that is squeezed is drawn over its neighbour. The
+            wider gaps, here and on the left, are for xl: below it the page with the most in
+            its bar (a layout's templates page, two buttons) had 5px left for its title. */}
+        <div className="flex items-center gap-3 xl:gap-4 xl:w-[480px] justify-end shrink-0">
           {rightActions && (
             <div className="flex items-center gap-2 md:pr-3 md:border-r md:border-slate-100 shrink-0">
               {rightActions}
