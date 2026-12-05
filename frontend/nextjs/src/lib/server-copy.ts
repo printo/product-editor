@@ -10,11 +10,16 @@
  * sits) is saved on our server, so the customer came back to cards that said
  * "Photo not on this device".
  *
- * So a page that is likely to lose its store uploads each photo as it is added,
+ * So a page shown inside another page uploads each photo as it is added,
  * through the same chunked upload the submit uses, and the saved design names
  * the upload (`photoCopies`, keyed by the id the photo goes by in the design).
  * When the device's store comes back without a photo, the editor shows it from
  * that copy exactly as it shows a restored photo (restored-photos.ts).
+ *
+ * Every framed page, not only Apple's: the loss was seen on WebKit only, but
+ * in-app browsers (Instagram, Facebook, WhatsApp) and phones short of storage
+ * clear a page's store too, and cannot be tested from here. The price is a
+ * stored photo for customers who never finish, until the retention clock.
  */
 
 export interface ServerCopy {
@@ -29,33 +34,18 @@ const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 const MAX_COPIES = 2000;
 const MAX_SIDE = 100_000;
 
-interface NavigatorLike {
-  userAgent: string;
-  platform?: string;
-  maxTouchPoints?: number;
-}
-
-/** Whether the browser is Apple's WebKit: Safari, or any browser on an iPhone
- *  or iPad (Chrome and Firefox there are WebKit underneath). */
-export function isWebKit(nav: NavigatorLike): boolean {
-  const ua = nav.userAgent || '';
-  if (/iPad|iPhone|iPod/.test(ua)) return true;
-  // iPadOS asks for the desktop site by default and says it is a Mac.
-  if (nav.platform === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1) return true;
-  return /Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\/|OPR\/|Android|Firefox\//.test(ua);
-}
-
-/** Whether this page should keep a server copy of every photo: shown inside
- *  another page, in a browser that clears what a frame saves. */
+/** Whether this page should keep a server copy of every photo: it is shown
+ *  inside another page (the embed), in any browser. The dashboard is a page of
+ *  its own, where the browser keeps what it saves, and is left alone (unless
+ *  the browser reports it is keeping nothing: useServerPhotoCopies's caller). */
 export function wantsServerCopies(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  let framed: boolean;
+  if (typeof window === 'undefined') return false;
   try {
-    framed = window.self !== window.top;
+    return window.self !== window.top;
   } catch {
-    framed = true;
+    // Reading the top window threw: another site's page is holding this one.
+    return true;
   }
-  return framed && isWebKit(navigator);
 }
 
 /** The copies a saved design names, read defensively: the saved design is

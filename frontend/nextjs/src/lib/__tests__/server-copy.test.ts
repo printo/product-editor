@@ -1,33 +1,25 @@
-import { isWebKit, parsePhotoCopies, serializePhotoCopies } from '@/lib/server-copy';
+import { parsePhotoCopies, serializePhotoCopies, wantsServerCopies } from '@/lib/server-copy';
 
-const UA = {
-  iphoneSafari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-  iphoneChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.0.0 Mobile/15E148 Safari/604.1',
-  ipadDesktopMode: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
-  macSafari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
-  macChrome: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-  androidChrome: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
-  edge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
-  firefox: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:132.0) Gecko/20100101 Firefox/132.0',
-};
+const topDescriptor = Object.getOwnPropertyDescriptor(window, 'top');
+afterEach(() => {
+  if (topDescriptor) Object.defineProperty(window, 'top', topDescriptor);
+  else delete (window as unknown as { top?: unknown }).top;
+});
 
-describe('isWebKit', () => {
-  it('is true for Safari and for every browser on an iPhone', () => {
-    expect(isWebKit({ userAgent: UA.iphoneSafari })).toBe(true);
-    expect(isWebKit({ userAgent: UA.iphoneChrome })).toBe(true);
-    expect(isWebKit({ userAgent: UA.macSafari, platform: 'MacIntel', maxTouchPoints: 0 })).toBe(true);
+describe('wantsServerCopies', () => {
+  it('is on for a page shown inside another page', () => {
+    Object.defineProperty(window, 'top', { configurable: true, get: () => ({}) });
+    expect(wantsServerCopies()).toBe(true);
   });
 
-  it('is true for an iPad that asks for the desktop site, and false for a Mac without a touch screen running Chrome', () => {
-    expect(isWebKit({ userAgent: UA.ipadDesktopMode.replace('Safari/605', 'Mobile/15E148'), platform: 'MacIntel', maxTouchPoints: 5 })).toBe(true);
-    expect(isWebKit({ userAgent: UA.macChrome, platform: 'MacIntel', maxTouchPoints: 0 })).toBe(false);
+  it('is on when the browser will not even let the page read the top window', () => {
+    Object.defineProperty(window, 'top', { configurable: true, get: () => { throw new DOMException('blocked', 'SecurityError'); } });
+    expect(wantsServerCopies()).toBe(true);
   });
 
-  it('is false for the other engines', () => {
-    expect(isWebKit({ userAgent: UA.androidChrome })).toBe(false);
-    expect(isWebKit({ userAgent: UA.edge })).toBe(false);
-    expect(isWebKit({ userAgent: UA.firefox })).toBe(false);
-    expect(isWebKit({ userAgent: '' })).toBe(false);
+  it('is off for a page of its own, the dashboard', () => {
+    Object.defineProperty(window, 'top', { configurable: true, get: () => window.self });
+    expect(wantsServerCopies()).toBe(false);
   });
 });
 
