@@ -1,0 +1,255 @@
+/**
+ * The whole editor page on a product of separate sides (a front and a back, a
+ * set of magnets) right after a saved design has come back. Only the side that
+ * was open is drawn on a restore; every other side's card was there, with its
+ * photo, but showed the blank placeholder instead of its picture until
+ * something redrew it (opening it, a quick action, a swap): the autosave strips
+ * every card's preview and the restore redrew only the open side's (found
+ * 2026-12-05). FakeBackend plays our server; the device's photo store is
+ * stubbed to hold whichever photos a case says it kept. The thumbnail renderer
+ * is stubbed to answer a picture named after the photo it was asked to draw.
+ * Same stubs as the swap-sides suite; timers are real.
+ */
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { FakeBackend, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
+
+jest.setTimeout(30000);
+
+const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), prefetch: jest.fn() };
+const mockParams = { name: LAYOUT_NAME };
+jest.mock('next/navigation', () => ({
+  useParams: () => mockParams,
+  useRouter: () => mockRouter,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  usePathname: () => window.location.pathname,
+}));
+jest.mock('next-auth/react', () => ({
+  useSession: () => ({ data: null, status: 'unauthenticated' }),
+  signOut: jest.fn(),
+  SessionProvider: ({ children }: { children: unknown }) => children,
+}));
+// A thumbnail is a picture named after the first photo on the card, the width
+// of the canvas it was asked to draw on and the card's blur setting, so a case
+// can tell which side was drawn with which side's own geometry and which state
+// of the card a picture shows. A case can hold back the next drawing of a photo.
+let mockHold = new Map<string, Promise<void>>();
+jest.mock('@/app/editor/layout/[name]/fabric-renderer', () => ({
+  renderCanvas: jest.fn(async (card: { frames: Array<{ fileName?: string; fillStyle?: string }> }, layout: { canvas?: { width: number } }) => {
+    const name = card.frames[0]?.fileName ?? 'none';
+    const held = mockHold.get(name);
+    mockHold.delete(name);
+    await held;
+    return `data:image/png;base64,${btoa(`${name}@${layout.canvas?.width}:${card.frames[0]?.fillStyle ?? 'off'}`)}`;
+  }),
+  calculateSmartCropOffsets: jest.fn(async () => ({ x: 0, y: 0 })),
+}));
+jest.mock('@/app/editor/layout/[name]/CanvasEditorModal', () => ({ CanvasEditorModal: () => null }));
+jest.mock('@/components/GoogleFontLinks', () => ({
+  ...jest.requireActual('@/components/GoogleFontLinks'),
+  GoogleFontLinks: () => null,
+}));
+jest.mock('@/lib/image-utils', () => ({
+  getImageMetadata: jest.fn(async () => ({
+    width: 1200, height: 1200, orientation: 1,
+    element: { naturalWidth: 1200, naturalHeight: 1200, width: 1200, height: 1200 },
+  })),
+  getImageSize: jest.fn(async () => ({ width: 1200, height: 1200 })),
+  rememberImageSize: jest.fn(),
+  detectJpegColorSpace: jest.fn(async () => null),
+  isImageComplete: jest.fn(async () => true),
+}));
+jest.mock('@/lib/ml-orientation', () => ({ detectFileOrientation: jest.fn(async () => 'no-rotate') }));
+jest.mock('@/lib/heic-convert', () => ({
+  convertHeicFileIfNeeded: jest.fn(async (f: File) => f),
+  convertAndPartitionFiles: jest.fn(async (files: File[]) => ({ accepted: files, warning: null })),
+  isHeicFile: () => false,
+  createServerHeicConverter: () => async (f: File) => f,
+}));
+jest.mock('@/lib/pdf-import', () => ({ pdfDerivedFiles: new WeakSet<File>() }));
+jest.mock('@/components/use-pdf-page-import', () => ({
+  usePdfPageImport: () => ({ expandPdfPages: async (files: File[]) => files, pdfPickerElement: null }),
+}));
+jest.mock('@/lib/zip-utils', () => ({
+  createZipFromDataUrls: jest.fn(async () => new Blob(['zip'])),
+  downloadBlob: jest.fn(),
+}));
+jest.mock('@/lib/runtime-config', () => ({ getRuntimeConfig: jest.fn(async () => ({})) }));
+// A page that keeps no copies on our server: the photo is on this device or nowhere.
+jest.mock('@/lib/server-copy', () => ({
+  ...jest.requireActual('@/lib/server-copy'),
+  wantsServerCopies: () => false,
+}));
+// What this device still holds of the order's photos, by the id the design names them by.
+let mockKept = new Map<string, File>();
+jest.mock('@/lib/file-store', () => ({
+  ...jest.requireActual('@/lib/file-store'),
+  getPersistenceMode: () => 'durable',
+  getFilesForOrder: jest.fn(async () => new Map(mockKept)),
+}));
+
+const ORDER_ID = 'SIDE-PREVIEWS-1';
+const square = { width: 1500, height: 1500, widthMm: 127, heightMm: 127, dpi: 300 };
+const wide = { width: 1200, height: 900, widthMm: 101.6, heightMm: 76.2, dpi: 300 };
+const side = (key: string, label: string, canvas = square) => ({
+  key, label, canvas, frames: [{ id: `f-${key}`, x: 0, y: 0, width: 1, height: 1 }],
+});
+const sidesLayout = (...sides: Array<[string, string] | [string, string, typeof square]>) => ({
+  name: LAYOUT_NAME, displayName: 'Sides', type: 'product', surfaces: sides.map(([k, l, c]) => side(k, l, c)),
+});
+
+let backend: FakeBackend;
+
+const frame = (fileId: string, fileName: string) => ({
+  id: 0, originalFile: null, fileId, fileName, fileSize: 4_000_000,
+  offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover', fillStyle: 'blur',
+});
+// The autosave strips every card's preview, so a saved card carries none.
+const card = (fileId: string, fileName: string) => ({
+  id: 0, frames: [frame(fileId, fileName)], overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null,
+});
+const sideDesign = (key: string, canvases: unknown[]) => ({ key, globalFitMode: 'cover', canvases });
+const design = (activeSurfaceKey: string, surfaces: unknown[]) => ({
+  layoutName: LAYOUT_NAME, activeSurfaceKey, template: null, surfaces,
+});
+
+const sideCard = (label: string) => screen.getByRole('button', { name: new RegExp(`^(Edit|Add a photo to) ${label}$`) });
+const sideColumn = (label: string) => sideCard(label).closest('div.shrink-0') as HTMLElement;
+const hasCard = (label: string) => screen.queryByRole('button', { name: `Edit ${label}` }) !== null;
+/** What the side's card shows: the picture's name, or null while it is the blank placeholder. */
+const pictureOf = (label: string): string | null => {
+  const img = within(sideCard(label)).queryByRole('img');
+  const src = img?.getAttribute('src');
+  return src ? atob(src.replace('data:image/png;base64,', '')) : null;
+};
+
+async function restored(labelsOnScreen: string[]) {
+  renderEditor();
+  await waitFor(() => expect(backend.callsTo('editor/init')).toHaveLength(1));
+  await waitFor(() => labelsOnScreen.forEach(l => expect(hasCard(l)).toBe(true)));
+}
+
+beforeEach(() => {
+  backend = new FakeBackend();
+  backend.editorInit = { order_id: ORDER_ID };
+  global.fetch = jest.fn(backend.fetch) as unknown as typeof fetch;
+  mockKept = new Map();
+  mockHold = new Map();
+  localStorage.clear();
+  setEditorUrl('embed', ORDER_ID);
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe('editor page — a restored front and back product', () => {
+  beforeEach(() => {
+    backend.layout = sidesLayout(['front', 'Front'], ['back', 'Back']) as unknown as Record<string, unknown>;
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-b', makePhoto('b.jpg')]]);
+  });
+
+  it('shows the picture of the side that is not open, not the blank placeholder', async () => {
+    backend.savedEditorState = design('front', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+
+    await waitFor(() => expect([pictureOf('Front'), pictureOf('Back')]).toEqual(['a.jpg@1500:blur', 'b.jpg@1500:blur']));
+  });
+
+  it('and the other way round when the back was the open side', async () => {
+    backend.savedEditorState = design('back', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+
+    await waitFor(() => expect([pictureOf('Front'), pictureOf('Back')]).toEqual(['a.jpg@1500:blur', 'b.jpg@1500:blur']));
+  });
+
+  it('a side with a card but no photo on this device keeps no picture, and says why', async () => {
+    mockKept = new Map([['f-a', makePhoto('a.jpg')]]);
+    backend.savedEditorState = design('front', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+
+    await waitFor(() => expect(pictureOf('Front')).toBe('a.jpg@1500:blur'));
+    expect(within(sideColumn('Back')).getByRole('button', { name: /Photo not on this device/ })).toBeInTheDocument();
+    expect(pictureOf('Back')).toBeNull();
+  });
+
+  it('a card changed while its picture was being drawn keeps the change', async () => {
+    let release!: () => void;
+    mockHold.set('b.jpg', new Promise<void>(r => { release = r; }));
+    backend.savedEditorState = design('front', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+    await waitFor(() => expect(pictureOf('Front')).toBe('a.jpg@1500:blur'));
+    expect(pictureOf('Back')).toBeNull();
+
+    // The customer turns the back's blur off while the first picture is still being drawn.
+    const user = userEvent.setup();
+    await user.click(within(sideColumn('Back')).getByRole('button', { name: 'Blur effect' }));
+    await waitFor(() => expect(pictureOf('Back')).toBe('b.jpg@1500:off'));
+
+    release();
+    await new Promise(r => setTimeout(r, 300));
+    // The late picture shows the card as it was restored; it must not replace the changed one.
+    expect(pictureOf('Back')).toBe('b.jpg@1500:off');
+  });
+
+  it('a card taken away while its picture was being drawn does not come back', async () => {
+    let release!: () => void;
+    mockHold.set('b.jpg', new Promise<void>(r => { release = r; }));
+    backend.savedEditorState = design('front', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+    await waitFor(() => expect(pictureOf('Front')).toBe('a.jpg@1500:blur'));
+    expect(pictureOf('Back')).toBeNull();
+
+    // The customer removes the back's photo while its picture is still being drawn.
+    const user = userEvent.setup();
+    await user.click(within(sideColumn('Back')).getByTitle('Remove Photo'));
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add a photo to Back' })).toBeInTheDocument());
+
+    release();
+    await new Promise(r => setTimeout(r, 300));
+    expect(screen.getByRole('button', { name: 'Add a photo to Back' })).toBeInTheDocument();
+    expect(hasCard('Back')).toBe(false);
+  });
+});
+
+describe('editor page — a restored set of sides', () => {
+  it('every side that is not open shows its own picture', async () => {
+    backend.layout = sidesLayout(['one', 'One'], ['two', 'Two'], ['three', 'Three']) as unknown as Record<string, unknown>;
+    mockKept = new Map([['f-1', makePhoto('1.jpg')], ['f-2', makePhoto('2.jpg')], ['f-3', makePhoto('3.jpg')]]);
+    backend.savedEditorState = design('two', [
+      sideDesign('one', [card('f-1', '1.jpg')]),
+      sideDesign('two', [card('f-2', '2.jpg')]),
+      sideDesign('three', [card('f-3', '3.jpg')]),
+    ]);
+    await restored(['One', 'Two', 'Three']);
+
+    await waitFor(() => expect([pictureOf('One'), pictureOf('Two'), pictureOf('Three')]).toEqual(['1.jpg@1500:blur', '2.jpg@1500:blur', '3.jpg@1500:blur']));
+  });
+
+  it('each side is drawn on its own canvas, not the open side\'s', async () => {
+    backend.layout = sidesLayout(['square', 'Square', square], ['wide', 'Wide', wide]) as unknown as Record<string, unknown>;
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-b', makePhoto('b.jpg')]]);
+    backend.savedEditorState = design('square', [
+      sideDesign('square', [card('f-a', 'a.jpg')]),
+      sideDesign('wide', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Square', 'Wide']);
+
+    await waitFor(() => expect(pictureOf('Wide')).toBe('b.jpg@1200:blur'));
+  });
+});

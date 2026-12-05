@@ -610,6 +610,46 @@ export function useAutosaveAndRestore({
             });
           }
 
+          // The same for every other side of a product of separate sides (a
+          // front and a back, a set of magnets): the autosave strips every
+          // card's preview and only the open side's are redrawn below, so a
+          // side with its photo on this device showed the blank placeholder
+          // until something redrew it. Each side is drawn on its own canvas,
+          // only a card that has a photo here (as a quick action does: a card
+          // with none keeps no picture), and a card takes its picture only
+          // while it is still the very object it was drawn from.
+          const openKey = (isCoverKey(editorState.activeSurfaceKey) ? undefined : editorState.activeSurfaceKey) ?? activeSurfaceKey;
+          const otherSides: Record<string, CanvasItem[]> = {};
+          if (!isBookProduct) {
+            for (const ss of savedSurfaces) {
+              if (isCoverKey(ss.key) || ss.key === openKey || !ss.canvases?.length) continue;
+              if (normalizedLayoutState?.surfaces.some(sf => sf.key === ss.key)) otherSides[ss.key] = hydrate(ss.canvases);
+            }
+          }
+          if (Object.keys(otherSides).length) {
+            // The same cards the update above gave these sides, held by name so
+            // the pictures below can find them again.
+            setSurfaceStates(prev => prev.map(s => (otherSides[s.key] ? { ...s, canvases: otherSides[s.key] } : s)));
+          }
+          for (const [key, cards] of Object.entries(otherSides)) {
+            const def = normalizedLayoutState?.surfaces.find(sf => sf.key === key);
+            if (!def || !cards.some(c => c.frames.some(f => f.originalFile))) continue;
+            const sideLayout = { ...normalizedLayoutState?._raw, ...def };
+            void Promise.all(cards.map(async c => {
+              if (!c.frames.some(f => f.originalFile)) return c;
+              try { return { ...c, dataUrl: await renderCanvasCore(c, sideLayout, getFileUrl, { thumbnail: true }) }; } catch { return c; }
+            })).then(withPreviews => {
+              // By the card itself, not its place: a Remove or a Swap may have moved it meanwhile.
+              setSurfaceStates(prev => prev.map(s => (s.key !== key ? s : {
+                ...s,
+                canvases: s.canvases.map(c => {
+                  const k = cards.indexOf(c);
+                  return k >= 0 ? withPreviews[k] : c;
+                }),
+              })));
+            });
+          }
+
           // Restore calendar state (theme, type, palette, cells) if present.
           const savedCalendar = editorState.calendarState;
           if (savedCalendar && isCalendarProduct) {
