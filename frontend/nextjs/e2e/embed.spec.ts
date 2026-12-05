@@ -165,6 +165,42 @@ test.describe('embed editor (customer iframe)', () => {
     await expect(cards(page)).toHaveCount(1);
   });
 
+  // The editor re-applies the saved design to its canvas in the middle of a drag as well (the first
+  // move switches the "being moved" look on). It has to leave the photo in the hand alone, or a
+  // move followed by a pause is undone at the release: one step and a hold was lost every time
+  // (CLAUDE.md, Hardening surfaces, "An object in the hand keeps its place").
+  test('a photo moved one step and then held still keeps its move', async ({ page }) => {
+    const { token } = await createEmbedSession();
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await cards(page).first().click();
+    const editor = page.getByRole('dialog', { name: 'Canvas editor' });
+    await expect(editor).toBeVisible();
+    await expect.poll(() => photoOnCanvas(page)).not.toBeNull();
+    const before = (await photoOnCanvas(page))!;
+
+    await page.mouse.move(before.x, before.y);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 40, before.y + 30);
+    await page.waitForTimeout(400);
+    const held = (await photoOnCanvas(page))!;
+    await page.mouse.up();
+
+    // In print pixels; a place within 8 px of the middle snaps to it, hence the margin.
+    const want = { x: 40 / before.zoom, y: 30 / before.zoom };
+    expect(Math.abs(held.left - before.left - want.x)).toBeLessThan(2);
+    expect(Math.abs(held.top - before.top - want.y)).toBeLessThan(2);
+    await expect.poll(async () => {
+      const now = (await photoOnCanvas(page))!;
+      return Math.abs(now.left - before.left - want.x) < 10 && Math.abs(now.top - before.top - want.y) < 10;
+    }).toBe(true);
+    await page.waitForTimeout(500);
+    const settled = (await photoOnCanvas(page))!;
+    expect(Math.abs(settled.left - before.left - want.x)).toBeLessThan(10);
+    expect(Math.abs(settled.top - before.top - want.y)).toBeLessThan(10);
+    await editor.getByRole('button', { name: 'Close editor' }).click();
+  });
+
   // Pointer-dragging a handle is not reliable in an automated pane, so the check reads the Fabric
   // text box itself: its top and bottom handles are gone, its sides and corners stay.
   test('a text box in the canvas editor has no top or bottom handle', async ({ page }) => {
@@ -288,32 +324,64 @@ test.describe('embed editor (customer iframe)', () => {
   });
 });
 
-type TextBoxHandles = Record<'mt' | 'mb' | 'ml' | 'mr' | 'tl' | 'br', boolean>;
+type Page = import('@playwright/test').Page;
+type LiveObject = {
+  type?: string; left: number; top: number; __fabricEditor?: string;
+  __clipRect?: { fx: number; fy: number; fw: number; fh: number };
+  isControlVisible(k: string): boolean;
+};
+type LiveCanvas = {
+  _objects: LiveObject[]; renderAll: () => void; viewportTransform: number[];
+  upperCanvasEl: HTMLCanvasElement;
+};
 
-/** Which handles the editor's Fabric text box shows, read from the live canvas (see CLAUDE.md, Known automation limits). */
-async function textBoxHandles(page: import('@playwright/test').Page): Promise<TextBoxHandles | null> {
-  return page.evaluate(() => {
+/** The editor's Fabric canvas, found through the React fiber (see CLAUDE.md, Known automation limits). */
+function fabricCanvas(page: Page) {
+  return page.evaluateHandle(() => {
     const el = document.querySelector('canvas.lower-canvas');
     if (!el) return null;
     const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
-    type Box = { type?: string; isControlVisible(k: string): boolean };
-    type Canvas = { _objects: Box[]; renderAll: () => void };
     let fiber = key ? (el as unknown as Record<string, { return?: unknown; memoizedState?: unknown }>)[key] : null;
     while (fiber) {
       let hook = fiber.memoizedState as { memoizedState?: { current?: unknown }; next?: unknown } | null;
       while (hook) {
-        const cur = hook.memoizedState?.current as Canvas | undefined;
-        if (cur && Array.isArray(cur._objects) && typeof cur.renderAll === 'function') {
-          const box = cur._objects.find((o) => /textbox/i.test(String(o.type)));
-          if (!box) return null;
-          const r = {} as Record<string, boolean>;
-          for (const k of ['mt', 'mb', 'ml', 'mr', 'tl', 'br']) r[k] = box.isControlVisible(k);
-          return r;
-        }
+        const cur = hook.memoizedState?.current as LiveCanvas | undefined;
+        if (cur && Array.isArray(cur._objects) && typeof cur.renderAll === 'function') return cur;
         hook = hook.next as typeof hook;
       }
       fiber = fiber.return as typeof fiber;
     }
     return null;
+  });
+}
+
+type TextBoxHandles = Record<'mt' | 'mb' | 'ml' | 'mr' | 'tl' | 'br', boolean>;
+
+/** Which handles the editor's Fabric text box shows, read from the live canvas. */
+async function textBoxHandles(page: Page): Promise<TextBoxHandles | null> {
+  return (await fabricCanvas(page)).evaluate((canvas) => {
+    const box = canvas?._objects.find((o) => /textbox/i.test(String(o.type)));
+    if (!box) return null;
+    const r = {} as Record<string, boolean>;
+    for (const k of ['mt', 'mb', 'ml', 'mr', 'tl', 'br']) r[k] = box.isControlVisible(k);
+    return r;
   }) as Promise<TextBoxHandles | null>;
+}
+
+/**
+ * Where the print-area photo sits on the live canvas (print pixels), the canvas zoom, and the
+ * point on screen at the middle of its print area, which the photo covers when the editor opens.
+ */
+async function photoOnCanvas(page: Page) {
+  return (await fabricCanvas(page)).evaluate((canvas) => {
+    const photo = canvas?._objects.find((o) => o.__fabricEditor === 'frame');
+    if (!canvas || !photo?.__clipRect) return null;
+    const v = canvas.viewportTransform;
+    const box = canvas.upperCanvasEl.getBoundingClientRect();
+    const { fx, fy, fw, fh } = photo.__clipRect;
+    return {
+      left: photo.left, top: photo.top, zoom: v[0],
+      x: box.left + (fx + fw / 2) * v[0] + v[4], y: box.top + (fy + fh / 2) * v[3] + v[5],
+    };
+  });
 }
