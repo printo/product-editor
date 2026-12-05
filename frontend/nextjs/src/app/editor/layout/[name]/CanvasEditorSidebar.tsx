@@ -27,6 +27,12 @@ export interface CanvasEditorSidebarProps {
   layout: any;
   selectedLayer: LayerSelection;
   setSelectedLayer: React.Dispatch<React.SetStateAction<LayerSelection>>;
+  /** Items selected together on the canvas (group-selection.ts), by id; absent
+   *  when there is no such group. The sidebar then shows the group, which
+   *  can be lined up and deleted, in place of one item's settings. */
+  selectedGroupIds?: ReadonlyArray<Overlay['id']>;
+  onGroupAlign?: (alignment: OverlayAlignment) => void;
+  onGroupDelete?: () => void;
   handleAlign: (fIdx: number, alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
   handleOverlayAlign: (oIdx: number, alignment: OverlayAlignment) => void;
   handleUpdateTransform: (fIdx: number, updates: Partial<{ scale: number; x: number; y: number; rotation: number }>) => void;
@@ -283,6 +289,9 @@ export function CanvasEditorSidebar({
   layout,
   selectedLayer,
   setSelectedLayer,
+  selectedGroupIds,
+  onGroupAlign,
+  onGroupDelete,
   handleAlign,
   handleOverlayAlign,
   handleUpdateTransform,
@@ -540,6 +549,7 @@ export function CanvasEditorSidebar({
           alwaysOpen={isPhone}
           editingCanvas={editingCanvas}
           selected={selectedLayer}
+          selectedIds={selectedGroupIds}
           onSelect={setSelectedLayer}
           onDeleteOverlay={oIdx => {
             pushUndo(editingCanvas, true);
@@ -560,9 +570,13 @@ export function CanvasEditorSidebar({
         />
   );
 
+  // Several items selected together: the group's own short panel takes the
+  // place of one item's settings.
+  const groupCount = selectedGroupIds?.length ?? 0;
+  const groupSelected = groupCount >= 2;
   const addedImageSelected = isAddedImage(selectedLayer);
-  const showImageProps = addedImageSelected && (!isPhone || phoneView === 'photo');
-  const showFrameProps = !addedImageSelected && (isPhone
+  const showImageProps = !groupSelected && addedImageSelected && (!isPhone || phoneView === 'photo');
+  const showFrameProps = !groupSelected && !addedImageSelected && (isPhone
     ? phoneView === 'photo'
     : selectedLayer.type === 'frame' || selectedLayer.type === 'canvas');
 
@@ -602,6 +616,29 @@ export function CanvasEditorSidebar({
           scroll, a drag on the sheet moved the page behind the editor, the
           browser's bars slid in and out, and the canvas resized each time. */}
       <div className="space-y-6 min-h-[calc(100%+1px)] md:min-h-0">
+
+        {/* ═══ Several items selected together ════ */}
+        {groupSelected && (
+          <div className="space-y-2 md:space-y-5" role="group" aria-label="Selected items">
+            <div className="flex items-center justify-between gap-2 pb-2 md:pb-4 border-b border-slate-100">
+              <div className="flex flex-col min-w-0">
+                <p className="text-[11px] font-medium text-slate-900 uppercase truncate">{groupCount} items selected</p>
+                <span className="text-[10px] text-slate-500">Drag them to move them together</span>
+              </div>
+              <button onClick={onGroupDelete} title="Delete" aria-label="Delete selected items"
+                className="w-9 h-9 shrink-0 flex items-center justify-center bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white rounded-lg transition-all motion-safe:active:scale-90">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-3 md:block md:space-y-3">
+              <label className="text-[11px] font-medium text-slate-500 uppercase">Position</label>
+              <AlignmentToolbar onHAlign={key => onGroupAlign?.(key)} onVAlign={key => onGroupAlign?.(key)} />
+            </div>
+            <p className="text-[10px] text-slate-500 leading-relaxed">
+              To resize or turn an item, select it on its own.
+            </p>
+          </div>
+        )}
 
         {/* ═══ Frame properties ════ */}
         {showFrameProps && (() => {

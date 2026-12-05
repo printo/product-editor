@@ -6,7 +6,9 @@ import {
   LONG_PRODUCT_NAME, PHOTOS, addPhotos, canvasCount, canvasStateFetches, cards, expectToolbarFits, layoutName, logCanvasStateFetches,
   openEmbedEditor, openInParentPage, parentMessages, parentPageUrl, photoOrder, recordAutosaves, startParentServer, withProductName,
 } from './support/editor';
-import { dragByHand, liveCanvas } from './support/live-canvas';
+import { clickByHand, dragByHand, liveCanvas } from './support/live-canvas';
+import { solidPng } from './support/png';
+import { printColours } from './support/print-file';
 
 test.describe('embed editor (customer iframe)', () => {
   test('photos append, the design autosaves, and a refresh restores it with the photos', async ({ page }) => {
@@ -327,6 +329,147 @@ test.describe('embed editor (customer iframe)', () => {
     await expect.poll(async () => (await liveCanvas(page))!.photo!.scale).toBeLessThan(opened.photo!.scale * 0.95);
     await page.waitForTimeout(500);
     expect((await liveCanvas(page))!.photo!.scale).toBeLessThan(opened.photo!.scale * 0.95);
+    await editor.getByRole('button', { name: 'Close editor' }).click();
+  });
+
+  // Several items selected together with Shift are moved, lined up and deleted as one, and never
+  // resized or turned (CLAUDE.md, Hardening surfaces, "Several items selected together"). Until
+  // 2026-12-05 the canvas let a customer select them and knew nothing about it: both jumped off the
+  // page at the first move and the release saved nothing. This one follows the move into the print.
+  test('two extra images selected together move as one, and the print has both where they were put', async ({ page }) => {
+    test.skip(process.env.E2E_WORKERS === '0', 'No Celery worker is running, so a render cannot complete (see e2e/README.md).');
+    test.setTimeout(240_000);
+    const MAGENTA: [number, number, number] = [255, 0, 255];
+    const CYAN: [number, number, number] = [0, 255, 255];
+    const { token } = await createEmbedSession();
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await cards(page).first().click();
+    const editor = page.getByRole('dialog', { name: 'Canvas editor' });
+    await expect(editor).toBeVisible();
+    await expect.poll(async () => (await liveCanvas(page))?.photo ?? null).not.toBeNull();
+    const live = async () => (await liveCanvas(page))!;
+    const addImage = async (name: string, colour: [number, number, number], count: number) => {
+      await editor.getByRole('button', { name: /^Uploads$/i }).first().click();
+      await editor.locator('input[type="file"]').first().setInputFiles({ name, mimeType: 'image/png', buffer: solidPng(600, 600, colour) });
+      await expect.poll(async () => (await live()).items.length).toBe(count);
+      await page.waitForTimeout(400);
+    };
+
+    // Every added image lands in the same place, so the first is moved aside before the second arrives.
+    await addImage('magenta.png', MAGENTA, 1);
+    await dragByHand(page, (await live()).items[0].at, { x: -90, y: -120 });
+    await addImage('cyan.png', CYAN, 2);
+
+    const apart = await live();
+    await clickByHand(page, apart.items[0].at);
+    await clickByHand(page, apart.items[1].at, { shift: true });
+    await expect.poll(async () => (await live()).selected).toEqual(['image', 'image']);
+    // Nothing to resize or turn the pair by, and the sidebar shows the pair, not one of them.
+    expect((await live()).selection?.handles).toBe(false);
+    await expect(editor.getByRole('group', { name: 'Selected items' })).toContainText('2 items selected');
+
+    // Moved in steps and then held still, the way a hand does it: both stay under the pointer.
+    const by = { x: 80, y: 110 };
+    await page.mouse.move(apart.items[1].at.x, apart.items[1].at.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 15; i++) {
+      await page.mouse.move(apart.items[1].at.x + (by.x * i) / 15, apart.items[1].at.y + (by.y * i) / 15);
+      await page.waitForTimeout(16);
+    }
+    await page.waitForTimeout(400);
+    const want = { x: by.x / apart.print.zoom, y: by.y / apart.print.zoom };
+    const held = await live();
+    for (const n of [0, 1]) {
+      expect(Math.abs(held.items[n].box.left - apart.items[n].box.left - want.x)).toBeLessThan(1);
+      expect(Math.abs(held.items[n].box.top - apart.items[n].box.top - want.y)).toBeLessThan(1);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    const moved = await live();
+    expect(moved.selected).toEqual(['image', 'image']);
+    for (const n of [0, 1]) {
+      expect(Math.abs(moved.items[n].box.left - apart.items[n].box.left - want.x)).toBeLessThan(1);
+      expect(Math.abs(moved.items[n].box.top - apart.items[n].box.top - want.y)).toBeLessThan(1);
+    }
+
+    await editor.getByRole('button', { name: /Save Changes/i }).click();
+    await expect(editor).toBeHidden();
+    await page.getByRole('button', { name: 'Save and continue' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Ready to Submit?' });
+    await confirm.getByRole('checkbox').check();
+    const renderResponse = page.waitForResponse(
+      (r) => r.url().endsWith('/api/embed/proxy/editor/render') && r.request().method() === 'POST', { timeout: 90_000 },
+    );
+    await confirm.getByRole('button', { name: 'Yes, Proceed' }).click();
+    const res = await renderResponse;
+    expect(res.status()).toBe(202);
+    const { job_id: jobId } = await res.json();
+
+    // The middle of each image where the canvas showed it, and where it stood before the pair was moved.
+    const middle = (box: { left: number; top: number; width: number; height: number }) => ({
+      x: (box.left + box.width / 2) / moved.print.width, y: (box.top + box.height / 2) / moved.print.height,
+    });
+    const print = await printColours(page, jobId, [
+      middle(moved.items[0].box), middle(moved.items[1].box), middle(apart.items[0].box), middle(apart.items[1].box),
+    ]);
+    expect(print.width / print.height).toBeCloseTo(moved.print.width / moved.print.height, 2);
+    const is = (rgb: number[], colour: number[]) => rgb.every((v, i) => Math.abs(v - colour[i]) <= 20);
+    const [magentaNow, cyanNow, magentaBefore, cyanBefore] = print.at;
+    expect(is(magentaNow, MAGENTA), `magenta, where the canvas showed it: ${magentaNow}`).toBe(true);
+    expect(is(cyanNow, CYAN), `cyan, where the canvas showed it: ${cyanNow}`).toBe(true);
+    expect(is(magentaBefore, MAGENTA), `magenta's place before the move: ${magentaBefore}`).toBe(false);
+    expect(is(cyanBefore, CYAN), `cyan's place before the move: ${cyanBefore}`).toBe(false);
+  });
+
+  test('a group leaves the main photo out with a notice, lines up as one block, and is deleted and brought back together', async ({ page }) => {
+    const { token } = await createEmbedSession();
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await cards(page).first().click();
+    const editor = page.getByRole('dialog', { name: 'Canvas editor' });
+    await expect(editor).toBeVisible();
+    await expect.poll(async () => (await liveCanvas(page))?.photo ?? null).not.toBeNull();
+    const live = async () => (await liveCanvas(page))!;
+
+    await editor.getByRole('button', { name: /^Text$/i }).first().click();
+    await editor.getByRole('button', { name: /Add New Text/i }).click();
+    await expect.poll(async () => (await live()).items.length).toBe(1);
+    await editor.getByRole('button', { name: /^Uploads$/i }).first().click();
+    await editor.locator('input[type="file"]').first().setInputFiles({ name: 'magenta.png', mimeType: 'image/png', buffer: solidPng(600, 600, [255, 0, 255]) });
+    await expect.poll(async () => (await live()).items.length).toBe(2);
+    await page.waitForTimeout(400);
+    // The image lands over the text's line: moved down, each can be clicked on its own.
+    await dragByHand(page, (await live()).items[1].at, { x: -60, y: 110 });
+    await page.waitForTimeout(300);
+
+    const apart = await live();
+    await clickByHand(page, apart.items[0].at);
+    await clickByHand(page, apart.items[1].at, { shift: true });
+    await expect.poll(async () => (await live()).selected).toEqual(['text', 'image']);
+
+    // Shift + click on the main photo, clear of both items: it stays out, the pair stays, and the editor says why.
+    await clickByHand(page, { x: apart.print.left + 150 * apart.print.zoom, y: apart.print.top + 300 * apart.print.zoom }, { shift: true });
+    // The toast itself: the same words are also in the page's hidden announcer for screen readers.
+    await expect(page.getByTestId('toast').filter({ hasText: 'Select the main photo on its own.' })).toBeVisible();
+    expect((await live()).selected).toEqual(['text', 'image']);
+
+    // A Position button takes the box round both to that edge of the page; they keep their arrangement.
+    const panel = editor.getByRole('group', { name: 'Selected items' });
+    const gap = apart.items[1].box.left - apart.items[0].box.left;
+    await panel.locator('button[title="Left"]').click();
+    await expect.poll(async () => Math.abs((await live()).selection?.box.left ?? 99)).toBeLessThan(0.3);
+    await panel.locator('button[title="Top"]').click();
+    await expect.poll(async () => Math.abs((await live()).selection?.box.top ?? 99)).toBeLessThan(0.3);
+    const linedUp = await live();
+    expect(linedUp.selected).toEqual(['text', 'image']);
+    expect(Math.abs(linedUp.items[1].box.left - linedUp.items[0].box.left - gap)).toBeLessThan(0.3);
+
+    // Delete takes both; one Undo brings both back.
+    await editor.getByRole('button', { name: 'Delete selected items' }).click();
+    await expect.poll(async () => (await live()).items.length).toBe(0);
+    await editor.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(async () => (await live()).items.map((i) => i.kind)).toEqual(['text', 'image']);
     await editor.getByRole('button', { name: 'Close editor' }).click();
   });
 

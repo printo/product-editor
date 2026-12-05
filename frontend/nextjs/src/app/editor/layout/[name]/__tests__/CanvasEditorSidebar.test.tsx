@@ -342,3 +342,56 @@ describe('addedPhotoBox — a photo added on top keeps its own shape', () => {
     expect(addedPhotoBox(0, 0, 1200, 1800)).toEqual({ width: 30, height: 30 });
   });
 });
+
+// Several items selected together on the canvas (Shift + click): the sidebar
+// shows the group in place of one item's settings. It can be lined up as a
+// block and deleted; it has no size, zoom or rotation controls.
+describe('CanvasEditorSidebar — several items selected together', () => {
+  const sticker = (id: string): Overlay => ({
+    id, type: 'image', source: 'icon', src: `https://api.iconify.design/mdi/${id}.svg`, label: id,
+    x: 10, y: 20, width: 30, height: 15, rotation: 0, opacity: 1,
+  });
+  const group = (overrides: Partial<CanvasEditorSidebarProps> = {}) => setup(
+    [sticker('heart'), sticker('star'), sticker('sun')], { type: 'canvas', index: -1 }, undefined,
+    { selectedGroupIds: ['heart', 'sun'], onGroupAlign: jest.fn(), onGroupDelete: jest.fn(), ...overrides },
+  );
+
+  it('says how many, and shows no settings of the main photo or of one item', () => {
+    group();
+    const panel = screen.getByRole('group', { name: 'Selected items' });
+    expect(panel).toHaveTextContent('2 items selected');
+    expect(panel).toHaveTextContent('To resize or turn an item, select it on its own.');
+    // The main photo's Fit / Cover, alignment and zoom are not offered for a group.
+    expect(screen.queryByText('Image Alignment')).toBeNull();
+    expect(screen.queryByText('Zoom')).toBeNull();
+    expect(screen.queryByLabelText('Rotation in degrees')).toBeNull();
+  });
+
+  it('each Position button lines the group up as one block', () => {
+    const props = group();
+    const panel = screen.getByRole('group', { name: 'Selected items' });
+    for (const [title, key] of [['Left', 'left'], ['Center', 'center'], ['Right', 'right'], ['Top', 'top'], ['Middle', 'middle'], ['Bottom', 'bottom']]) {
+      fireEvent.click(panel.querySelector(`button[title="${title}"]`) as HTMLButtonElement);
+      expect(props.onGroupAlign).toHaveBeenLastCalledWith(key);
+    }
+    expect(props.onGroupAlign).toHaveBeenCalledTimes(6);
+    // One item's own alignment is not what was called.
+    expect(props.handleOverlayAlign).not.toHaveBeenCalled();
+    expect(props.handleAlign).not.toHaveBeenCalled();
+  });
+
+  it('Delete removes the group, not one item', () => {
+    const props = group();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selected items' }));
+    expect(props.onGroupDelete).toHaveBeenCalledTimes(1);
+    expect(props.debouncedRender).not.toHaveBeenCalled();
+  });
+
+  it('with no group the panel is not there and the main photo has its settings', () => {
+    setup([sticker('heart'), sticker('star')], { type: 'frame', index: 0 });
+    expect(screen.queryByRole('group', { name: 'Selected items' })).toBeNull();
+    expect(screen.getByText('Image Alignment')).toBeInTheDocument();
+    expect(screen.getByText('Zoom')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rotation in degrees')).toBeInTheDocument();
+  });
+});

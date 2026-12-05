@@ -15,7 +15,10 @@ import { type LayerSelection } from './LayersPanel';
 // Type-only import: erased at compile time, zero bundle impact
 import type { FabricEditorHandle } from './FabricEditor';
 import { CanvasEditorSidebar } from './CanvasEditorSidebar';
-import { TextRemovedToast } from './EditorNotices';
+import { GroupRefusedToast, TextRemovedToast } from './EditorNotices';
+import {
+  groupAlignShift, groupIndices, placesOf, shiftOverlays, type GroupBox, type GroupRefusal, type OverlayId,
+} from './group-selection';
 import { alignOverlay, isLostLocalImage, type OverlayAlignment } from './editor-utils';
 import { markEditedTemplateOverlays } from './layout-template';
 import type { ServerHeicConverter } from '@/lib/heic-convert';
@@ -70,6 +73,13 @@ export interface CanvasEditorModalProps {
   textRemovals?: number;
 }
 
+// ─── Items selected together ─────────────────────────────────────────────────
+
+type GroupState = { ids: OverlayId[]; box: GroupBox | null };
+const NO_GROUP: GroupState = { ids: [], box: null };
+const sameBox = (a: GroupBox | null, b: GroupBox | null): boolean =>
+  a === b || (!!a && !!b && (['left', 'top', 'width', 'height'] as const).every(k => Math.abs(a[k] - b[k]) < 0.01));
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function CanvasEditorModal({
@@ -95,6 +105,14 @@ export function CanvasEditorModal({
     const lostIdx = editingCanvas.overlays.findIndex(isLostLocalImage);
     return lostIdx >= 0 ? { type: 'image', index: lostIdx } : { type: 'frame', index: 0 };
   });
+  // Items selected together on the canvas (Shift + click, Shift + drag a
+  // box; group-selection.ts) and the box round them. Held by id, so a reorder
+  // or a delete in Layers cannot leave it naming another item. While there is
+  // such a group nothing single is selected: selectedLayer is the page.
+  const [group, setGroup] = useState<GroupState>(NO_GROUP);
+  const groupIdxs = groupIndices(editingCanvas.overlays, group.ids);
+  if (group.ids.length > 0 && groupIdxs.length < 2) setGroup(NO_GROUP);
+  const [groupRefused, setGroupRefused] = useState<{ what: Exclude<GroupRefusal, 'other'> | null; count: number }>({ what: null, count: 0 });
   // The count when this editor opened: anything above it was removed here.
   const [removalsAtOpen] = useState(textRemovals);
   const [undoCount, setUndoCount] = useState(0);
@@ -313,6 +331,47 @@ export function CanvasEditorModal({
     debouncedRender({ ...editingCanvas, overlays: newOverlays });
   };
 
+  // ── Items selected together ───────────────────────────────────────────────
+  const handleGroupSelect = useCallback((ids: OverlayId[], box: GroupBox | null) => {
+    setGroup(prev => (
+      prev.ids.length === ids.length && prev.ids.every((id, i) => id === ids[i]) && sameBox(prev.box, box)
+        ? prev
+        : (ids.length >= 2 ? { ids, box } : NO_GROUP)
+    ));
+    if (ids.length >= 2) setSelectedLayer(prev => (prev.type === 'canvas' ? prev : { type: 'canvas', index: -1 }));
+  }, []);
+
+  const handleGroupRefused = useCallback((what: Exclude<GroupRefusal, 'other'>) => {
+    setGroupRefused(prev => ({ what, count: prev.count + 1 }));
+  }, []);
+
+  // Whatever the sidebar selects is one thing, so it lets go of a group.
+  const selectFromSidebar: React.Dispatch<React.SetStateAction<LayerSelection>> = useCallback(next => {
+    setGroup(NO_GROUP);
+    setSelectedLayer(next);
+  }, []);
+
+  // A Position button moves the group as one block: its box to that edge of
+  // the page (or the middle), every item by the same distance.
+  const handleGroupAlign = (alignment: OverlayAlignment) => {
+    if (!editingCanvas || groupIdxs.length < 2 || !group.box) return;
+    const { dx, dy } = groupAlignShift(group.box, alignment);
+    pushUndo(editingCanvas);
+    debouncedRender({
+      ...editingCanvas,
+      overlays: shiftOverlays(editingCanvas.overlays, placesOf(editingCanvas.overlays, groupIdxs), dx, dy),
+    });
+  };
+
+  const handleGroupDelete = () => {
+    if (!editingCanvas || groupIdxs.length < 2) return;
+    const gone = new Set(groupIdxs);
+    pushUndo(editingCanvas, true);
+    debouncedRender({ ...editingCanvas, overlays: editingCanvas.overlays.filter((_, i) => !gone.has(i)) });
+    setGroup(NO_GROUP);
+    setSelectedLayer({ type: 'frame', index: 0 });
+  };
+
   // ── Fabric canvas change handler ──────────────────────────────────────────
   const handleFabricChange = useCallback((updated: CanvasItem) => {
     pushUndo(editingCanvas, true);
@@ -404,6 +463,8 @@ export function CanvasEditorModal({
       aria-label="Canvas editor"
     >
       <TextRemovedToast removals={textRemovals} />
+      <GroupRefusedToast what={groupRefused.what} count={groupRefused.count}
+        onDismiss={() => setGroupRefused(prev => ({ ...prev, what: null }))} />
       {/* Workspace — Fabric.js editor */}
       <div className="flex-1 bg-slate-100 flex flex-col overflow-hidden relative">
 
@@ -498,6 +559,9 @@ export function CanvasEditorModal({
           canvasWidth={layout?.canvas?.width}
           canvasHeight={layout?.canvas?.height}
           onPinchTransform={(fIdx, updates) => handleUpdateTransform(fIdx, updates)}
+          selectedGroup={group.ids}
+          onGroupSelect={handleGroupSelect}
+          onGroupRefused={handleGroupRefused}
         />
       </div>
 
@@ -507,7 +571,10 @@ export function CanvasEditorModal({
         editingCanvas={editingCanvas}
         layout={layout}
         selectedLayer={selectedLayer}
-        setSelectedLayer={setSelectedLayer}
+        setSelectedLayer={selectFromSidebar}
+        selectedGroupIds={groupIdxs.length >= 2 ? group.ids : undefined}
+        onGroupAlign={handleGroupAlign}
+        onGroupDelete={handleGroupDelete}
         handleAlign={handleAlign}
         handleOverlayAlign={handleOverlayAlign}
         handleUpdateTransform={handleUpdateTransform}

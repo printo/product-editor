@@ -15,7 +15,7 @@ import { resolveMaskSlots } from '@/lib/mask-slots';
 import { seeThroughPrintBoxPx, transparentBackground, windowGuidesPx, wrapGuidesPx, type PxRect } from '@/lib/print-sheet';
 import { computePinch, pointerDistance, pointerMidpoint, type PinchStart } from './pinch-utils';
 import {
-  Canvas, FabricImage, Textbox, Point, Path,
+  ActiveSelection, Canvas, FabricImage, Textbox, Point, Path,
   Rect,
   Ellipse,
   Shadow,
@@ -45,6 +45,10 @@ import {
   updateRelativeClipPath,
 } from '@/lib/fabric-utils';
 import { endAbandonedGesture, objectInHand } from '@/lib/fabric-gesture';
+import {
+  groupIndices, groupRefusal, placesOf, shiftOverlays, splitGroupMembers,
+  type GroupBox, type GroupRefusal, type OverlayId,
+} from './group-selection';
 import { makeCutAwayShade } from './frame-cut-shade';
 
 // ─── Handle type exposed to parent ──────────────────────────────────────────
@@ -82,6 +86,14 @@ interface FabricEditorProps {
   /** Two-finger pinch commits a frame scale+pan through this (Phase 3 —
    *  mobile). Wired by CanvasEditorModal to handleUpdateTransform. */
   onPinchTransform?: (frameIdx: number, updates: { scale: number; x: number; y: number }) => void;
+  /** The items selected together (group-selection.ts), by id; empty or
+   *  absent when there is no such group. The canvas follows it. */
+  selectedGroup?: readonly OverlayId[];
+  /** The customer selected several items together on the canvas, changed
+   *  which, or let go of them (an empty list). `box` is the box round them. */
+  onGroupSelect?: (ids: OverlayId[], box: GroupBox | null) => void;
+  /** A Shift + click landed on something that cannot be in a group. */
+  onGroupRefused?: (what: Exclude<GroupRefusal, 'other'>) => void;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -165,6 +177,34 @@ function guideOutline(
     ? new Ellipse({ ...base, rx: w / 2, ry: h / 2 })
     : new Rect({ ...base, width: w, height: h, rx: r, ry: r });
 }
+
+// ─── Several items selected together ─────────────────────────────────────────
+
+// A group is moved, lined up and deleted, never resized or turned
+// (group-selection.ts): it has no handles, and the locks are there for any
+// way of scaling or turning that needs none.
+const GROUP_LOOK = {
+  hasControls: false,
+  lockRotation: true, lockScalingX: true, lockScalingY: true, lockSkewingX: true, lockSkewingY: true,
+  borderColor: '#6366f1', borderDashArray: [6, 4],
+};
+
+/** The selection of several items, when that is what is selected. */
+function activeGroup(fc: Canvas): ActiveSelection | null {
+  const active = fc.getActiveObject();
+  return active instanceof ActiveSelection ? active : null;
+}
+
+/** Which items of the design a group holds, bottom to top. */
+function groupMemberIndices(group: ActiveSelection): number[] {
+  return group.getObjects()
+    .map(o => o.__overlayIdx)
+    .filter((idx): idx is number => typeof idx === 'number')
+    .sort((a, b) => a - b);
+}
+
+const isPress = (e: Event | undefined): boolean =>
+  e?.type === 'mousedown' || e?.type === 'touchstart' || e?.type === 'pointerdown';
 
 // ─── Interactive shape controls styling ──────────────────────────────────────
 
@@ -294,6 +334,9 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   canvasWidth,
   canvasHeight,
   onPinchTransform,
+  selectedGroup,
+  onGroupSelect,
+  onGroupRefused,
 }, ref) {
   const canvasElRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -499,6 +542,61 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   const onLayerSelectRef = useRef(onLayerSelect);
   useEffect(() => { onCanvasChangeRef.current = onCanvasChange; }, [onCanvasChange]);
   useEffect(() => { onLayerSelectRef.current = onLayerSelect; }, [onLayerSelect]);
+  const onGroupSelectRef = useRef(onGroupSelect);
+  const onGroupRefusedRef = useRef(onGroupRefused);
+  useEffect(() => { onGroupSelectRef.current = onGroupSelect; }, [onGroupSelect]);
+  useEffect(() => { onGroupRefusedRef.current = onGroupRefused; }, [onGroupRefused]);
+
+  // ── Several items selected together (group-selection.ts) ──────────────────
+  // Where a group and each of its items stood when the group was last formed
+  // from the saved design. A move is saved as the distance the group has gone
+  // from there, added to each item's place.
+  const groupAnchorRef = useRef<{ left: number; top: number; at: Map<number, { x: number; y: number }> } | null>(null);
+
+  /** Tells the sidebar which items are selected together and the box round them (none: an empty list). */
+  const reportGroup = useCallback((group: ActiveSelection | null) => {
+    if (!group) {
+      onGroupSelectRef.current?.([], null);
+      return;
+    }
+    const overlays = editingCanvasRef.current.overlays;
+    const ids = groupMemberIndices(group)
+      .map(idx => overlays[idx]?.id)
+      .filter((id): id is OverlayId => id !== undefined);
+    const box = group.getBoundingRect();
+    onGroupSelectRef.current?.(ids, {
+      left: (box.left / canvasW) * 100, top: (box.top / canvasH) * 100,
+      width: (box.width / canvasW) * 100, height: (box.height / canvasH) * 100,
+    });
+  }, [canvasW, canvasH]);
+
+  /** Gives a group its look and notes where it and its items stand in the saved design. */
+  const holdGroup = useCallback((group: ActiveSelection) => {
+    group.set(GROUP_LOOK);
+    group.setCoords();
+    groupAnchorRef.current = {
+      left: group.left, top: group.top,
+      at: placesOf(editingCanvasRef.current.overlays, groupMemberIndices(group)),
+    };
+  }, []);
+
+  /**
+   * Selects these items together, or nothing when fewer than two of them are
+   * on the canvas. Quietly: no selection event, so the sidebar is told only
+   * by whoever calls this.
+   */
+  const formGroup = useCallback((fc: Canvas, indices: readonly number[]): ActiveSelection | null => {
+    fc._discardActiveObject();
+    groupAnchorRef.current = null;
+    const members = indices
+      .map(idx => fc.getObjects().find(o => o.__overlayIdx === idx))
+      .filter((o): o is FabricObject => !!o);
+    if (members.length < 2) return null;
+    const group = new ActiveSelection(members, { canvas: fc });
+    fc._setActiveObject(group);
+    holdGroup(group);
+    return group;
+  }, [holdGroup]);
 
   // ── Initialize Fabric canvas ──────────────────────────────────────────────
 
@@ -786,13 +884,24 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // same instant it starts a drag with the first, which is not a hold.
       const inHand = gestureActiveRef.current ? null : objectInHand(fc);
 
+      // Items selected together are held by their group in the group's own
+      // coordinates, so the saved places cannot be written onto them as they
+      // stand. A group under the pointer (pressed, or being moved) is left
+      // alone like any object in the hand: the release saves it and runs this
+      // again. Any other group is let go of, its items take the saved design,
+      // and the same items are selected together again below.
+      const group = activeGroup(fc);
+      const groupHeld = !!group && fc._currentTransform?.target === group;
+      const regroup = group && !groupHeld ? groupMemberIndices(group) : null;
+      if (regroup) fc._discardActiveObject();
+
       const overlayObjs = objs
         .filter((o: any) => typeof o.__overlayIdx === 'number')
         .sort((a: any, b: any) => a.__overlayIdx - b.__overlayIdx);
 
       editingCanvas.overlays.forEach((overlay, idx) => {
         const obj = overlayObjs.find((o: any) => o.__overlayIdx === idx);
-        if (obj && obj !== inHand) {
+        if (obj && obj !== inHand && !(groupHeld && obj.group === group)) {
           applyOverlayToObject(obj, overlay, canvasW, canvasH);
           obj.setCoords();
         }
@@ -908,6 +1017,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         }
       });
 
+      if (regroup) reportGroup(formGroup(fc, regroup));
+
       fc.requestRenderAll();
       return;
     }
@@ -918,6 +1029,10 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     wrapTimersRef.current.forEach(clearTimeout);
     wrapTimersRef.current.clear();
 
+    // A group is let go of quietly: the same items are selected together
+    // again once the canvas is rebuilt, and the sidebar keeps showing them.
+    if (activeGroup(fc)) fc._discardActiveObject();
+    groupAnchorRef.current = null;
     fc.getObjects().forEach(o => fc.remove(o));
     fc.discardActiveObject();
     fc.backgroundColor = 'transparent';
@@ -1375,8 +1490,13 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // The photo, never the fill, guide or bleed layer that shares its
       // print area's index (objectForLayer).
       const objs = fc.getObjects();
-      let targetObj = objectForLayer(objs, selectedLayer);
-      if (!targetObj && editingCanvas.frames.length === 1 && editingCanvas.overlays.length === 0) {
+      // Items that were selected together are selected together again.
+      // When they no longer can be (one was deleted), the sidebar is told.
+      const wanted = groupIndices(editingCanvas.overlays, selectedGroup ?? []);
+      const regrouped = wanted.length > 0 ? formGroup(fc, wanted) : null;
+      if ((selectedGroup?.length ?? 0) > 0) reportGroup(regrouped);
+      let targetObj = regrouped ? undefined : objectForLayer(objs, selectedLayer);
+      if (!regrouped && !targetObj && editingCanvas.frames.length === 1 && editingCanvas.overlays.length === 0) {
         targetObj = objectForLayer(objs, { type: 'frame', index: 0 });
         if (targetObj) onLayerSelect({ type: 'frame', index: 0 });
       }
@@ -1399,6 +1519,24 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     fc.requestRenderAll();
   }, [viewZoom, canvasW, canvasH, containerSize]);
 
+  // ── The canvas follows the sidebar's group ────────────────────────────────
+  // The sidebar let go of the group (a Layers row picked, an item added), or
+  // its items changed places in the list: select what it names now. A group
+  // the customer makes on the canvas is reported up first and comes back
+  // here as the same items, so this then has nothing to do. Declared after
+  // the effect above that draws the design, so it sees the canvas up to date.
+  const wantedGroupKey = groupIndices(editingCanvas.overlays, selectedGroup ?? []).join(',');
+  useEffect(() => {
+    const fc = fabricRef.current;
+    if (!fc) return;
+    const group = activeGroup(fc);
+    if ((group ? groupMemberIndices(group).join(',') : '') === wantedGroupKey) return;
+    // Under the pointer: the release reports what it holds.
+    if (group && fc._currentTransform?.target === group) return;
+    formGroup(fc, wantedGroupKey ? wantedGroupKey.split(',').map(Number) : []);
+    fc.requestRenderAll();
+  }, [wantedGroupKey, formGroup]);
+
   useEffect(() => {
     const fc = fabricRef.current;
     if (!fc) return;
@@ -1408,6 +1546,23 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // abandoned single-finger drag must not clobber the gesture result.
       if (gestureActiveRef.current) return;
       const target = e.target as FabricObject;
+      if (target instanceof ActiveSelection) {
+        // Several items moved together: the distance the group has gone since
+        // it was formed from the saved design, added to each item's saved
+        // place. Nothing else about an item changes (group-selection.ts).
+        setIsTransforming(false);
+        const anchor = groupAnchorRef.current;
+        if (!anchor) return;
+        const design = editingCanvasRef.current;
+        const moved = shiftOverlays(
+          design.overlays, anchor.at,
+          ((target.left - anchor.left) / canvasW) * 100, ((target.top - anchor.top) / canvasH) * 100,
+        );
+        if (moved.some((o, i) => o.x !== design.overlays[i].x || o.y !== design.overlays[i].y)) {
+          onCanvasChangeRef.current({ ...design, overlays: moved });
+        }
+        return;
+      }
       if (!target || !target.__fabricEditor) return;
       const type = target.__fabricEditor as string;
       const current = editingCanvasRef.current;
@@ -1472,15 +1627,52 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       }
     };
 
-    const handleSelection = (e: any) => {
-      const selected = e.selected?.[0];
+    const handleSelection = (e: { e?: Event; selected?: FabricObject[] } = {}) => {
+      // Several items selected together (Shift + click, Shift + drag a box):
+      // only items that can be moved across the page stay in the group.
+      const formed = activeGroup(fc);
+      if (formed) {
+        const overlays = editingCanvasRef.current.overlays;
+        const { keep, drop } = splitGroupMembers(formed.getObjects(), overlays);
+        if (drop.length > 0) {
+          // Said only when a click asked for it. A drag box, and a click made
+          // while the main photo happened to be the selected one, leave it out
+          // without a word.
+          const asked = isPress(e.e) ? drop.find(o => e.selected?.includes(o)) : undefined;
+          const why = asked ? groupRefusal(asked, overlays) : null;
+          if (why === 'mainPhoto' || why === 'artwork') onGroupRefusedRef.current?.(why);
+          if (keep.length >= 2) {
+            formed.remove(...drop);
+          } else {
+            // Nothing left to hold together: the one item that may be in a
+            // group stays selected, else whatever was selected before.
+            const stay = keep[0] ?? formed.getObjects().find(o => !e.selected?.includes(o)) ?? drop[0];
+            fc._discardActiveObject();
+            if (stay) fc._setActiveObject(stay);
+          }
+          fc.requestRenderAll();
+        }
+      }
+      const group = activeGroup(fc);
+      if (group) {
+        holdGroup(group);
+        reportGroup(group);
+        return;
+      }
+      groupAnchorRef.current = null;
+      reportGroup(null);
+
+      const selected = fc.getActiveObject();
       if (!selected || !selected.__fabricEditor) {
         if (suppressSelectionEventsRef.current) return;
         onLayerSelect({ type: 'canvas', index: -1 }); return;
       }
       const type = selected.__fabricEditor;
-      if (type === 'frame') onLayerSelectRef.current({ type: 'frame', index: selected.__frameIdx });
-      else if (['text', 'shape', 'image'].includes(type)) onLayerSelectRef.current({ type, index: selected.__overlayIdx });
+      if (type === 'frame' && typeof selected.__frameIdx === 'number') {
+        onLayerSelectRef.current({ type: 'frame', index: selected.__frameIdx });
+      } else if ((type === 'text' || type === 'shape' || type === 'image') && typeof selected.__overlayIdx === 'number') {
+        onLayerSelectRef.current({ type, index: selected.__overlayIdx });
+      }
     };
 
     const handleTextChanged = (e: any) => {

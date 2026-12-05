@@ -47,6 +47,19 @@ describe('LayersPanel', () => {
       selected={null} onSelect={jest.fn()} onDeleteOverlay={jest.fn()} onReorderOverlays={jest.fn()} onMakeMainPhoto={onMakeMainPhoto} />,
   );
 
+  it('lights every row of items selected together, and no other', () => {
+    render(
+      <LayersPanel editingCanvas={{ id: 0, frames: [frame], overlays: [local('a'), local('b'), local('c')], bgColor: '#fff', paperColor: '#fff', dataUrl: null }}
+        selected={{ type: 'canvas', index: -1 }} selectedIds={['a', 'c']}
+        onSelect={jest.fn()} onDeleteOverlay={jest.fn()} onReorderOverlays={jest.fn()} />,
+    );
+    const lit = (name: string) => screen.getByText(name).closest('div[class*="group"]')?.getAttribute('aria-current');
+    expect(lit('Extra image 1')).toBe('true');
+    expect(lit('Extra image 2')).toBeNull();
+    expect(lit('Extra image 3')).toBe('true');
+    expect(lit('Main photo')).toBeNull();
+  });
+
   it('the Main photo row has no buttons of its own: no up-arrow, no trash', () => {
     panel({ overlays: [local('a'), local('b')] }, jest.fn());
     expect(screen.queryByTitle('Make an extra image')).toBeNull();
