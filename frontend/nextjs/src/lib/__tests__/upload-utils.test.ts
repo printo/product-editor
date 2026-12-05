@@ -193,3 +193,46 @@ describe('order_id propagation on complete', () => {
     expect(completeBodies).toEqual([{}]);
   });
 });
+
+describe('a photo uploaded in the background and asked for again', () => {
+  it('a second call while the first is running joins it: one init, one result, progress ends at 1', async () => {
+    const file = makeFile('joined.jpg', CHUNK * 2);
+    const calls = mockFetch(happyRoute('u-join'));
+    const progress: number[] = [];
+
+    const first = uploadFile(file, '/api', () => ({}));
+    const second = uploadFile(file, '/api', () => ({}), (f) => progress.push(f));
+    const [a, b] = await Promise.all([first, second]);
+
+    expect(a).toEqual(b);
+    expect(a.uploadId).toBe('u-join');
+    expect(calls.filter(c => c.url.endsWith('/upload/init'))).toHaveLength(1);
+    expect(calls.filter(c => c.url.endsWith('/complete'))).toHaveLength(1);
+    expect(progress[progress.length - 1]).toBe(1);
+  });
+
+  it('when the shared upload fails both calls fail, and a later call starts again from where it stopped', async () => {
+    const file = makeFile('shared-fail.jpg', CHUNK * 2);
+    let fail = true;
+    const calls = mockFetch((url) => {
+      if (url.endsWith('/upload/init')) return { status: 200, body: { upload_id: 'u-sf', chunk_size: CHUNK } };
+      if (url.includes('/chunk?index=1') && fail) return { status: 400, body: { detail: 'boom' } };
+      if (url.includes('/chunk?index=')) return { status: 200, body: {} };
+      if (url.endsWith('/complete')) return { status: 200, body: { file_path: '/u/sf.jpg', filename: 'shared-fail.jpg' } };
+      return undefined;
+    });
+
+    const results = await Promise.allSettled([
+      uploadFile(file, '/api', () => ({})),
+      uploadFile(file, '/api', () => ({})),
+    ]);
+    expect(results.map(r => r.status)).toEqual(['rejected', 'rejected']);
+
+    fail = false;
+    calls.length = 0;
+    const result = await uploadFile(file, '/api', () => ({}));
+    expect(result.uploadId).toBe('u-sf');
+    expect(calls.filter(c => c.url.endsWith('/upload/init'))).toHaveLength(0);
+    expect(calls.some(c => c.url.includes('/chunk?index=0'))).toBe(false);
+  });
+});

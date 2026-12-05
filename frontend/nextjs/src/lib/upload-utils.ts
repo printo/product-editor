@@ -145,6 +145,8 @@ interface UploadSession {
   result?: UploadResult;
 }
 const uploadSessions = new WeakMap<File, UploadSession>();
+/** The upload of a File that is under way, so a second caller joins it. */
+const uploadsRunning = new WeakMap<File, Promise<UploadResult>>();
 
 /** Marker error for a staging session the server no longer knows about
  *  (GC'd after 24 h, or a restarted backend) — restart the file once. */
@@ -163,7 +165,31 @@ class UploadSessionLostError extends Error {}
  * silently routes the file into the shared `_no_order` bucket, which is
  * undiscoverable by per-order DPDP erasure.
  */
-export async function uploadFile(
+export function uploadFile(
+  file: File,
+  apiBase: string,
+  getHeaders: () => Record<string, string>,
+  onProgress?: (fraction: number) => void,
+  orderId?: string,
+): Promise<UploadResult> {
+  // A photo may be uploaded in the background as it is added (server-copy.ts)
+  // and then asked for again by the submit: that second call joins the first
+  // instead of racing it over the same staging session.
+  const running = uploadsRunning.get(file);
+  if (running) {
+    return running.then((result) => {
+      onProgress?.(1);
+      return result;
+    });
+  }
+  const started = uploadFileWithRestart(file, apiBase, getHeaders, onProgress, orderId);
+  uploadsRunning.set(file, started);
+  const clear = () => { if (uploadsRunning.get(file) === started) uploadsRunning.delete(file); };
+  started.then(clear, clear);
+  return started;
+}
+
+async function uploadFileWithRestart(
   file: File,
   apiBase: string,
   getHeaders: () => Record<string, string>,

@@ -1,0 +1,241 @@
+/**
+ * The whole editor page keeping a copy of each photo on our server as it is
+ * added, and bringing a photo back from that copy when the browser's own store
+ * has lost it (lib/server-copy.ts). FakeBackend plays our server. The store is
+ * stubbed to read back empty to play the device that cleared it. Same stubs as
+ * the characterization suite; timers are real.
+ */
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { FakeBackend, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
+
+jest.setTimeout(30000);
+
+const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), prefetch: jest.fn() };
+let mockParams = { name: 'test_4x6' };
+jest.mock('next/navigation', () => ({
+  useParams: () => mockParams,
+  useRouter: () => mockRouter,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  usePathname: () => window.location.pathname,
+}));
+let mockSession: { data: unknown; status: string } = { data: null, status: 'unauthenticated' };
+jest.mock('next-auth/react', () => ({
+  useSession: () => mockSession,
+  signOut: jest.fn(),
+  SessionProvider: ({ children }: { children: unknown }) => children,
+}));
+jest.mock('@/app/editor/layout/[name]/fabric-renderer', () => ({
+  renderCanvas: jest.fn(async () => 'data:image/png;base64,UFJFVklFVw=='),
+  calculateSmartCropOffsets: jest.fn(async () => ({ x: 0, y: 0 })),
+}));
+jest.mock('@/app/editor/layout/[name]/CanvasEditorModal', () => ({ CanvasEditorModal: () => null }));
+jest.mock('@/components/GoogleFontLinks', () => ({
+  ...jest.requireActual('@/components/GoogleFontLinks'),
+  GoogleFontLinks: () => null,
+}));
+const mockRememberImageSize = jest.fn();
+jest.mock('@/lib/image-utils', () => ({
+  getImageMetadata: jest.fn(async () => ({
+    width: 1200, height: 1800, orientation: 1,
+    element: { naturalWidth: 1200, naturalHeight: 1800, width: 1200, height: 1800 },
+  })),
+  getImageSize: jest.fn(async () => ({ width: 1200, height: 1800 })),
+  rememberImageSize: (...args: unknown[]) => mockRememberImageSize(...args),
+  detectJpegColorSpace: jest.fn(async () => null),
+  isImageComplete: jest.fn(async () => true),
+}));
+jest.mock('@/lib/ml-orientation', () => ({ detectFileOrientation: jest.fn(async () => 'no-rotate') }));
+jest.mock('@/lib/heic-convert', () => ({
+  convertHeicFileIfNeeded: jest.fn(async (f: File) => f),
+  convertAndPartitionFiles: jest.fn(async (files: File[]) => ({ accepted: files, warning: null })),
+  isHeicFile: () => false,
+  createServerHeicConverter: () => async (f: File) => f,
+}));
+jest.mock('@/lib/pdf-import', () => ({ pdfDerivedFiles: new WeakSet<File>() }));
+jest.mock('@/components/use-pdf-page-import', () => ({
+  usePdfPageImport: () => ({ expandPdfPages: async (files: File[]) => files, pdfPickerElement: null }),
+}));
+jest.mock('@/lib/zip-utils', () => ({
+  createZipFromDataUrls: jest.fn(async () => new Blob(['zip'])),
+  downloadBlob: jest.fn(),
+}));
+
+// The device: whether this page is one that clears what a frame saves, and
+// what its store gives back.
+let mockWantsCopies = true;
+let mockStoreEmpty = false;
+// Under Jest there is no IndexedDB, so the store would say it is not keeping
+// photos (which also switches the copies on); a device that keeps them says so.
+let mockStoreMode: 'durable' | 'memory' = 'durable';
+jest.mock('@/lib/server-copy', () => ({
+  ...jest.requireActual('@/lib/server-copy'),
+  wantsServerCopies: () => mockWantsCopies,
+}));
+jest.mock('@/lib/file-store', () => {
+  const actual = jest.requireActual('@/lib/file-store');
+  return {
+    ...actual,
+    getPersistenceMode: () => mockStoreMode,
+    getFilesForOrder: jest.fn(async (orderId: string) => (mockStoreEmpty ? new Map<string, File>() : actual.getFilesForOrder(orderId))),
+  };
+});
+
+const ORDER_ID = 'COPY-ORDER-1';
+const upload = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+type SavedDesign = {
+  photoCopies?: Record<string, { uploadId: string; width: number; height: number }>;
+  surfaces: Array<{ canvases: Array<{ frames: Array<{ fileId?: string; originalFile: unknown }> }> }>;
+};
+
+let backend: FakeBackend;
+const puts = () => backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').map(c => (c.body as { editor_state: SavedDesign }).editor_state);
+const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function photoInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"][multiple]');
+  if (!input) throw new Error('multi-photo file input not found');
+  return input;
+}
+
+async function addPhotos(names: string[]) {
+  await waitFor(() => photoInput());
+  await userEvent.setup().upload(photoInput(), names.map(makePhoto));
+  await waitFor(() => expect(cards()).toHaveLength(names.length));
+}
+
+async function submit() {
+  const user = userEvent.setup();
+  const save = screen.getByRole('button', { name: 'Save and continue' }) as HTMLButtonElement;
+  await waitFor(() => expect(save.disabled).toBe(false));
+  await user.click(save);
+  await screen.findByText('Ready to Submit?');
+  await user.click(screen.getAllByRole('checkbox').pop()!);
+  await user.click(screen.getByRole('button', { name: 'Yes, Proceed' }));
+}
+
+beforeEach(() => {
+  backend = new FakeBackend();
+  backend.editorInit = { order_id: ORDER_ID };
+  global.fetch = jest.fn(backend.fetch) as unknown as typeof fetch;
+  mockSession = { data: null, status: 'unauthenticated' };
+  mockParams = { name: LAYOUT_NAME };
+  mockWantsCopies = true;
+  mockStoreEmpty = false;
+  mockStoreMode = 'durable';
+  mockRememberImageSize.mockClear();
+  localStorage.clear();
+  setEditorUrl('embed');
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe('editor page — a copy of each photo on our server', () => {
+  it('uploads each photo as it is added, names the copies in the saved design, and the submit does not send them again', async () => {
+    renderEditor();
+    await addPhotos(['a.jpg', 'b.jpg']);
+
+    // Uploaded in the background, before anyone presses Save & Continue.
+    await waitFor(() => expect(backend.callsTo('upload/init', 'POST')).toHaveLength(2));
+    await waitFor(() => expect(backend.callsTo('upload/', 'POST').filter(c => c.path.endsWith('/complete'))).toHaveLength(2));
+
+    // The saved design names each copy by the id the photo goes by in it, with
+    // the original's size, and never a photo.
+    await waitFor(() => {
+      const saved = puts().pop();
+      expect(Object.keys(saved?.photoCopies ?? {})).toHaveLength(2);
+    }, { timeout: 8000 });
+    const saved = puts().pop()!;
+    const ids = saved.surfaces[0].canvases.map(c => c.frames[0].fileId!);
+    expect(ids.every(Boolean)).toBe(true);
+    expect(saved.photoCopies).toEqual({
+      [ids[0]]: { uploadId: upload(1), width: 1200, height: 1800 },
+      [ids[1]]: { uploadId: upload(2), width: 1200, height: 1800 },
+    });
+
+    // Save & Continue joins what was already sent: no second upload, and the
+    // render names the copies. The submit's own save leaves them out.
+    await submit();
+    await waitFor(() => expect(backend.callsTo('editor/render', 'POST')).toHaveLength(1), { timeout: 10000 });
+    expect(backend.callsTo('upload/init', 'POST')).toHaveLength(2);
+    const body = backend.callsTo('editor/render', 'POST')[0].body as {
+      canvases: Array<{ frames: Array<{ upload_id: string }> }>;
+      restore?: { editor_state: Record<string, unknown> };
+    };
+    expect(body.canvases.map(c => c.frames[0].upload_id)).toEqual([upload(1), upload(2)]);
+    expect(body.restore?.editor_state.photoCopies).toBeUndefined();
+    expect(backend.unexpected).toEqual([]);
+  });
+
+  it('keeps nothing on our server before the submit where the browser keeps its own photos', async () => {
+    mockWantsCopies = false;
+    renderEditor();
+    await addPhotos(['a.jpg']);
+    await sleep(1500);
+    expect(backend.callsTo('upload/init', 'POST')).toHaveLength(0);
+    await waitFor(() => expect(puts().length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(puts().every(s => s.photoCopies === undefined)).toBe(true);
+  });
+
+  it('a photo the device lost comes back from its copy, and the submit sends the copy without uploading', async () => {
+    mockStoreEmpty = true;
+    backend.savedEditorState = {
+      layoutName: LAYOUT_NAME, activeSurfaceKey: 'default', template: null,
+      surfaces: [{ key: 'default', globalFitMode: 'cover', canvases: [
+        { id: 0, frames: [{ id: 0, originalFile: null, fileId: 'f-1', fileName: 'a.jpg', fileSize: 4_000_000, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover', fillStyle: 'blur' }], overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null },
+        { id: 1, frames: [{ id: 0, originalFile: null, fileId: 'f-2', fileName: 'b.jpg', fileSize: 4_000_000, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover', fillStyle: 'blur' }], overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null },
+      ] }],
+      photoCopies: {
+        'f-1': { uploadId: upload(7), width: 4032, height: 3024 },
+        'f-2': { uploadId: upload(8), width: 3000, height: 2000 },
+      },
+    };
+    renderEditor();
+
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    await waitFor(() => expect(backend.callsTo('photos/', 'GET')).toHaveLength(2));
+    expect(backend.callsTo('photos/', 'GET').map(c => c.path)).toEqual([
+      `photos/${upload(7)}/preview`, `photos/${upload(8)}/preview`,
+    ]);
+    // Nothing is fetched from anywhere else, and each preview is recorded at the original's size.
+    expect(backend.callsTo('upload/from-url', 'POST')).toHaveLength(0);
+    expect(mockRememberImageSize.mock.calls.map(c => c.slice(1))).toEqual([[4032, 3024], [3000, 2000]]);
+    await waitFor(() => expect(screen.queryByText('Loading photo…')).toBeNull());
+    expect(screen.queryByText(/not on this device/)).toBeNull();
+
+    // The design keeps naming the copies, so the next time works as well.
+    await waitFor(() => expect(puts().length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(Object.keys(puts().pop()!.photoCopies ?? {}).sort()).toEqual(['f-1', 'f-2']);
+
+    await submit();
+    await waitFor(() => expect(backend.callsTo('editor/render', 'POST')).toHaveLength(1), { timeout: 10000 });
+    expect(backend.callsTo('upload/init', 'POST')).toHaveLength(0);
+    const body = backend.callsTo('editor/render', 'POST')[0].body as { canvases: Array<{ frames: Array<{ upload_id: string }> }> };
+    expect(body.canvases.map(c => c.frames[0].upload_id)).toEqual([upload(7), upload(8)]);
+    expect(backend.unexpected).toEqual([]);
+  });
+
+  it('a copy our server no longer holds leaves the card saying the photo is not on this device', async () => {
+    mockStoreEmpty = true;
+    backend.goneUploads.add(upload(7));
+    backend.savedEditorState = {
+      layoutName: LAYOUT_NAME, activeSurfaceKey: 'default', template: null,
+      surfaces: [{ key: 'default', globalFitMode: 'cover', canvases: [
+        { id: 0, frames: [{ id: 0, originalFile: null, fileId: 'f-1', fileName: 'a.jpg', fileSize: 4_000_000, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover', fillStyle: 'blur' }], overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null },
+      ] }],
+      photoCopies: { 'f-1': { uploadId: upload(7), width: 4032, height: 3024 } },
+    };
+    renderEditor();
+
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    await screen.findByText(/not on this device/);
+    // Asked once: a copy that is gone is not tried again, and the card is not
+    // sent to "tap to try again", which could never work.
+    await sleep(500);
+    expect(backend.callsTo('photos/', 'GET')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Couldn't load this photo/ })).toBeNull();
+  });
+});

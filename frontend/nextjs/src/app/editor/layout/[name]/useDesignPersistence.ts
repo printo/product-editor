@@ -10,6 +10,7 @@ import type { BookLayoutLike } from '@/lib/book-layout';
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import type { CalendarTheme, CalendarType } from '@/types/calendar';
 import { reportMissingPhotos } from '@/lib/missing-photos-report';
+import { parsePhotoCopies, serializePhotoCopies, type ServerCopy } from '@/lib/server-copy';
 import { reconcilePageCount } from './book-pages';
 import { MAX_SKELETON_CARDS, ORPHAN_FILE_MIN_AGE_MS, readCardCountHint, writeCardCountHint } from './editor-utils';
 import { renderCanvas as renderCanvasCore } from './fabric-renderer';
@@ -24,8 +25,12 @@ type Ref<T> = MutableRefObject<T>;
 export interface OwnRestore {
   /** A saved design of this order was applied and has at least one card. */
   hasCards: boolean;
-  /** Photos that design names which this browser does not hold. */
+  /** Photos that design names which this browser does not hold and our server
+   *  holds no copy of. */
   missingFileIds: string[];
+  /** Photos that design names which this browser does not hold but our server
+   *  holds a copy of (server-copy.ts). */
+  copies: Map<string, ServerCopy>;
   /** The order reference the saved design was restored from, if any. */
   restoredFrom: string | null;
   /** Put a design on screen (the embedding page's copy) exactly as our own
@@ -51,7 +56,7 @@ export function useAutosaveAndRestore({
   setGlobalFitMode, setGlobalBlurFill, getFileUrl, skipNextGenerateRef,
   isCalendarProduct, calendarTheme, setCalendarTheme, calendarType, setCalendarType, genzPalette, setGenzPalette,
   calendarCells, setCalendarCells, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPagesRef, setBookHiddenPages,
-  activeTemplateRef, setActiveTemplate, activeTemplateId = null, restoreFromParent,
+  activeTemplateRef, setActiveTemplate, activeTemplateId = null, restoreFromParent, restoreFromCopies,
 }: {
   layout: any;
   layoutLoading: boolean;
@@ -103,6 +108,10 @@ export function useAutosaveAndRestore({
    *  that embeds the editor for an earlier order's design (useParentRestore).
    *  Absent outside the embed. */
   restoreFromParent?: (own: OwnRestore) => Promise<void>;
+  /** Brings back photos this browser lost from the copies our server holds
+   *  (useParentRestore). Runs before the embedding page is asked for anything,
+   *  and does not wait for the photos. */
+  restoreFromCopies?: (copies: Map<string, ServerCopy>) => void;
 }) {
   // ── Restore placeholders ────────────────────────────────────────────────
   // `order_id` is written into the URL on first mount, so its presence at
@@ -233,13 +242,20 @@ export function useAutosaveAndRestore({
   // happened, even after the customer has deleted every card.
   const restoredFromRef = useRef<string | null>(null);
 
+  // The photos our server holds a copy of, by the id each goes by in the
+  // design (useServerPhotoCopies fills it, the restore seeds it). The autosave
+  // writes it into the design as `photoCopies` so a device whose store was
+  // cleared can still show them.
+  const photoCopiesRef = useRef(new Map<string, ServerCopy>());
+
   /** The design as the editor holds it right now, in the shape the server
    *  stores as `editor_state`. The autosave sends it as it is. The submit
    *  passes `fileIdOf`, so every photo in the snapshot carries the id the
    *  restore manifest lists it under, even one whose id had not reached the
    *  design yet. Values are read from refs, so a caller gets the latest state
-   *  whenever it calls. */
-  const buildEditorState = useCallback((fileIdOf?: FileIdOf): Record<string, any> => {
+   *  whenever it calls. `withCopies` adds the server copies of the photos
+   *  (`photoCopies`): the autosave wants them, the submit's manifest does not. */
+  const buildEditorState = useCallback((fileIdOf?: FileIdOf, withCopies = false): Record<string, any> => {
     const product = autosaveProductRef.current;
     // Read from refs so a debounced caller always uses the latest surface
     // data, even if other surfaces were updated while it waited.
@@ -284,6 +300,13 @@ export function useAutosaveAndRestore({
         })),
       };
     }
+    // Only the autosave names the copies: the restore manifest travels to the
+    // embedding company, which has no use for ids of uploads that are gone
+    // within days.
+    if (withCopies && photoCopiesRef.current.size) {
+      const copies = serializePhotoCopies(photoCopiesRef.current, collectFileIds(editorState));
+      if (Object.keys(copies).length) editorState.photoCopies = copies;
+    }
     return editorState;
   }, [layoutName, serializeCanvasState, bookHiddenPagesRef, surfaceStatesRef, activeSurfaceKeyRef, activeTemplateRef]);
 
@@ -305,7 +328,7 @@ export function useAutosaveAndRestore({
         // whose id has not been written into its frame yet is saved under the
         // id it is already known by, so the saved design never names a photo
         // by its file name alone.
-        const editorState = buildEditorState(file => fileIdByFileRef.current.get(file));
+        const editorState = buildEditorState(file => fileIdByFileRef.current.get(file), true);
 
         const res = await fetch(`${apiBase}/canvas-state/${orderId}/`, {
           method: 'PUT',
@@ -672,6 +695,7 @@ export function useAutosaveAndRestore({
       const own: OwnRestore = {
         hasCards: false,
         missingFileIds: [],
+        copies: new Map(),
         restoredFrom: null,
         applyDesign: (editorState, restoredFrom) => {
           const applied = applyDesign(editorState, new Map());
@@ -698,12 +722,20 @@ export function useAutosaveAndRestore({
             // current order.
             void pruneStaleOrders(restoreId);
             const fileMap = await getFilesForOrder(restoreId).catch(() => new Map<string, File>());
+            // Seeded before the design goes on screen, so a save made then
+            // still names every copy and none is uploaded a second time.
+            const savedCopies = parsePhotoCopies(editorState.photoCopies);
+            savedCopies.forEach((copy, id) => photoCopiesRef.current.set(id, copy));
             if (applyDesign(editorState, fileMap)) {
               restoredFromRef.current = typeof editorState.restoredFrom === 'string' ? editorState.restoredFrom : null;
               own.restoredFrom = restoredFromRef.current;
               own.hasCards = editorState.surfaces.some((s: { canvases?: unknown[] }) => (s.canvases?.length ?? 0) > 0);
               const namedIds = [...collectFileIds(editorState)];
-              own.missingFileIds = namedIds.filter(id => !fileMap.has(id));
+              const lost = namedIds.filter(id => !fileMap.has(id));
+              // A photo this browser lost but our server holds is brought back
+              // from the copy; the embedding page is asked only for the rest.
+              lost.filter(id => savedCopies.has(id)).forEach(id => own.copies.set(id, savedCopies.get(id)!));
+              own.missingFileIds = lost.filter(id => !savedCopies.has(id));
               // A design brought back from the embedding page holds stand-ins
               // that are never stored on the device, so only our own design
               // says something is wrong when its photos are gone.
@@ -721,6 +753,7 @@ export function useAutosaveAndRestore({
         } catch {
           // Restore failures are silent — user just starts fresh.
         }
+        if (own.copies.size) restoreFromCopies?.(own.copies);
         // Still inside the restore: autosave stays off until the embedding
         // page has answered (or been given up on), so an empty design is never
         // written over the one about to arrive.
@@ -746,7 +779,7 @@ export function useAutosaveAndRestore({
     if (orderId) writeCardCountHint(orderId, canvases.length);
   }, [canvases.length, orderId]);
 
-  return { restorePending, restoreSettled, restoreCount, isSaving, fileIdByFileRef, fileSaveInFlightRef, sessionFilesRef, deletedFileIdsRef, buildEditorState };
+  return { restorePending, restoreSettled, restoreCount, isSaving, fileIdByFileRef, fileSaveInFlightRef, sessionFilesRef, deletedFileIdsRef, buildEditorState, photoCopiesRef, scheduleAutosave };
 }
 
 /** Stores each photo the design uses in the browser's IndexedDB once, and
