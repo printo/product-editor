@@ -349,26 +349,42 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     }
   };
 
+  // Puts what the two fingers ask for now into the design.
+  const commitPinch = () => {
+    const pts = Array.from(activePointersRef.current.values());
+    const pinch = pinchRef.current;
+    if (pts.length < 2 || !pinch || !onPinchTransform) return;
+    const result = computePinch(
+      pinch.start,
+      { distance: pointerDistance(pts[0], pts[1]), midpoint: pointerMidpoint(pts[0], pts[1]) },
+      fabricRef.current?.getZoom() || viewZoom || 1,
+    );
+    onPinchTransform(pinch.frameIdx, result);
+  };
+
   const handlePinchPointerMove = (e: React.PointerEvent) => {
     if (!activePointersRef.current.has(e.pointerId)) return;
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!pinchRef.current || activePointersRef.current.size < 2 || !onPinchTransform) return;
+    // The pinch owns the photo: a drag Fabric started with the first finger
+    // must not run beside it (see the mouse:down handler).
+    const fc = fabricRef.current;
+    if (fc) endAbandonedGesture(fc);
     if (pinchRafRef.current != null) return; // one commit per animation frame
     pinchRafRef.current = requestAnimationFrame(() => {
       pinchRafRef.current = null;
-      const pts = Array.from(activePointersRef.current.values());
-      const pinch = pinchRef.current;
-      if (pts.length < 2 || !pinch) return;
-      const result = computePinch(
-        pinch.start,
-        { distance: pointerDistance(pts[0], pts[1]), midpoint: pointerMidpoint(pts[0], pts[1]) },
-        fabricRef.current?.getZoom() || viewZoom || 1,
-      );
-      onPinchTransform(pinch.frameIdx, result);
+      commitPinch();
     });
   };
 
   const endPinchPointer = (e: React.PointerEvent) => {
+    // The fingers' last move may still be waiting for its frame. Lifting
+    // first must not lose it: on a busy phone that can be the whole pinch.
+    if (pinchRef.current && pinchRafRef.current != null) {
+      cancelAnimationFrame(pinchRafRef.current);
+      pinchRafRef.current = null;
+      commitPinch();
+    }
     activePointersRef.current.delete(e.pointerId);
     if (activePointersRef.current.size < 2 && pinchRef.current) {
       pinchRef.current = null;
@@ -530,6 +546,13 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
     // ── #2 Native Pan with relativePan() (Alt/Cmd/Space+drag) ──────────────
     fc.on('mouse:down', (opt) => {
+      // Two fingers that land in the same instant reach Fabric as one touch
+      // after the pinch has begun, and it starts a drag with the first. The
+      // pinch owns the photo, so that drag ends here, before it moves anything:
+      // left running it pulled the photo towards one finger while the pinch
+      // placed it between the two, and the release saved its place over the
+      // pinch's.
+      if (gestureActiveRef.current) endAbandonedGesture(fc);
       interactingRef.current = true;
       const isSpace = spacePressedRef.current;
       const isMod = opt.e.altKey || opt.e.metaKey; // Alt/Option or Cmd/Ctrl
