@@ -354,6 +354,14 @@ export function constrainToCanvas(
 /**
  * Updates a clipPath's properties dynamically so it stays fixed in the workspace
  * coordinate system, regardless of how the clipped image translates, rotates, or scales.
+ *
+ * It also marks the image for a redraw when the clip changed. Fabric draws a
+ * clipped object from a cached bitmap and redraws that bitmap only when the
+ * object is dirty or the bitmap's size changes. A clip that only moves marks
+ * neither (left/top are not cache properties, and a clip is not its object's
+ * child), so the old cut-out was drawn at the photo's new place: after a drag
+ * or an Image Alignment button the photo showed through a window shifted by
+ * the distance it had moved.
  */
 export function updateRelativeClipPath(
   img: FabricObject,
@@ -362,7 +370,8 @@ export function updateRelativeClipPath(
   clipWorldWidth: number,
   clipWorldHeight: number,
 ) {
-  if (!img.clipPath) return;
+  const clip = img.clipPath;
+  if (!clip) return;
   const rad = (img.angle || 0) * (Math.PI / 180);
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
@@ -378,15 +387,20 @@ export function updateRelativeClipPath(
   const scaleX = img.scaleX || 1;
   const scaleY = img.scaleY || 1;
 
-  img.clipPath.set({
+  const next = {
     left: dxLocal / scaleX,
     top: dyLocal / scaleY,
     width: clipWorldWidth / scaleX,
     height: clipWorldHeight / scaleY,
     angle: -(img.angle || 0),
-    originX: 'center',
-    originY: 'center',
-  });
+  };
+  const changed =
+    clip.left !== next.left || clip.top !== next.top ||
+    clip.width !== next.width || clip.height !== next.height ||
+    clip.angle !== next.angle;
+
+  clip.set({ ...next, originX: 'center', originY: 'center' });
+  if (changed) img.set('dirty', true);
 }
 
 // ─── Shared shape overlay factory ──────────────────────────────────────────
