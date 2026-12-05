@@ -116,13 +116,34 @@
    width it was given.
 
    The product name keeps its own width as the slot's natural size (so no
-   container here: a container's own size cannot come from its contents). The
-   same "under 6rem, hide it" rule is a width switch instead: the calc is a
-   huge max-width from 6rem up and a negative one, which counts as 0, below. */
+   container here: a container's own size cannot come from its contents). It
+   is hidden when the slot is narrower than 6rem, or narrower than the name
+   itself when the name is shorter than that: a long name may be cut down to
+   6rem, a short one ("Mug") is shown whole or not at all, and is never hidden
+   while it has the room it needs. Done by wrapping: the slot is one line high
+   and clips, and the name asks for min(6rem, its own width) before it will
+   sit on the first line. A line always keeps its first item, so an empty
+   first item of no width is there for the name to wrap away from; it is the
+   slot's full height so the first line stays a line tall once the name has
+   left it. (A test on the slot's width alone, `calc((100% - 6rem) * 9999)`,
+   hid every short name on every screen: there the slot is the name's width.) */
 @media (min-width: 768px) {
-  .toolbar-title {
-    max-width: calc((100% - 6rem) * 9999);
+  .toolbar-title-slot {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    height: 2.5rem;
     overflow: hidden;
+  }
+  .toolbar-title-slot::before {
+    content: '';
+    width: 0;
+    height: 100%;
+  }
+  .toolbar-title {
+    flex: 1 1 6rem;
+    max-width: max-content;
+    height: 100%;
   }
   .toolbar-add-slot {
     container: toolbar-add / inline-size;

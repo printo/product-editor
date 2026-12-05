@@ -122,7 +122,8 @@ export function EditorToolbar({
             Who gives up width there, in order (one row, nothing may overlap):
               1. Back + logo and the action buttons never shrink.
               2. The product name shrinks first (shrink 1000 against the
-                 box's 1), truncates, and is hidden under 6rem.
+                 box's 1). A long name is cut, and hidden under 6rem; a
+                 name shorter than 6rem is shown whole or not at all.
               3. The Add Photos box holds 11rem (its short label) until the
                  name is gone, then shrinks to its plus button (3rem).
             Spare width goes to the box, up to max-w-md; what is left after
@@ -169,7 +170,8 @@ export function EditorToolbar({
               box left a lone "(") it is hidden rather than cut to a fragment.
               `.toolbar-title-slot` in globals.css. From md up the slot is an
               item of the toolbar row itself (-ml-1 keeps the logo's 12px gap
-              inside the row's 16px one) and the same 6rem rule hides the name. */}
+              inside the row's 16px one); the name is hidden there when it has
+              less than 6rem, or less than its own width if it is shorter. */}
           <div className="toolbar-title-slot min-w-0 md:-ml-1 md:shrink-[1000]">
             <div className="toolbar-title flex items-center gap-3 min-w-0">
               <div className="w-px h-8 md:h-10 bg-slate-200 shrink-0" />

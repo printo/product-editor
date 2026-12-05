@@ -183,8 +183,24 @@ describe('EditorToolbar — who gives up width in the one-row toolbar', () => {
       expect(selectors.length).toBeGreaterThan(0);
       for (const selector of selectors) expect(selector).toMatch(/^\.toolbar-add-slot \.toolbar-add-/);
     }
-    // The product name is hidden under 6rem here too, without a container.
-    expect(css).toMatch(/\.toolbar-title\s*\{\s*max-width:\s*calc\(\(100% - 6rem\) \* 9999\);/);
+  });
+
+  it('the stylesheet hides the product name by how it fits, never by the width of its slot alone', () => {
+    // From md up the slot is only as wide as the name, so a rule that hid any
+    // slot under 6rem (`max-width: calc((100% - 6rem) * 9999)`) hid "Mug" on
+    // every screen. The name now wraps out of a one-line, clipped slot when it
+    // has less than min(6rem, its own width). The widths are checked in a
+    // real browser (e2e: "a short product name is shown whole…").
+    const desktop = css.slice(css.indexOf('@media (min-width: 768px)'));
+    const rule = (selector: string) => {
+      const from = desktop.indexOf(`\n  ${selector} {`);
+      expect(from).toBeGreaterThan(-1);
+      return desktop.slice(from, desktop.indexOf('}', from));
+    };
+    expect(rule('.toolbar-title-slot')).toMatch(/flex-wrap:\s*wrap;[\s\S]*height:\s*2\.5rem;[\s\S]*overflow:\s*hidden;/);
+    expect(rule('.toolbar-title-slot::before')).toMatch(/width:\s*0;[\s\S]*height:\s*100%;/);
+    expect(rule('.toolbar-title')).toMatch(/flex:\s*1 1 6rem;[\s\S]*max-width:\s*max-content;/);
+    expect(rule('.toolbar-title')).not.toMatch(/calc\(/);
   });
 });
 

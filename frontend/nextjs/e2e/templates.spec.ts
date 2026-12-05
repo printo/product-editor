@@ -6,7 +6,8 @@ import {
 import { signIn } from './support/auth';
 import { PARENT_ORIGIN, e2eEnv } from './support/env';
 import {
-  PHOTOS, addPhotos, cards, expectToolbarFits, layoutName, openEmbedEditor, openInParentPage, startParentServer,
+  LONG_PRODUCT_NAME, PHOTOS, addPhotos, cards, expectToolbarFits, layoutName, openEmbedEditor, openInParentPage, startParentServer,
+  withProductName,
 } from './support/editor';
 import { solidPng } from './support/png';
 
@@ -105,10 +106,12 @@ test.describe('layout templates', () => {
 
   test('the embed toolbar, with its Templates button, fits from 768 to 1300 px', async ({ page }) => {
     const session = await createEmbedSession({ templateId: TEMPLATE_ID });
+    await withProductName(page, LONG_PRODUCT_NAME);
     await page.goto(session.editorUrl!);
     await addPhotos(page, [PHOTOS.portrait]);
     await expect(cards(page)).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Templates' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: LONG_PRODUCT_NAME })).toBeAttached();
     // 1300 is the storefront iframe in embed.spec; it once cut Save & Continue in
     // half. At iPad widths the Add Photos box once shrank to nothing and its
     // plus button sat on top of Fit (2026-12-05).
@@ -119,11 +122,13 @@ test.describe('layout templates', () => {
     await signIn(context, 'editor');
     const orderId = newOrderId();
     rememberOrder(orderId);
+    await withProductName(page, LONG_PRODUCT_NAME);
     await page.goto(`/editor/layout/${layoutName()}?order_id=${orderId}`);
     await picker(page).getByRole('button', { name: 'Start blank' }).first().click();
     await addPhotos(page, [PHOTOS.portrait]);
     await expect(cards(page)).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Templates' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: LONG_PRODUCT_NAME })).toBeAttached();
     await expectToolbarFits(page);
   });
 
