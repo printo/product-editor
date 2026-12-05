@@ -1,9 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCardActions } from '../useCardActions';
 import { filesAreOnCards } from '../files-on-cards';
 import { calculateSmartCropOffsets } from '../fabric-renderer';
 import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
+import type { LayoutTemplate } from '../layout-template';
 import type { CanvasItem, FrameState, SurfaceState } from '../types';
 
 jest.mock('../fabric-renderer', () => ({ calculateSmartCropOffsets: jest.fn(async () => ({ x: 7, y: -3 })) }));
@@ -25,7 +26,7 @@ const canvas = (over: Partial<CanvasItem> = {}, frames = [frame()]): CanvasItem 
 const side = (key: string, files: File[], c: CanvasItem[] = [canvas()]): SurfaceState =>
   ({ key, label: key, def: { canvas: { width: 1000, height: 600 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] }, files, canvases: c, globalFitMode: 'cover' }) as unknown as SurfaceState;
 
-type Init = { files?: File[]; canvases?: CanvasItem[]; surfaceStates?: SurfaceState[]; activeSurfaceKey?: string; orderQty?: number | null; isProcessing?: boolean; layout?: unknown };
+type Init = { files?: File[]; canvases?: CanvasItem[]; surfaceStates?: SurfaceState[]; activeSurfaceKey?: string; orderQty?: number | null; isProcessing?: boolean; layout?: unknown; template?: LayoutTemplate | null };
 /** The cards the page builds from `files`: one card per `perCard` photos, each print area holding its photo. */
 const cardsOf = (files: File[], perCard = 1): CanvasItem[] =>
   Array.from({ length: Math.ceil(files.length / perCard) }, (_, c) =>
@@ -34,6 +35,7 @@ const onPhotoForCard = jest.fn(async () => {});
 const renderCanvas = jest.fn(async () => 'data:new');
 const generateCanvasesForLayout = jest.fn(async (_l: unknown, files: File[]) => files.map((f, i) => canvas({ id: i, dataUrl: `data:${f.name}` })));
 const expandPdfPages = jest.fn(async (files: File[]) => files);
+const setNotice = jest.fn();
 
 /** The page's state, held the way the page holds it, around the hook. */
 function setup(init: Init = {}) {
@@ -50,18 +52,25 @@ function setup(init: Init = {}) {
     const [dragOverIdx, setDragOverIdx] = useState<{ idx: number; surfaceKey: string | null } | null>(null);
     const [heicConverting, setHeicConverting] = useState(false);
     const [unsupportedWarning, setUnsupportedWarning] = useState<string | null>(null);
+    // The page's own latest-state refs (page.tsx), kept the same way.
+    const surfaceStatesRef = useRef(surfaceStates);
+    useEffect(() => { surfaceStatesRef.current = surfaceStates; }, [surfaceStates]);
+    const activeSurfaceKeyRef = useRef(activeSurfaceKey);
+    useEffect(() => { activeSurfaceKeyRef.current = activeSurfaceKey; }, [activeSurfaceKey]);
+    const templateRef = useRef<LayoutTemplate | null>(init.template ?? null);
     const actions = useCardActions({
       layout: init.layout ?? LAYOUT, files, setFiles, canvases, setCanvases, surfaceStates, setSurfaceStates, activeSurfaceKey, setActiveSurfaceKey,
       normalizedLayoutState: { _raw: { name: 'x' } } as never, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas,
       generateCanvasesForLayout: generateCanvasesForLayout as never, repositionMode: false, swapSource, setSwapSource,
       deleteConfirm, setDeleteConfirm, orderQty: init.orderQty ?? null, setQtyUnder, dragOverIdx, setDragOverIdx,
       isProcessing: init.isProcessing ?? false, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert: undefined,
-      setUnsupportedWarning, onPhotoForCard,
+      setUnsupportedWarning, onPhotoForCard, setNotice, surfaceStatesRef, activeSurfaceKeyRef, templateRef,
     });
-    return { ...actions, files, canvases, surfaceStates, activeSurfaceKey, activeCanvasIdx, editingCanvas, swapSource, setSwapSource, deleteConfirm, qtyUnder, dragOverIdx, heicConverting, unsupportedWarning };
+    return { ...actions, files, canvases, surfaceStates, setSurfaceStates, activeSurfaceKey, activeCanvasIdx, editingCanvas, swapSource, setSwapSource, deleteConfirm, qtyUnder, dragOverIdx, heicConverting, unsupportedWarning };
   });
 }
 const names = (fs: File[]) => fs.map(f => f.name);
+const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; };
 const dragEvent = (data: Record<string, string> = {}, files: File[] = []) => {
   const store: Record<string, string> = { ...data };
   return {
@@ -312,6 +321,92 @@ describe('useCardActions — swap and drag', () => {
     // Each side is handed the photos of the other's cards (the back first, as the target).
     expect(jest.mocked(generateCanvasesForLayout).mock.calls.map(([, laidOut]) => names(laidOut))).toEqual([['f.jpg'], ['b.jpg']]);
     expect(renderCanvas).not.toHaveBeenCalled();
+  });
+
+  it('each side is handed no more photos than it has print areas', async () => {
+    const [f1, f2, b] = [photo('f1.jpg'), photo('f2.jpg'), photo('b.jpg')];
+    const spread = {
+      ...side('front', [], [canvas({ id: 0 }, [frame({ id: 0, originalFile: f1 }), frame({ id: 1, originalFile: f2 })])]),
+      def: { canvas: { width: 1200, height: 900 }, frames: [{ x: 0, y: 0, width: 0.5, height: 1 }, { x: 0.5, y: 0, width: 0.5, height: 1 }] },
+    } as unknown as SurfaceState;
+    const sides = [spread, side('back', [], [canvas({ id: 0 }, [frame({ originalFile: b })])])];
+    const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: [f1, f2], canvases: sides[0].canvases });
+    await act(async () => { await result.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
+    // The one-print-area back is handed one of the spread's two photos, and the
+    // two-print-area front the back's one: a second photo on the back would
+    // spill into a card that side has no page for.
+    expect(jest.mocked(generateCanvasesForLayout).mock.calls.map(([, laidOut]) => names(laidOut))).toEqual([['f1.jpg'], ['b.jpg']]);
+  });
+
+  it('a photo that arrives while the swapped cards are being drawn is kept', async () => {
+    const [f, arrived] = [photo('f.jpg'), photo('b.jpg')];
+    // The back's photo is not on this device yet: its card waits (a restore is still bringing photos in).
+    const waiting = canvas({ id: 0 }, [frame({ originalFile: null, fileId: 'b-1', fileName: 'b.jpg' } as Partial<FrameState>)]);
+    const sides = [side('front', [], [canvas({ id: 0 }, [frame({ originalFile: f })])]), side('back', [], [waiting])];
+    const held = deferred<string>();
+    renderCanvas.mockImplementationOnce(() => held.promise);
+    const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: [f], canvases: sides[0].canvases });
+    let swap!: Promise<void>;
+    await act(async () => { swap = result.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
+    // The waiting card now sits on the front. Its photo arrives while the other card is still being drawn.
+    act(() => {
+      result.current.setSurfaceStates(prev => prev.map(x => (x.key === 'front'
+        ? { ...x, canvases: x.canvases.map(c => ({ ...c, frames: c.frames.map(fr => ({ ...fr, originalFile: arrived })) })) }
+        : x)));
+    });
+    await act(async () => { held.resolve('data:late'); await swap; });
+    const [front, back] = result.current.surfaceStates;
+    expect(front.canvases[0].frames[0].originalFile).toBe(arrived);
+    expect(back.canvases[0].frames[0].originalFile).toBe(f);
+    // The picture drawn for the card that did not change went onto that card.
+    expect(back.canvases[0].dataUrl).toBe('data:late');
+  });
+
+  it('swapping keeps each side\'s template decoration where it is, and moves what the customer added', async () => {
+    const [f, b] = [photo('f.jpg'), photo('b.jpg')];
+    const decor = (text: string) => ({ type: 'text', id: text, text, x: 50, y: 10, fontSize: 40, color: '#000000', fontFamily: 'Inter', textAlign: 'center', rotation: 0 });
+    const template = {
+      id: 'tpl-1', layoutName: 'x', displayName: 'T', thumbnailUrl: null,
+      decoration: { surfaces: {
+        front: { bgColor: '#ffe0e0', overlays: [decor('FRONT DECOR')] },
+        back: { bgColor: '#e0e0ff', overlays: [decor('BACK DECOR')] },
+      } },
+    } as unknown as LayoutTemplate;
+    const own = (text: string) => ({ ...decor(text), id: `own-${text}` }) as never;
+    const tagged = (text: string) => ({ ...decor(text), templateId: 'tpl-1' }) as never;
+    const sides = [
+      side('front', [], [canvas({ id: 0, overlays: [tagged('FRONT DECOR'), own('Happy birthday')], bgColor: '#ffe0e0' }, [frame({ originalFile: f })])]),
+      side('back', [], [canvas({ id: 0, overlays: [tagged('BACK DECOR'), own('Thank you')], bgColor: '#e0e0ff' }, [frame({ originalFile: b })])]),
+    ];
+    const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: [f], canvases: sides[0].canvases, template });
+    await act(async () => { await result.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
+    const [front, back] = result.current.surfaceStates;
+    const words = (c: CanvasItem) => c.overlays.map(o => (o.type === 'text' ? o.text : o.id));
+    // Photos and the customer's own text swapped; each side kept its own decoration and colours.
+    expect(front.canvases[0].frames[0].originalFile).toBe(b);
+    expect(words(front.canvases[0])).toEqual(['FRONT DECOR', 'Thank you']);
+    expect(front.canvases[0].bgColor).toBe('#ffe0e0');
+    expect(back.canvases[0].frames[0].originalFile).toBe(f);
+    expect(words(back.canvases[0])).toEqual(['BACK DECOR', 'Happy birthday']);
+    expect(back.canvases[0].bgColor).toBe('#e0e0ff');
+  });
+
+  it('swapping sides of different sizes does nothing, and says so, when a side changed while its photos were laid out again', async () => {
+    const [f, b] = [photo('f.jpg'), photo('b.jpg')];
+    const wide = { ...side('back', [], [canvas({ id: 0 }, [frame({ originalFile: b })])]), def: { canvas: { width: 1200, height: 900 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] } } as unknown as SurfaceState;
+    const sides = [side('front', [], [canvas({ id: 0 }, [frame({ originalFile: f })])]), wide];
+    const held = deferred<CanvasItem[]>();
+    generateCanvasesForLayout.mockImplementationOnce(() => held.promise);
+    const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: [f], canvases: sides[0].canvases });
+    let swap!: Promise<void>;
+    await act(async () => { swap = result.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
+    // The back's card changes while the photos are being laid out.
+    const changed = [canvas({ id: 0, bgColor: '#123456' }, [frame({ originalFile: b })])];
+    act(() => { result.current.setSurfaceStates(prev => prev.map(x => (x.key === 'back' ? { ...x, canvases: changed } : x))); });
+    await act(async () => { held.resolve([canvas()]); await swap; });
+    expect(result.current.surfaceStates[0].canvases).toBe(sides[0].canvases);
+    expect(result.current.surfaceStates[1].canvases).toBe(changed);
+    expect(setNotice).toHaveBeenCalledWith(expect.stringContaining('try the swap again'));
   });
 
   it('ignores drops while photos are processing', async () => {

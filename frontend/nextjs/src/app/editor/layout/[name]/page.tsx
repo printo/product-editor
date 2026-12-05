@@ -432,7 +432,7 @@ export default function LayoutEditorPage() {
     normalizedLayoutState, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas, generateCanvasesForLayout,
     repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty: photoQty, setQtyUnder,
     dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
-    setUnsupportedWarning, beforeOpenEditor: prepareOriginals,
+    setUnsupportedWarning, beforeOpenEditor: prepareOriginals, surfaceStatesRef, activeSurfaceKeyRef, templateRef: activeTemplateRef,
     setNotice: (text) => { setUploadWarning(text); setTimeout(() => setUploadWarning(null), 8000); },
     onEmptySide: (key) => requestReplacePhotoRef.current?.(0, 0, key),
     onPhotoForCard: async (canvasIdx, frameIdx, file) => { await placePhotoOnCardRef.current?.(canvasIdx, frameIdx, file); },

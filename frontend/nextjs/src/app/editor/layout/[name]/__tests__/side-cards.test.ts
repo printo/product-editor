@@ -1,5 +1,7 @@
-import { hasWaitingPhoto, photosOnSide, sidesShareGeometry } from '../side-cards';
-import type { CanvasItem, FrameState } from '../types';
+import { cardForSide, hasWaitingPhoto, sideFilesFor, sidesShareGeometry } from '../side-cards';
+import { filesAreOnCards } from '../files-on-cards';
+import type { LayoutTemplate } from '../layout-template';
+import type { CanvasItem, FrameState, Overlay } from '../types';
 
 const photo = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
 const frame = (over: Partial<FrameState> = {}): FrameState => ({
@@ -9,21 +11,37 @@ const card = (...frames: FrameState[]): CanvasItem => ({
   id: 0, frames, overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null,
 } as CanvasItem);
 
-describe('photosOnSide', () => {
+describe('sideFilesFor', () => {
   it('lists the photos in card and print-area order', () => {
     const [a, b, c] = [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')];
     const cards = [card(frame({ originalFile: a }), frame({ id: 1, originalFile: b })), card(frame({ originalFile: c }))];
-    expect(photosOnSide(cards)).toEqual([a, b, c]);
+    expect(sideFilesFor(cards)).toEqual([a, b, c]);
+  });
+
+  it('lists a photo once however many print areas show it', () => {
+    const a = photo('a.jpg');
+    const cards = [card(frame({ originalFile: a }), frame({ id: 1, originalFile: a })), card(frame({ originalFile: a }))];
+    expect(sideFilesFor(cards)).toEqual([a]);
   });
 
   it('leaves out a print area still waiting for its photo', () => {
     const a = photo('a.jpg');
     const cards = [card(frame({ fileId: 'f-1', fileName: 'x.jpg' }), frame({ id: 1, originalFile: a }))];
-    expect(photosOnSide(cards)).toEqual([a]);
+    expect(sideFilesFor(cards)).toEqual([a]);
   });
 
   it('is empty for a side with no cards', () => {
-    expect(photosOnSide([])).toEqual([]);
+    expect(sideFilesFor([])).toEqual([]);
+  });
+
+  // The page builds cards from its photo list unless the list is marked as
+  // already on them. A side set to an unmarked list is rebuilt from it on the
+  // next switch to that side, and a card still waiting for a photo (it has no
+  // entry in the list) is dropped, with the print area after it moved up.
+  it('marks the list as already on the cards, so setting it never rebuilds them', () => {
+    const cards = [card(frame({ fileId: 'f-1', fileName: 'x.jpg' }), frame({ id: 1, originalFile: photo('a.jpg') }))];
+    expect(filesAreOnCards(sideFilesFor(cards))).toBe(true);
+    expect(filesAreOnCards([...sideFilesFor(cards)])).toBe(false);
   });
 });
 
@@ -67,5 +85,65 @@ describe('sidesShareGeometry', () => {
   it('is false for another print file or bleed', () => {
     expect(sidesShareGeometry({ canvas, frames: frames('a'), printSheet: { mode: 'canvas' } }, { canvas, frames: frames('a'), printSheet: { mode: 'bleed' } })).toBe(false);
     expect(sidesShareGeometry({ canvas, frames: [{ x: 0, y: 0, width: 1, height: 1, bleedMm: 0 }] }, { canvas, frames: [{ x: 0, y: 0, width: 1, height: 1, bleedMm: 3 }] })).toBe(false);
+  });
+});
+
+describe('cardForSide', () => {
+  const front = { key: 'front', def: {} };
+  const back = { key: 'back', def: {} };
+  const text = (id: string, over: Record<string, unknown> = {}): Overlay => ({
+    type: 'text', id, text: id, x: 50, y: 10, fontSize: 40, color: '#000000', fontFamily: 'Inter', textAlign: 'center', rotation: 0, ...over,
+  } as Overlay);
+  const template: LayoutTemplate = {
+    id: 'tpl-1', layoutName: 'two_sided', displayName: 'Two sided', thumbnailUrl: null,
+    decoration: { surfaces: {
+      front: { bgColor: '#ffe0e0', paperColor: '#fff0f0', overlays: [text('FRONT DECOR')] },
+      back: { bgColor: '#e0e0ff', paperColor: '#f0f0ff', overlays: [text('BACK DECOR')] },
+    } },
+  };
+  // A card as the front of a customer's design has it: the template's front
+  // decoration and colours, plus what the customer added.
+  const frontCard = (over: Partial<CanvasItem> = {}): CanvasItem => ({
+    ...card(frame({ originalFile: photo('a.jpg') })),
+    overlays: [text('FRONT DECOR', { templateId: 'tpl-1' }), text('Happy birthday')],
+    bgColor: '#ffe0e0', paperColor: '#fff0f0', ...over,
+  });
+  const texts = (c: CanvasItem) => c.overlays.map(o => (o.type === 'text' ? o.text : o.id));
+
+  it('is the card itself when there is no template', () => {
+    const c = frontCard();
+    expect(cardForSide(c, front, back, null)).toBe(c);
+  });
+
+  it('leaves the side\'s own decoration behind and takes the other side\'s', () => {
+    const moved = cardForSide(frontCard(), front, back, template);
+    expect(texts(moved)).toEqual(['BACK DECOR', 'Happy birthday']);
+    expect(moved.overlays[0].templateId).toBe('tpl-1');
+    expect(moved.bgColor).toBe('#e0e0ff');
+    expect(moved.paperColor).toBe('#f0f0ff');
+  });
+
+  it('keeps the photo and its edits', () => {
+    const c = frontCard();
+    const moved = cardForSide(c, front, back, template);
+    expect(moved.frames).toBe(c.frames);
+  });
+
+  it('keeps a colour the customer chose', () => {
+    const moved = cardForSide(frontCard({ bgColor: '#123456' }), front, back, template);
+    expect(moved.bgColor).toBe('#123456');
+    expect(moved.paperColor).toBe('#f0f0ff');
+  });
+
+  it('keeps a template overlay the customer edited', () => {
+    const edited = text('FRONT DECOR', { templateId: 'tpl-1', templateEdited: true });
+    const moved = cardForSide(frontCard({ overlays: [edited, text('Happy birthday')] }), front, back, template);
+    expect(texts(moved)).toEqual(['BACK DECOR', 'FRONT DECOR', 'Happy birthday']);
+  });
+
+  it('moves both ways: what the back brings goes to the front', () => {
+    const moved = cardForSide({ ...frontCard(), overlays: [text('BACK DECOR', { templateId: 'tpl-1' })], bgColor: '#e0e0ff', paperColor: '#f0f0ff' }, back, front, template);
+    expect(texts(moved)).toEqual(['FRONT DECOR']);
+    expect(moved.bgColor).toBe('#ffe0e0');
   });
 });

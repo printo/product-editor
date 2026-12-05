@@ -9,29 +9,26 @@
  * while its cards were full. Anything that read a list instead of the cards
  * (a swap handed a side the other's empty list and rebuilt it blank) lost a
  * photo. The cards are the truth: a list is derived from them
- * (`photosOnSide`), and a swap moves the cards themselves.
+ * (`sideFilesFor`, over card-photos.ts's `photosOnCards`), and a swap moves
+ * the cards themselves.
  */
+import { isWaitingFrame, photosOnCards } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
+import { isTemplateOverlay, seedCard, surfaceGeometry, templateColours, type LayoutTemplate, type SavedTemplate } from './layout-template';
 import type { CanvasItem } from './types';
 
-/** Every photo on a side's cards, in card and print-area order: the list a
- *  restore sets the page's own list to. A print area still waiting for its
- *  photo has no entry. */
-export function photosOnSide(cards: ReadonlyArray<CanvasItem>): File[] {
-  return cards.flatMap(c => c.frames.map(f => f.originalFile)).filter((f): f is File => !!f);
-}
-
-/** `photosOnSide`, marked as already on the cards (files-on-cards.ts): the
- *  list a side keeps beside its cards. Setting the page's list to an unmarked
- *  one would build the cards from it all over again. */
+/** The list a side keeps beside its cards: every photo on them once (a photo
+ *  repeated across print areas is one entry, as `placePhotoOnCard` writes it),
+ *  marked as already on the cards (files-on-cards.ts). Setting the page's list
+ *  to an unmarked one would build the cards from it all over again. */
 export function sideFilesFor(cards: ReadonlyArray<CanvasItem>): File[] {
-  return markFilesOnCards(photosOnSide(cards));
+  return markFilesOnCards([...new Set(photosOnCards(cards))]);
 }
 
 /** Whether a card holds a print area whose photo this device does not have
  *  ("Photo not on this device — tap to add"). */
 export function hasWaitingPhoto(cards: ReadonlyArray<CanvasItem>): boolean {
-  return cards.some(c => c.frames.some(f => !f.originalFile && !!(f.fileId || f.fileName)));
+  return cards.some(c => c.frames.some(isWaitingFrame));
 }
 
 type SideShape = { canvas?: object | null; frames?: ReadonlyArray<object> | null; printSheet?: unknown };
@@ -56,4 +53,38 @@ export function sidesShareGeometry(a: SideShape, b: SideShape): boolean {
     printSheet: s.printSheet ?? null,
   });
   return shape(a) === shape(b);
+}
+
+type Side = { key: string; def: Parameters<typeof surfaceGeometry>[0] };
+
+const sameColour = (a: string | undefined, b: string | undefined) => (a || '').toLowerCase() === (b || '').toLowerCase();
+
+/**
+ * A card that moves from one side to another, whole, takes the other side's
+ * template decoration and keeps the rest. A template draws each side of a
+ * product its own way (a front and a back differ), so its stickers, text and
+ * colours belong to the SIDE, not to the photo: the decoration the card came
+ * with goes, the destination side's comes in underneath, and what the customer
+ * did stays with the card. The customer's own text and pictures, a template
+ * overlay they edited (`templateEdited`), and a colour they changed (one that
+ * is no longer what the template set for the side it came from) all travel.
+ * Without a template the card is returned as it is.
+ */
+export function cardForSide(
+  card: CanvasItem,
+  from: Side,
+  to: Side,
+  template: SavedTemplate | LayoutTemplate | null | undefined,
+): CanvasItem {
+  if (!template) return card;
+  const own = (card.overlays || []).filter(o => !isTemplateOverlay(o) || o.templateEdited);
+  const seed = seedCard(template, to.key, surfaceGeometry(to.def));
+  const was = templateColours(template, from.key);
+  const now = templateColours(template, to.key);
+  return {
+    ...card,
+    overlays: [...seed.overlays, ...own],
+    bgColor: sameColour(card.bgColor, was.bgColor) ? now.bgColor : card.bgColor,
+    paperColor: sameColour(card.paperColor, was.paperColor) ? now.paperColor : card.paperColor,
+  };
 }

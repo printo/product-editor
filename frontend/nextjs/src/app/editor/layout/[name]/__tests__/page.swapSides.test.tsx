@@ -326,3 +326,35 @@ describe('editor page — a restored product whose open side is the empty one', 
     expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled();
   });
 });
+
+describe('editor page — opening a side that was not open when the design came back', () => {
+  // Each side has two print areas. The back's first photo is not on this device
+  // (its card waits), its second is. The page loads a side's photo list when
+  // that side is opened; a list that is not marked as already on the cards is
+  // built into cards all over again, and the waiting print area is dropped
+  // (the present photo would be shown twice).
+  it('keeps a card that waits for its photo as it is', async () => {
+    const twoPrintAreas = (key: string) => ({
+      key, label: key === 'front' ? 'Front' : 'Back', canvas: square,
+      frames: [{ id: `l-${key}`, x: 0, y: 0, width: 0.5, height: 1 }, { id: `r-${key}`, x: 0.5, y: 0, width: 0.5, height: 1 }],
+    });
+    backend.layout = { name: LAYOUT_NAME, displayName: 'Sides', type: 'product', surfaces: [twoPrintAreas('front'), twoPrintAreas('back')] } as unknown as Record<string, unknown>;
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-a2', makePhoto('a2.jpg')], ['f-b2', makePhoto('b2.jpg')]]);
+    const twoPhotos = (first: [string, string], second: [string, string]) => ({
+      ...card(first[0], first[1]), frames: [frame(first[0], first[1]), { ...frame(second[0], second[1]), id: 1 }],
+    });
+    backend.savedEditorState = design('front', [
+      sideDesign('front', [twoPhotos(['f-a', 'a.jpg'], ['f-a2', 'a2.jpg'])]),
+      sideDesign('back', [twoPhotos(['f-lost', 'lost.jpg'], ['f-b2', 'b2.jpg'])]),
+    ]);
+    await restored(['Front', 'Back']);
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    // Open the back: it becomes the side the page works on.
+    await userEvent.setup().click(sideCard('Back'));
+    await waitFor(() => expect(puts().at(-1)).toMatchObject({ activeSurfaceKey: 'back' }), { timeout: 8000 });
+
+    expect(savedSides().back).toEqual(['lost.jpg', 'b2.jpg']);
+    expect(badges()).toHaveLength(1);
+  });
+});
