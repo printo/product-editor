@@ -1,13 +1,14 @@
 'use client';
 
 import { isCoverKey, nonCoverSurfaces, sideCount } from '@/lib/calendar-covers';
-import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type React from 'react';
 import { getCanvasSpec, getFrames, type NormalizedLayout } from '@/lib/layout-utils';
 import { getImageMetadata } from '@/lib/image-utils';
 import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
 import { checkOrderQty } from '@/lib/submit-guards';
 import { filesMatchCards, isWaitingFrame, photosOnCards, withCardsSwapped, withoutCard } from './card-photos';
+import { markFilesOnCards } from './files-on-cards';
 import { calculateSmartCropOffsets } from './fabric-renderer';
 import { surfaceFrameCount } from './surface-allocation';
 import { usePanGesture } from './usePanGesture';
@@ -25,7 +26,7 @@ export function useCardActions({
   normalizedLayoutState, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas, generateCanvasesForLayout,
   repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty, setQtyUnder,
   dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
-  setUnsupportedWarning, beforeOpenEditor, onEmptySide, skipNextGenerateRef, onPhotoForCard,
+  setUnsupportedWarning, beforeOpenEditor, onEmptySide, onPhotoForCard,
 }: {
   layout: any;
   files: File[];
@@ -62,7 +63,6 @@ export function useCardActions({
   beforeOpenEditor?: (card: CanvasItem, cardKey: string) => Promise<void>;
   /** A side of a multi-surface product was chosen that has no photo yet. */
   onEmptySide?: (surfaceKey: string) => void;
-  skipNextGenerateRef: MutableRefObject<boolean>;
   /** Puts one photo into one card (useFileIntake's placePhotoOnCard, which
    *  is made after this hook). */
   onPhotoForCard?: (canvasIdx: number, frameIdx: number, file: File) => Promise<void>;
@@ -306,12 +306,12 @@ export function useCardActions({
         // a photo this device does not hold, so the list has no entry for it
         // and the block at this card's position is another card's photo
         // (card-photos.ts). Take the card itself away and write the list
-        // back from the cards that are left, without a rebuild.
-        const remaining = withoutCard(canvases, idx);
-        nextFiles = photosOnCards(remaining);
-        skipNextGenerateRef.current = true;
-        setCanvases(remaining);
-        setFiles(nextFiles);
+        // back from the cards that are left, marked as already on the cards
+        // so nothing rebuilds them. The cards are updated from the latest
+        // state, so a thumbnail put on in the same moment is kept.
+        nextFiles = photosOnCards(withoutCard(canvases, idx));
+        setCanvases(prev => withoutCard(prev, idx));
+        setFiles(markFilesOnCards(nextFiles));
       }
       // Deleting can drop the placed count back under the order quantity —
       // re-run the same check processSelectedFiles does so the shortfall
@@ -536,11 +536,10 @@ export function useCardActions({
       if (!filesMatchCards(files, canvases, frameCount)) {
         // The photo list does not describe the cards (card-photos.ts), so
         // its positions are not the cards': the two cards change places
-        // whole, and the list is written back from them without a rebuild.
-        const swapped = withCardsSwapped(canvases, source.idx, target.idx);
-        skipNextGenerateRef.current = true;
-        setCanvases(swapped);
-        setFiles(photosOnCards(swapped));
+        // whole, and the list is written back from them (marked as already on
+        // the cards, so nothing rebuilds them).
+        setCanvases(prev => withCardsSwapped(prev, source.idx, target.idx));
+        setFiles(markFilesOnCards(photosOnCards(withCardsSwapped(canvases, source.idx, target.idx))));
         return;
       }
       const targetFileIdx = target.idx * frameCount;

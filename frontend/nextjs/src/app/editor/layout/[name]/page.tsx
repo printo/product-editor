@@ -434,7 +434,6 @@ export default function LayoutEditorPage() {
     dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
     setUnsupportedWarning, beforeOpenEditor: prepareOriginals,
     onEmptySide: (key) => requestReplacePhotoRef.current?.(0, 0, key),
-    skipNextGenerateRef,
     onPhotoForCard: async (canvasIdx, frameIdx, file) => { await placePhotoOnCardRef.current?.(canvasIdx, frameIdx, file); },
   });
 
@@ -450,7 +449,7 @@ export default function LayoutEditorPage() {
     bookHiddenPagesRef, bookOverflowDecidedRef, pendingBookOverflow, setPendingBookOverflow, orderQty: photoQty, qtyUnder, setQtyUnder,
     intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache, generateCanvasesForLayout, skipNextGenerateRef,
     expandPdfPages, serverHeicConvert, setHeicConverting, setIsProcessing, setError, setColorWarning, setUploadWarning,
-    setUnsupportedWarning, templateRef: activeTemplateRef, activeSurfaceKeyRef, buildFrame, renderCanvas, globalFitModeRef,
+    setUnsupportedWarning, templateRef: activeTemplateRef, activeSurfaceKeyRef, buildFrame, renderCanvas, globalFitModeRef, setRenderProgress,
   });
   useEffect(() => {
     requestReplacePhotoRef.current = requestReplacePhoto;

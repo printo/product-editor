@@ -14,7 +14,8 @@
  * So: a photo picked for a card is put into that card (`fillFrames`), and
  * while the list and the cards disagree (`filesMatchCards`) Remove and Swap
  * work on the cards themselves. The list is then written back from the cards
- * (`photosOnCards`). Pure, no React.
+ * (`photosOnCards`) and marked as already on them (files-on-cards.ts). Pure,
+ * no React.
  */
 import { planFrameSlots } from './surface-allocation';
 import type { CanvasItem, FrameState } from './types';
@@ -49,8 +50,14 @@ export function filesMatchCards(
   });
 }
 
-const sameWaitingPhoto = (a: FrameState, b: FrameState): boolean =>
-  a.fileId || b.fileId ? a.fileId === b.fileId : a.fileName === b.fileName && a.fileSize === b.fileSize;
+/** Whether two print areas show the same photo: the same file, or, for a
+ *  photo this device does not have, the same stored id (or, when none was
+ *  kept, the same name and size). Two empty print areas are not the same. */
+export function samePhotoFrame(a: FrameState, b: FrameState): boolean {
+  if (a.originalFile || b.originalFile) return a.originalFile === b.originalFile;
+  if (!isWaitingFrame(a) || !isWaitingFrame(b)) return false;
+  return a.fileId || b.fileId ? a.fileId === b.fileId : a.fileName === b.fileName && a.fileSize === b.fileSize;
+}
 
 /**
  * Which of a card's print areas a photo picked for the one at `frameIdx`
@@ -62,10 +69,32 @@ const sameWaitingPhoto = (a: FrameState, b: FrameState): boolean =>
 export function framesToFill(card: CanvasItem, frameIdx: number): number[] {
   const target = card.frames[frameIdx];
   if (!target) return [];
-  const same = (f: FrameState) => (target.originalFile
-    ? f.originalFile === target.originalFile
-    : isWaitingFrame(target) && isWaitingFrame(f) && sameWaitingPhoto(f, target));
-  return card.frames.flatMap((f, i) => (i === frameIdx || same(f) ? [i] : []));
+  return card.frames.flatMap((f, i) => (i === frameIdx || samePhotoFrame(f, target) ? [i] : []));
+}
+
+/**
+ * Where the card a photo was asked for is NOW. A photo takes a moment to read
+ * and draw, and the cards can move meanwhile (another card removed or
+ * swapped, the restore's thumbnails put on), so a position taken before the
+ * wait is not trusted: the card itself, else the card whose print area still
+ * shows the photo it was asked for (nearest to the old place when several
+ * do), else -1 and nothing is written.
+ */
+export function locateCard(
+  cards: ReadonlyArray<CanvasItem>,
+  original: CanvasItem,
+  hint: number,
+  target: FrameState | undefined,
+): number {
+  if (cards[hint] === original) return hint;
+  const same = cards.indexOf(original);
+  if (same >= 0) return same;
+  if (!target) return cards[hint] && cards[hint].frames.length === 0 ? hint : -1;
+  let best = -1;
+  cards.forEach((c, i) => {
+    if (c.frames.some(f => samePhotoFrame(f, target)) && (best < 0 || Math.abs(i - hint) < Math.abs(best - hint))) best = i;
+  });
+  return best;
 }
 
 /**
@@ -110,19 +139,18 @@ export async function fillFrames(
   return frames;
 }
 
-const numbered = (cards: CanvasItem[]): CanvasItem[] => cards.map((c, i) => (c.id === i ? c : { ...c, id: i }));
-
-/** The cards without the one at `idx`. */
+/** The cards without the one at `idx`. The others are the very objects they
+ *  were (a card's `id` is not read once the cards are built). */
 export function withoutCard(cards: ReadonlyArray<CanvasItem>, idx: number): CanvasItem[] {
-  return numbered(cards.filter((_, i) => i !== idx));
+  return cards.filter((_, i) => i !== idx);
 }
 
 /** The cards with the two at `a` and `b` in each other's place, each whole:
  *  its photos, their edits, its text and colours. */
 export function withCardsSwapped(cards: ReadonlyArray<CanvasItem>, a: number, b: number): CanvasItem[] {
-  if (a === b || !cards[a] || !cards[b]) return [...cards];
   const next = [...cards];
+  if (a === b || !cards[a] || !cards[b]) return next;
   next[a] = cards[b];
   next[b] = cards[a];
-  return numbered(next);
+  return next;
 }

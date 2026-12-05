@@ -670,7 +670,12 @@ export function useAutosaveAndRestore({
                 // Card by card, and only a card untouched since it was restored:
                 // these were drawn from the design as it came back, and a photo
                 // that has arrived or an edit made since must not be undone.
-                setCanvases(prev => prev.map((c, i) => (c === hydrated[i] ? withPreviews[i] : c)));
+                // Found by the card itself, not its place: Remove or Swap may
+                // have moved it while the previews were being drawn.
+                setCanvases(prev => prev.map(c => {
+                  const k = hydrated.indexOf(c);
+                  return k >= 0 ? withPreviews[k] : c;
+                }));
               }
             });
             // Repopulate `files` from the hydrated frames in the SAME commit

@@ -1,5 +1,6 @@
 import {
-  fillFrames, filesMatchCards, frameWithPhoto, framesToFill, isWaitingFrame, photosOnCards, withCardsSwapped, withoutCard,
+  fillFrames, filesMatchCards, frameWithPhoto, framesToFill, isWaitingFrame, locateCard, photosOnCards, samePhotoFrame,
+  withCardsSwapped, withoutCard,
 } from '../card-photos';
 import type { CanvasItem, FrameState } from '../types';
 
@@ -123,25 +124,77 @@ describe('fillFrames', () => {
   });
 });
 
+describe('samePhotoFrame', () => {
+  it('is the same file, or the same missing photo by stored id, else by name and size', () => {
+    expect(samePhotoFrame(frame(0, a), frame(1, a))).toBe(true);
+    expect(samePhotoFrame(frame(0, a), frame(1, b))).toBe(false);
+    expect(samePhotoFrame(waiting(0, 'f-1'), waiting(3, 'f-1'))).toBe(true);
+    expect(samePhotoFrame(waiting(0, 'f-1'), waiting(0, 'f-2'))).toBe(false);
+    expect(samePhotoFrame(frame(0, null, { fileName: 'a.jpg', fileSize: 9 }), frame(1, null, { fileName: 'a.jpg', fileSize: 9 }))).toBe(true);
+    expect(samePhotoFrame(frame(0, null, { fileName: 'a.jpg', fileSize: 9 }), frame(1, null, { fileName: 'a.jpg', fileSize: 10 }))).toBe(false);
+  });
+
+  it('is never true for a photo on this device against one that is not, or for two empty print areas', () => {
+    expect(samePhotoFrame(frame(0, a, { fileId: 'f-1' }), waiting(0, 'f-1'))).toBe(false);
+    expect(samePhotoFrame(frame(0, null), frame(1, null))).toBe(false);
+  });
+});
+
+describe('locateCard', () => {
+  const cards = () => [card(0, [frame(0, a)]), card(1, [waiting(0, 'f-2')]), card(2, [frame(0, c)])];
+
+  it('is the card itself, where it was or where it has moved to', () => {
+    const list = cards();
+    expect(locateCard(list, list[1], 1, list[1].frames[0])).toBe(1);
+    expect(locateCard(withCardsSwapped(list, 1, 2), list[1], 1, list[1].frames[0])).toBe(2);
+    expect(locateCard(withoutCard(list, 0), list[1], 1, list[1].frames[0])).toBe(0);
+  });
+
+  it('is found by the photo it was asked for when the card object has been replaced (a thumbnail put on)', () => {
+    const list = cards();
+    const asked = list[1];
+    const redrawn = list.map(x => ({ ...x, dataUrl: 'data:new' }));
+    expect(locateCard(redrawn, asked, 1, asked.frames[0])).toBe(1);
+    expect(locateCard(withoutCard(redrawn, 0), asked, 1, asked.frames[0])).toBe(0);
+  });
+
+  it('picks the nearest of several cards showing the same photo, and -1 when none does', () => {
+    const twin = (id: number) => card(id, [waiting(0, 'f-2')]);
+    const list = [twin(0), twin(1), twin(2), twin(3)];
+    const asked = card(9, [waiting(0, 'f-2')]);
+    expect(locateCard(list, asked, 3, asked.frames[0])).toBe(3);
+    expect(locateCard(list, asked, 0, asked.frames[0])).toBe(0);
+    expect(locateCard([card(0, [frame(0, a)])], asked, 0, asked.frames[0])).toBe(-1);
+    expect(locateCard([], asked, 0, asked.frames[0])).toBe(-1);
+  });
+
+  it('finds a card that has no print area to match by only where it was, if it is still blank', () => {
+    const blank = card(0, []);
+    const list = [card(0, [frame(0, a)]), card(1, [])];
+    expect(locateCard(list, blank, 1, undefined)).toBe(1);
+    expect(locateCard(list, blank, 0, undefined)).toBe(-1);
+  });
+});
+
 describe('withoutCard and withCardsSwapped', () => {
   const cards = () => [card(0, [frame(0, a)]), card(1, [waiting(0, 'f-2')], { overlays: ['text' as never] }), card(2, [frame(0, c)])];
 
-  it('takes one card away and renumbers the rest', () => {
+  it('takes one card away; the others are the very objects they were', () => {
     const before = cards();
     const after = withoutCard(before, 1);
-    expect(after.map(x => [x.id, x.frames[0].originalFile])).toEqual([[0, a], [1, c]]);
+    expect(after).toEqual([before[0], before[2]]);
     expect(after[0]).toBe(before[0]);
-    expect(after[1]).toMatchObject({ dataUrl: 'data:2' });
+    expect(after[1]).toBe(before[2]);
     expect(before).toHaveLength(3);
   });
 
-  it('changes two cards’ places, each whole', () => {
+  it('changes two cards’ places, each whole and unchanged', () => {
     const before = cards();
     const after = withCardsSwapped(before, 0, 1);
-    expect(after.map(x => x.id)).toEqual([0, 1, 2]);
-    expect(after[0]).toMatchObject({ overlays: ['text'], dataUrl: 'data:1', frames: [{ fileId: 'f-2' }] });
-    expect(after[1]).toMatchObject({ overlays: [], dataUrl: 'data:0', frames: [{ originalFile: a }] });
+    expect(after[0]).toBe(before[1]);
+    expect(after[1]).toBe(before[0]);
     expect(after[2]).toBe(before[2]);
+    expect(after[0]).toMatchObject({ overlays: ['text'], dataUrl: 'data:1', frames: [{ fileId: 'f-2' }] });
   });
 
   it('leaves the cards alone for a card that is not there, or the same card twice', () => {

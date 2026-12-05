@@ -1,8 +1,9 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { useFileIntake } from '../useFileIntake';
 import { reconcilePageCount } from '../book-pages';
 import { duplicateFingerprint } from '@/lib/submit-guards';
+import { filesAreOnCards } from '../files-on-cards';
 import type { BookLayoutLike } from '@/lib/book-layout';
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import type { CanvasItem, FitMode, FrameState, SurfaceState } from '../types';
@@ -86,6 +87,7 @@ function setup(init: Init = {}) {
     const createdObjectURLs = useRef(new Set<string>(['blob:old']));
     const fileUrlCache = useRef(new WeakMap<File, string>());
     const skipNextGenerateRef = useRef(false);
+    const [renderProgress, setRenderProgress] = useState<{ current: number; total: number } | null>(null);
     const uploadInputRef = useRef<HTMLInputElement | null>(uploadInput);
     const intake = useFileIntake({
       layout: init.layout ?? LAYOUT, files, setFiles, setCanvases, canvasesRef, surfaceStates, setSurfaceStates, surfaceStatesRef,
@@ -95,12 +97,12 @@ function setup(init: Init = {}) {
       bookHiddenPages, setBookHiddenPages, bookHiddenPagesRef, bookOverflowDecidedRef, pendingBookOverflow, setPendingBookOverflow,
       orderQty: init.orderQty ?? null, qtyUnder, setQtyUnder, intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache,
       generateCanvasesForLayout, skipNextGenerateRef, expandPdfPages, serverHeicConvert: undefined, setHeicConverting, setIsProcessing,
-      setError, setColorWarning, setUploadWarning, setUnsupportedWarning, buildFrame, renderCanvas, globalFitModeRef,
+      setError, setColorWarning, setUploadWarning, setUnsupportedWarning, buildFrame, renderCanvas, globalFitModeRef, setRenderProgress,
     });
     intake.replacePhotoInputRef.current = replaceInput;
     return {
-      ...intake, files, setFiles, canvases, surfaceStates, bookPageCount, bookHiddenPages, pendingBookOverflow, qtyUnder, isProcessing,
-      heicConverting, error, colorWarning, uploadWarning, unsupportedWarning, intentionalDupesRef, createdObjectURLs, skipNextGenerateRef,
+      ...intake, files, setFiles, canvases, setCanvases, surfaceStates, bookPageCount, bookHiddenPages, pendingBookOverflow, qtyUnder, isProcessing,
+      heicConverting, error, colorWarning, uploadWarning, unsupportedWarning, intentionalDupesRef, createdObjectURLs, skipNextGenerateRef, renderProgress,
       bookOverflowDecidedRef,
     };
   });
@@ -339,10 +341,11 @@ describe('useFileIntake — Replace photo', () => {
     expect(card.frames[0].fileId).toBeUndefined();
     // Placed with the card's own Fit or Cover, not the page's.
     expect(buildFrame).toHaveBeenLastCalledWith(expect.anything(), expect.any(File), 0, 'cover');
-    // The other card is the very object it was: nothing was rebuilt.
+    // The other card is the very object it was, and the list written back is marked as on the cards.
     expect(result.current.canvases[0]).toBe(cards[0]);
-    expect(result.current.skipNextGenerateRef.current).toBe(true);
+    expect(filesAreOnCards(result.current.files)).toBe(true);
     expect(result.current.isProcessing).toBe(false);
+    expect(result.current.renderProgress).toBeNull();
   });
 
   it('a card waiting for its photo takes the pick, and the cards after it keep their photos', async () => {
@@ -360,7 +363,7 @@ describe('useFileIntake — Replace photo', () => {
     expect(result.current.canvases[0]).toBe(cards[0]);
     expect(result.current.canvases[2]).toBe(cards[2]);
     expect(names(result.current.files)).toEqual(['a.jpg', 'again.jpg', 'c.jpg']);
-    expect(result.current.skipNextGenerateRef.current).toBe(true);
+    expect(filesAreOnCards(result.current.files)).toBe(true);
   });
 
   it('with every photo missing, only the tapped card is filled and the others go on waiting', async () => {
@@ -448,6 +451,69 @@ describe('useFileIntake — Replace photo', () => {
     // The page's own copy of its side follows, without a rebuild.
     expect(shown(result.current.canvases)).toEqual([['left.jpg', 'again.jpg']]);
     expect(names(result.current.files)).toEqual(['left.jpg', 'again.jpg']);
-    expect(result.current.skipNextGenerateRef.current).toBe(true);
+    expect(filesAreOnCards(result.current.files)).toBe(true);
+    expect(filesAreOnCards(side.files)).toBe(true);
+  });
+
+  // The photo takes a moment to read and draw; the cards can change meanwhile.
+  it('shows the progress card while the photo is read and drawn, and takes it down after', async () => {
+    const files = [photo('a.jpg')];
+    let finish!: () => void;
+    buildFrame.mockImplementationOnce((_l, f, slot, fitMode) => new Promise(r => {
+      finish = () => r({ id: slot, originalFile: f, fileName: f.name, fileSize: f.size, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode });
+    }));
+    const { result } = setup({ files, canvases: cardsOf(files) });
+    act(() => result.current.requestReplacePhoto(0, 0));
+    let done!: Promise<void>;
+    act(() => { done = result.current.handleReplaceFileSelected(photo('new.jpg')); });
+    await waitFor(() => expect(result.current.renderProgress).toEqual({ current: 0, total: 1 }));
+    expect(result.current.isProcessing).toBe(true);
+    await act(async () => { finish(); await done; });
+    expect(result.current.renderProgress).toBeNull();
+    expect(result.current.isProcessing).toBe(false);
+  });
+
+  it('finds its card again after the wait: another card removed meanwhile does not send the photo to a neighbour', async () => {
+    const a = photo('a.jpg');
+    const c = photo('c.jpg');
+    const cards = cardsOf([a, photo('b.jpg'), c]);
+    cards[1] = { ...cards[1], frames: [waitingFor('f-2', 'b.jpg')] };
+    let finish!: () => void;
+    buildFrame.mockImplementationOnce((_l, f, slot, fitMode) => new Promise(r => {
+      finish = () => r({ id: slot, originalFile: f, fileName: f.name, fileSize: f.size, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode });
+    }));
+    const { result } = setup({ files: [a, c], canvases: cards });
+    act(() => result.current.requestReplacePhoto(1, 0));
+    let done!: Promise<void>;
+    act(() => { done = result.current.handleReplaceFileSelected(photo('again.jpg')); });
+    await waitFor(() => expect(buildFrame).toHaveBeenCalled());
+    // The first card is removed while the photo is still being read: the waiting card is now card 0.
+    act(() => result.current.setCanvases(prev => prev.filter((_, i) => i !== 0)));
+    await act(async () => { finish(); await done; });
+
+    expect(shown(result.current.canvases)).toEqual([['again.jpg'], ['c.jpg']]);
+    expect(result.current.canvases[1]).toBe(cards[2]);
+    expect(names(result.current.files)).toEqual(['again.jpg', 'c.jpg']);
+  });
+
+  it('writes nothing when the card is gone by the time the photo is ready', async () => {
+    const cards = cardsOf([photo('a.jpg'), photo('b.jpg')]);
+    cards[1] = { ...cards[1], frames: [waitingFor('f-2', 'b.jpg')] };
+    let finish!: () => void;
+    buildFrame.mockImplementationOnce((_l, f, slot, fitMode) => new Promise(r => {
+      finish = () => r({ id: slot, originalFile: f, fileName: f.name, fileSize: f.size, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode });
+    }));
+    const { result } = setup({ files: [cards[0].frames[0].originalFile!], canvases: cards });
+    act(() => result.current.requestReplacePhoto(1, 0));
+    let done!: Promise<void>;
+    act(() => { done = result.current.handleReplaceFileSelected(photo('again.jpg')); });
+    await waitFor(() => expect(buildFrame).toHaveBeenCalled());
+    act(() => result.current.setCanvases(prev => prev.filter((_, i) => i !== 1)));
+    await act(async () => { finish(); await done; });
+
+    expect(shown(result.current.canvases)).toEqual([['a.jpg']]);
+    expect(names(result.current.files)).toEqual(['a.jpg']);
+    expect(result.current.isProcessing).toBe(false);
+    expect(result.current.renderProgress).toBeNull();
   });
 });

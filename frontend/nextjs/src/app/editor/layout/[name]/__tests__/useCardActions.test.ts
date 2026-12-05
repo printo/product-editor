@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useCardActions } from '../useCardActions';
+import { filesAreOnCards } from '../files-on-cards';
 import { calculateSmartCropOffsets } from '../fabric-renderer';
 import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
 import type { CanvasItem, FrameState, SurfaceState } from '../types';
@@ -39,7 +40,6 @@ function setup(init: Init = {}) {
   return renderHook(() => {
     const [files, setFiles] = useState<File[]>(() => init.files ?? [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')]);
     const [canvases, setCanvases] = useState<CanvasItem[]>(() => init.canvases ?? cardsOf(files));
-    const skipNextGenerateRef = useRef(false);
     const [surfaceStates, setSurfaceStates] = useState<SurfaceState[]>(init.surfaceStates ?? []);
     const [activeSurfaceKey, setActiveSurfaceKey] = useState(init.activeSurfaceKey ?? 'default');
     const [activeCanvasIdx, setActiveCanvasIdx] = useState<number | null>(null);
@@ -56,9 +56,9 @@ function setup(init: Init = {}) {
       generateCanvasesForLayout: generateCanvasesForLayout as never, repositionMode: false, swapSource, setSwapSource,
       deleteConfirm, setDeleteConfirm, orderQty: init.orderQty ?? null, setQtyUnder, dragOverIdx, setDragOverIdx,
       isProcessing: init.isProcessing ?? false, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert: undefined,
-      setUnsupportedWarning, skipNextGenerateRef, onPhotoForCard,
+      setUnsupportedWarning, onPhotoForCard,
     });
-    return { ...actions, files, canvases, surfaceStates, activeSurfaceKey, activeCanvasIdx, editingCanvas, swapSource, setSwapSource, deleteConfirm, qtyUnder, dragOverIdx, heicConverting, unsupportedWarning, skipNextGenerateRef };
+    return { ...actions, files, canvases, surfaceStates, activeSurfaceKey, activeCanvasIdx, editingCanvas, swapSource, setSwapSource, deleteConfirm, qtyUnder, dragOverIdx, heicConverting, unsupportedWarning };
   });
 }
 const names = (fs: File[]) => fs.map(f => f.name);
@@ -312,15 +312,18 @@ describe('useCardActions — a card waiting for its photo', () => {
   const shown = (cs: CanvasItem[]) => cs.map(card => card.frames[0].originalFile?.name ?? `waiting:${card.frames[0].fileName}`);
 
   it('removing the waiting card leaves the others and their photos', () => {
-    const { result } = setup({ files: [a, c], canvases: cards(), orderQty: 3 });
+    const before = cards();
+    const { result } = setup({ files: [a, c], canvases: before, orderQty: 3 });
     act(() => result.current.handleQuickDelete(1));
     act(() => result.current.confirmDelete());
     expect(shown(result.current.canvases)).toEqual(['a.jpg', 'c.jpg']);
-    expect(result.current.canvases.map(card => card.id)).toEqual([0, 1]);
     expect(result.current.canvases[1].frames[0].rotation).toBe(90);
     expect(names(result.current.files)).toEqual(['a.jpg', 'c.jpg']);
-    // The cards are already right: the list is written back without a rebuild.
-    expect(result.current.skipNextGenerateRef.current).toBe(true);
+    // The cards are already right: the list is written back marked as on them, so nothing rebuilds them.
+    expect(filesAreOnCards(result.current.files)).toBe(true);
+    // The cards that are left are the very objects they were.
+    expect(result.current.canvases[0]).toBe(before[0]);
+    expect(result.current.canvases[1]).toBe(before[2]);
     expect(result.current.qtyUnder).toEqual({ uploaded: 2, needed: 3 });
   });
 
@@ -338,11 +341,10 @@ describe('useCardActions — a card waiting for its photo', () => {
     act(() => result.current.setSwapSource({ idx: 0, surfaceKey: null }));
     await act(async () => { result.current.handleCardClick(2); });
     expect(shown(result.current.canvases)).toEqual(['c.jpg', 'waiting:b.jpg', 'a.jpg']);
-    expect(result.current.canvases.map(card => card.id)).toEqual([0, 1, 2]);
     expect(result.current.canvases[0]).toMatchObject({ dataUrl: 'data:c', frames: [{ rotation: 90 }] });
     expect(result.current.canvases[1].overlays).toEqual([text]);
     expect(names(result.current.files)).toEqual(['c.jpg', 'a.jpg']);
-    expect(result.current.skipNextGenerateRef.current).toBe(true);
+    expect(filesAreOnCards(result.current.files)).toBe(true);
   });
 
   it('one photo dropped on the waiting card goes into that card', async () => {
@@ -361,7 +363,7 @@ describe('useCardActions — a card waiting for its photo', () => {
     await act(async () => { await result.current.handleDrop(dragEvent({}, [photo('new.jpg')]), 1); });
     expect(onPhotoForCard).not.toHaveBeenCalled();
     expect(names(result.current.files)).toEqual(['a.jpg', 'new.jpg', 'c.jpg']);
-    expect(result.current.skipNextGenerateRef.current).toBe(false);
+    expect(filesAreOnCards(result.current.files)).toBe(false);
   });
 });
 
