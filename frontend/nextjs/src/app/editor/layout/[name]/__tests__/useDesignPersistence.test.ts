@@ -266,6 +266,22 @@ describe('useAutosaveAndRestore — the restore', () => {
     expect(pruneUnreferencedFiles).toHaveBeenCalledWith('EXT-1', new Set(['f1']), expect.any(Number));
   });
 
+  it('a design that comes back without any of its photos does not arm the skip of the next rebuild', async () => {
+    // The store gives back nothing: the photos were never on this device.
+    getQueue = [{ status: 200, body: { editor_state: {
+      layoutName: 'classic_4x6', activeSurfaceKey: 'default',
+      surfaces: [{ key: 'default', canvases: [{ ...canvas([frame({ fileId: 'f1', fileName: 'a.jpg', originalFile: null })]), dataUrl: null }], globalFitMode: 'cover' }],
+    } } }];
+    const { result } = setup();
+    await waitFor(() => expect(result.current.restorePending).toBe(false));
+    expect(result.current.canvases).toHaveLength(1);
+    expect(result.current.canvases[0].frames[0].originalFile).toBeNull();
+    expect(result.current.files).toEqual([]);
+    // Nothing is set into the photo list, so nothing would take the skip back:
+    // left set, it swallowed the customer's next pick.
+    expect(result.current.skipNextGenerateRef.current).toBe(false);
+  });
+
   it('sets the Blur Effect button to match the photos that came back', async () => {
     getQueue = [{ status: 200, body: { editor_state: {
       layoutName: 'classic_4x6', activeSurfaceKey: 'default',

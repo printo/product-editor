@@ -1,11 +1,13 @@
 /**
  * The whole editor page when a saved design comes back and this device does
- * not hold its photos ("Photo not on this device — tap to add"), and the
- * customer taps the badge and picks the photo again. FakeBackend plays our
- * server; the device's photo store is stubbed to hold whichever photos a case
- * says it kept. Same stubs as the characterization suite; timers are real.
+ * not hold one of its photos: the card is on screen, waiting ("Photo not on
+ * this device — tap to add"), and the customer acts on the cards. Whatever
+ * they do to one card must leave the others, and that card's own text, as
+ * they were (card-photos.ts). FakeBackend plays our server; the device's
+ * photo store is stubbed to hold whichever photos a case says it kept. Same
+ * stubs as the characterization suite; timers are real.
  */
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FakeBackend, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
 
@@ -82,7 +84,6 @@ let backend: FakeBackend;
 const puts = () => backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').map(c => (c.body as { editor_state: SavedDesign }).editor_state);
 const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ });
 const badges = () => screen.queryAllByRole('button', { name: /Photo not on this device/ });
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const frame = (fileId: string, fileName: string) => ({
   id: 0, originalFile: null, fileId, fileName, fileSize: 4_000_000,
@@ -154,9 +155,10 @@ describe('editor page — a photo that is not on this device, picked again from 
 
     await tapBadgeAndPick(0, 'again.jpg');
 
-    // The page now counts one photo; the card must hold it.
+    // The page counts one photo of the two ordered, and the card holds it.
     await waitFor(() => expect(badges()).toHaveLength(0), { timeout: 5000 });
     expect(cards()).toHaveLength(1);
+    expect(screen.getByText('Add Files (1/2)')).toBeInTheDocument();
   });
 
   it('keeps the text the customer had put on that card', async () => {
@@ -200,71 +202,73 @@ describe('editor page — a photo that is not on this device, picked again from 
   });
 });
 
-// Not rules to keep: what the page does today (2026-12-05), printed so the
-// report can say exactly what a customer would see. Delete this block with the
-// fix; the cases above are the ones that must pass then.
-describe('what happens today (diagnosis)', () => {
-  const box = () => screen.queryAllByText(/Add Files \(|Currently uploaded \(/).map(n => n.textContent);
-  const savedCards = () => (puts().pop()?.surfaces[0].canvases ?? []).map(c => ({
-    frames: c.frames.map(f => f.fileName ?? null), overlays: c.overlays.length,
-  }));
-  const state = () => ({ cards: cards().length, badges: badges().length, box: box(), saves: puts().length, saved: savedCards() });
-  const log = (name: string, value: unknown) => {
-    console.log(`DIAGNOSIS ${name} ` + JSON.stringify(value));
+describe('editor page — the other things a customer does to a design with a waiting card', () => {
+  const text = (id: string) => ({ id, type: 'text', text: 'Happy Birthday', x: 50, y: 50, fontSize: 60, fontFamily: 'Inter', color: '#000000' });
+  /** Three cards; the middle one's photo is not on this device. Text on the second and third. */
+  const middleMissing = () => {
+    mockKept = new Map([['f-1', makePhoto('a.jpg')], ['f-3', makePhoto('c.jpg')]]);
+    backend.savedEditorState = design([card(0, 'f-1', 'a.jpg'), card(1, 'f-2', 'b.jpg', [text('o-2')]), card(2, 'f-3', 'c.jpg', [text('o-3')])]);
+  };
+  const savedCards = () => (puts().pop()?.surfaces[0].canvases ?? []).map(c => [c.frames[0]?.fileName ?? null, c.overlays.length]);
+  const remove = async (index: number) => {
+    const user = userEvent.setup();
+    await user.click(screen.getAllByTitle('Remove Photo')[index]);
+    const confirm = await screen.findByRole('alertdialog', { name: 'Remove image?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Remove' }));
   };
 
-  it('one card, its photo missing: first pick, then a second', async () => {
-    backend.editorInit = { order_id: ORDER_ID, qty: 2 };
+  it('removing the waiting card leaves the other two and their photos', async () => {
+    middleMissing();
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await remove(1);
+
+    await waitFor(() => expect(savedCards()).toEqual([['a.jpg', 0], ['c.jpg', 1]]), { timeout: 8000 });
+    expect(cards()).toHaveLength(2);
+    expect(badges()).toHaveLength(0);
+  });
+
+  it('removing another card leaves the waiting card waiting, with its text', async () => {
+    middleMissing();
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await remove(2);
+
+    await waitFor(() => expect(savedCards()).toEqual([['a.jpg', 0], ['b.jpg', 1]]), { timeout: 8000 });
+    expect(cards()).toHaveLength(2);
+    expect(badges()).toHaveLength(1);
+  });
+
+  it('swapping two cards moves each whole and leaves the waiting card where it is', async () => {
+    middleMissing();
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    const user = userEvent.setup();
+    await user.click(screen.getAllByTitle('Swap Photo')[0]);
+    await screen.findByText('Tap another photo to swap');
+    await user.click(cards()[2]);
+
+    await waitFor(() => expect(savedCards()).toEqual([['c.jpg', 1], ['b.jpg', 1], ['a.jpg', 0]]), { timeout: 8000 });
+    expect(cards()).toHaveLength(3);
+    expect(badges()).toHaveLength(1);
+  });
+
+  it('with every photo missing, Add Photos works at the first try', async () => {
     backend.savedEditorState = design([card(0, 'f-1', 'a.jpg')]);
     renderEditor();
     await waitFor(() => expect(badges()).toHaveLength(1));
-    const before = state();
-    await tapBadgeAndPick(0, 'again.jpg');
-    await sleep(3500);
-    const afterFirst = { ...state(), photoRequests: backend.callsTo('photos/', 'GET').length, fromUrl: backend.callsTo('upload/from-url', 'POST').length };
-    await tapBadgeAndPick(0, 'again.jpg');
-    await sleep(3500);
-    log('one-card', { before, afterFirst, afterSecond: state() });
+
+    const add = document.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+    await userEvent.setup().upload(add, [makePhoto('new.jpg')]);
+
+    await waitFor(() => expect(savedCards()).toEqual([['new.jpg', 0]]), { timeout: 8000 });
+    expect(badges()).toHaveLength(0);
   });
 
-  it('one card with text on it: two picks', async () => {
-    const text = { id: 'o-1', type: 'text', text: 'Happy Birthday', x: 50, y: 50, fontSize: 60, fontFamily: 'Inter', color: '#000000' };
-    backend.savedEditorState = design([card(0, 'f-1', 'a.jpg', [text])]);
-    renderEditor();
-    await waitFor(() => expect(badges()).toHaveLength(1));
-    await tapBadgeAndPick(0, 'again.jpg');
-    await sleep(3500);
-    const afterFirst = state();
-    await tapBadgeAndPick(0, 'again.jpg');
-    await sleep(3500);
-    log('one-card-with-text', { afterFirst, afterSecond: state() });
-  });
-
-  it('three cards, every photo missing: two picks on the middle card', async () => {
-    backend.savedEditorState = design([card(0, 'f-1', 'a.jpg'), card(1, 'f-2', 'b.jpg'), card(2, 'f-3', 'c.jpg')]);
-    renderEditor();
-    await waitFor(() => expect(badges()).toHaveLength(3));
-    await tapBadgeAndPick(1, 'again.jpg');
-    await sleep(3500);
-    const afterFirst = state();
-    if (badges()[1]) await tapBadgeAndPick(1, 'again.jpg');
-    await sleep(3500);
-    log('three-cards-all-missing-middle', { afterFirst, afterSecond: state() });
-  });
-
-  it('three cards, every photo missing: two picks on the last card', async () => {
-    backend.savedEditorState = design([card(0, 'f-1', 'a.jpg'), card(1, 'f-2', 'b.jpg'), card(2, 'f-3', 'c.jpg')]);
-    renderEditor();
-    await waitFor(() => expect(badges()).toHaveLength(3));
-    await tapBadgeAndPick(2, 'again.jpg');
-    await sleep(3500);
-    const afterFirst = state();
-    if (badges()[2]) await tapBadgeAndPick(2, 'again.jpg');
-    await sleep(3500);
-    log('three-cards-all-missing-last', { afterFirst, afterSecond: state() });
-  });
-
-  it('a front and back product, both photos missing, text on the front: picks on the front', async () => {
+  it('a front and back product: the pick fills its own side, text kept, and the other side goes on waiting', async () => {
     const square = { width: 600, height: 600, widthMm: 50, heightMm: 50, dpi: 300 };
     backend.layout = {
       name: LAYOUT_NAME, displayName: 'Card', type: 'product',
@@ -273,38 +277,41 @@ describe('what happens today (diagnosis)', () => {
         { key: 'back', label: 'Back', canvas: square, frames: [{ id: 'b', x: 0, y: 0, width: 1, height: 1 }] },
       ],
     } as unknown as typeof backend.layout;
-    const text = { id: 'o-1', type: 'text', text: 'Happy Birthday', x: 50, y: 50, fontSize: 60, fontFamily: 'Inter', color: '#000000' };
     backend.savedEditorState = {
       layoutName: LAYOUT_NAME, activeSurfaceKey: 'front', template: null,
       surfaces: [
-        { key: 'front', globalFitMode: 'cover', canvases: [card(0, 'f-1', 'a.jpg', [text])] },
-        { key: 'back', globalFitMode: 'cover', canvases: [card(0, 'f-2', 'b.jpg')] },
+        { key: 'front', globalFitMode: 'cover', canvases: [card(0, 'f-1', 'a.jpg', [text('o-1')])] },
+        { key: 'back', globalFitMode: 'cover', canvases: [card(0, 'f-2', 'b.jpg', [text('o-2')])] },
       ],
     };
-    const sides = () => (puts().pop()?.surfaces ?? []).map(sf => ({
-      cards: sf.canvases.map(c => ({ frames: c.frames.map(f => f.fileName ?? null), overlays: c.overlays.length })),
-    }));
+    const sides = () => (puts().pop()?.surfaces ?? []).map(sf => sf.canvases.map(c => [c.frames[0]?.fileName ?? null, c.overlays.length]));
     renderEditor();
     await waitFor(() => expect(badges()).toHaveLength(2));
-    await tapBadgeAndPick(0, 'again.jpg');
-    await sleep(3500);
-    const afterFirst = { badges: badges().length, box: box(), saves: puts().length, sides: sides() };
-    if (badges().length === 2) await tapBadgeAndPick(0, 'again.jpg');
-    await sleep(3500);
-    log('front-and-back', { afterFirst, afterSecond: { badges: badges().length, box: box(), saves: puts().length, sides: sides() } });
-  });
 
-  it('three cards, the middle photo missing: one pick', async () => {
-    const text = (id: string) => ({ id, type: 'text', text: 'Happy Birthday', x: 50, y: 50, fontSize: 60, fontFamily: 'Inter', color: '#000000' });
-    mockKept = new Map([['f-1', makePhoto('a.jpg')], ['f-3', makePhoto('c.jpg')]]);
-    // Text on the first card (photo kept) and on the second (photo missing).
-    backend.savedEditorState = design([card(0, 'f-1', 'a.jpg', [text('o-1')]), card(1, 'f-2', 'b.jpg', [text('o-2')]), card(2, 'f-3', 'c.jpg')]);
-    renderEditor();
-    await waitFor(() => expect(cards()).toHaveLength(3));
-    await waitFor(() => expect(badges()).toHaveLength(1));
-    const before = state();
     await tapBadgeAndPick(0, 'again.jpg');
-    await sleep(3500);
-    log('three-cards-middle-missing', { before, afterFirst: state() });
+
+    await waitFor(() => expect(sides()).toEqual([[['again.jpg', 1]], [['b.jpg', 1]]]), { timeout: 8000 });
+    expect(badges()).toHaveLength(1);
+  });
+});
+
+// Not about a missing photo at all: the same step wiped a card's text on any
+// design, because the card was rebuilt for its new photo.
+describe('editor page — Replace Photo on a card with text', () => {
+  it('changes the photo and keeps the text, and leaves the other card alone', async () => {
+    const text = (id: string) => ({ id, type: 'text', text: 'Happy Birthday', x: 50, y: 50, fontSize: 60, fontFamily: 'Inter', color: '#000000' });
+    mockKept = new Map([['f-1', makePhoto('a.jpg')], ['f-2', makePhoto('b.jpg')]]);
+    backend.savedEditorState = design([card(0, 'f-1', 'a.jpg', [text('o-1')]), card(1, 'f-2', 'b.jpg', [text('o-2')])]);
+    renderEditor();
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    expect(badges()).toHaveLength(0);
+
+    const user = userEvent.setup();
+    await user.click(screen.getAllByTitle('Replace Photo')[0]);
+    await user.upload(replaceInput(), makePhoto('other.jpg'));
+
+    const saved = await savedWith('other.jpg');
+    expect(saved.surfaces[0].canvases.map(c => [c.frames[0]?.fileName, c.overlays.length])).toEqual([['other.jpg', 1], ['b.jpg', 1]]);
+    expect(cards()).toHaveLength(2);
   });
 });

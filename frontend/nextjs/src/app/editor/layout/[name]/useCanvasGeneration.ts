@@ -98,6 +98,51 @@ export function useCanvasGeneration({
    *  previous edits to carry starts with its decoration. */
   templateRef?: Ref<SavedTemplate | null>;
 }) {
+  /** One photo placed fresh in print area `f` of `layoutDef`: turned as the
+   *  pose model and the area's shape say, and smart-cropped when it fills the
+   *  area. Used for every print area the generator below fills anew, and for
+   *  a photo picked for one card (useFileIntake). */
+  const buildFrame = useCallback(async (layoutDef: any, file: File, f: number, fitMode: FitMode): Promise<FrameState> => {
+    const { width: imgW, height: imgH, element: imgEl } = await getImageMetadata(file);
+    const canvasSpec = getCanvasSpec(layoutDef) || { width: 1200, height: 1800 };
+    const frames = getFrames(layoutDef) || [];
+    const frameSpec = frames[f] || { x: 0, y: 0, width: 1, height: 1 };
+    const canvasW = canvasSpec.width;
+    const canvasH = canvasSpec.height;
+    const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
+    const wrapBox = wrapGuidesPx(printSheetOf(layoutDef), canvasSpec, frameSpec, canvasW, canvasH)?.visible;
+    const frameW = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
+    const frameH = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
+
+    // Server-side MediaPipe Pose Landmarker decides rotation when the
+    // aspect heuristic doesn't already call for a fill-rotate — see
+    // resolveRotation. PDF-derived pages are document content, not
+    // photos: pose detection would find nothing (wasting a round
+    // trip) and the aspect heuristic could rotate a deliberately-
+    // designed page just because its ratio doesn't match the frame —
+    // skip both entirely for those.
+    const rotation = pdfDerivedFiles.has(file)
+      ? 0
+      : resolveRotation(
+          await detectFileOrientation(apiBase, file, imgEl, getAuthHeaders ? getAuthHeaders() : undefined),
+          imgW, imgH, frameW, frameH,
+          { fillByRotating: layoutDef.productType !== 'calendar' },
+        );
+
+    let offset = { x: 0, y: 0 };
+    if (fitMode === 'cover') {
+      const ck = `${file.name}:${file.size}:${file.lastModified}:${frameW}x${frameH}:${rotation}`;
+      offset = await calculateSmartCropOffsets(imgEl, frameW, frameH, rotation, ck);
+    }
+
+    return {
+      id: f, originalFile: file,
+      fileName: file.name, fileSize: file.size,
+      offset, scale: 1, rotation, fitMode,
+      fillStyle: globalBlurFillRef.current ? 'blur' : undefined, // Blur Effect on by default
+    };
+  }, [apiBase, getAuthHeaders, globalBlurFillRef]);
+
   const generateCanvasesForLayout = useCallback(async (
     layoutDef: any, surfaceFiles: File[], fitMode: FitMode,
     existingCanvases: CanvasItem[] = canvasesRef.current
@@ -130,44 +175,7 @@ export function useCanvasGeneration({
               fileSize: file.size,
             });
           } else {
-            const { width: imgW, height: imgH, element: imgEl } = await getImageMetadata(file);
-            const canvasSpec = getCanvasSpec(layoutDef) || { width: 1200, height: 1800 };
-            const frames = getFrames(layoutDef) || [];
-            const frameSpec = frames[f] || { x: 0, y: 0, width: 1, height: 1 };
-            const canvasW = canvasSpec.width;
-            const canvasH = canvasSpec.height;
-            const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-            const wrapBox = wrapGuidesPx(printSheetOf(layoutDef), canvasSpec, frameSpec, canvasW, canvasH)?.visible;
-            const frameW = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
-            const frameH = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
-
-            // Server-side MediaPipe Pose Landmarker decides rotation when the
-            // aspect heuristic doesn't already call for a fill-rotate — see
-            // resolveRotation. PDF-derived pages are document content, not
-            // photos: pose detection would find nothing (wasting a round
-            // trip) and the aspect heuristic could rotate a deliberately-
-            // designed page just because its ratio doesn't match the frame —
-            // skip both entirely for those.
-            const rotation = pdfDerivedFiles.has(file)
-              ? 0
-              : resolveRotation(
-                  await detectFileOrientation(apiBase, file, imgEl, getAuthHeaders ? getAuthHeaders() : undefined),
-                  imgW, imgH, frameW, frameH,
-                  { fillByRotating: layoutDef.productType !== 'calendar' },
-                );
-
-            let offset = { x: 0, y: 0 };
-            if (fitMode === 'cover') {
-              const ck = `${file.name}:${file.size}:${file.lastModified}:${frameW}x${frameH}:${rotation}`;
-              offset = await calculateSmartCropOffsets(imgEl, frameW, frameH, rotation, ck);
-            }
-
-            canvasFrames.push({
-              id: f, originalFile: file,
-              fileName: file.name, fileSize: file.size,
-              offset, scale: 1, rotation, fitMode,
-              fillStyle: globalBlurFillRef.current ? 'blur' : undefined, // Blur Effect on by default
-            });
+            canvasFrames.push(await buildFrame(layoutDef, file, f, fitMode));
           }
         }
       }
@@ -193,7 +201,7 @@ export function useCanvasGeneration({
       newCanvases.push(item);
     }
     return newCanvases;
-  }, [renderCanvas, apiBase, getAuthHeaders, canvasesRef, globalBlurFillRef, templateRef, activeSurfaceKey]);
+  }, [renderCanvas, buildFrame, canvasesRef, templateRef, activeSurfaceKey]);
 
   const generateCanvases = useCallback(async () => {
     if (!layout || files.length === 0 || isProcessing) return;
@@ -462,5 +470,5 @@ export function useCanvasGeneration({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [globalBlurFill, renderCanvas]);
 
-  return { generateCanvasesForLayout };
+  return { generateCanvasesForLayout, buildFrame };
 }

@@ -5,7 +5,7 @@ import { reconcilePageCount } from '../book-pages';
 import { duplicateFingerprint } from '@/lib/submit-guards';
 import type { BookLayoutLike } from '@/lib/book-layout';
 import type { NormalizedLayout } from '@/lib/layout-utils';
-import type { CanvasItem, FrameState, SurfaceState } from '../types';
+import type { CanvasItem, FitMode, FrameState, SurfaceState } from '../types';
 
 // HEIC "converts" by name; an .svg can't print; "cmyk" in a name is a CMYK
 // JPEG; "cut" in a name is an incomplete download.
@@ -28,6 +28,19 @@ const names = (fs: File[]) => fs.map(f => f.name);
 const pick = (...files: File[]) => ({ target: { files } }) as unknown as React.ChangeEvent<HTMLInputElement>;
 const generateCanvasesForLayout = jest.fn(async (_l: unknown, files: File[]) => files.map((f, i) => ({ id: i, dataUrl: `data:${f.name}` }) as CanvasItem));
 const expandPdfPages = jest.fn(async (files: File[]) => files);
+// A photo placed fresh: the turn and the crop stand out so a test can tell them from a card's own.
+const buildFrame = jest.fn(async (_l: unknown, file: File, slot: number, fitMode: FitMode): Promise<FrameState> => ({
+  id: slot, originalFile: file, fileName: file.name, fileSize: file.size, offset: { x: 5, y: 6 }, scale: 1, rotation: 90, fitMode, fillStyle: 'blur',
+}));
+const renderCanvas = jest.fn(async () => 'data:redrawn');
+/** The cards the page builds from `files`: each print area holding its photo, with an edit of the customer's. */
+const cardsOf = (files: File[], perCard = 1): CanvasItem[] =>
+  Array.from({ length: Math.ceil(files.length / perCard) }, (_, c) => ({
+    id: c, overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: 'data:old',
+    frames: files.slice(c * perCard, (c + 1) * perCard).map((f, i): FrameState => ({
+      id: i, originalFile: f, fileId: `id-${f.name}`, fileName: f.name, fileSize: f.size, offset: { x: 1, y: 2 }, scale: 1.5, rotation: 0, fitMode: 'cover',
+    })),
+  }));
 
 const BOOK = {
   name: 'book', productType: 'book',
@@ -53,6 +66,7 @@ function setup(init: Init = {}) {
   const hook = renderHook(() => {
     const [files, setFiles] = useState<File[]>(init.files ?? []);
     const [canvases, setCanvases] = useState<CanvasItem[]>(init.canvases ?? []);
+    const globalFitModeRef = useRef<FitMode>('contain');
     const [surfaceStates, setSurfaceStates] = useState<SurfaceState[]>(init.surfaceStates ?? (init.book ? bookStart.visible : []));
     const [bookPageCount, setBookPageCount] = useState(init.book ? bookStart.resolvedCount : 0);
     const [bookHiddenPages, setBookHiddenPages] = useState<Record<string, SurfaceState>>({});
@@ -81,7 +95,7 @@ function setup(init: Init = {}) {
       bookHiddenPages, setBookHiddenPages, bookHiddenPagesRef, bookOverflowDecidedRef, pendingBookOverflow, setPendingBookOverflow,
       orderQty: init.orderQty ?? null, qtyUnder, setQtyUnder, intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache,
       generateCanvasesForLayout, skipNextGenerateRef, expandPdfPages, serverHeicConvert: undefined, setHeicConverting, setIsProcessing,
-      setError, setColorWarning, setUploadWarning, setUnsupportedWarning,
+      setError, setColorWarning, setUploadWarning, setUnsupportedWarning, buildFrame, renderCanvas, globalFitModeRef,
     });
     intake.replacePhotoInputRef.current = replaceInput;
     return {
@@ -254,7 +268,8 @@ describe('useFileIntake — prompts that hold a pick', () => {
 
 describe('useFileIntake — Replace photo', () => {
   it('asks for one photo and puts it in exactly that slot', async () => {
-    const { result, replaceClick } = setup({ files: [photo('a.jpg'), photo('b.jpg')] });
+    const files = [photo('a.jpg'), photo('b.jpg')];
+    const { result, replaceClick } = setup({ files, canvases: cardsOf(files) });
     act(() => result.current.requestReplacePhoto(1, 0));
     expect(replaceClick).toHaveBeenCalledTimes(1);
     await run(() => result.current.handleReplaceFileSelected(photo('new.jpg')));
@@ -264,7 +279,8 @@ describe('useFileIntake — Replace photo', () => {
 
   it('on a collage, replaces that frame of that card', async () => {
     const collage = { ...LAYOUT, frames: [LAYOUT.frames[0], LAYOUT.frames[0]] };
-    const { result } = setup({ layout: collage, files: ['1', '2', '3', '4'].map(n => photo(`${n}.jpg`)) });
+    const files = ['1', '2', '3', '4'].map(n => photo(`${n}.jpg`));
+    const { result } = setup({ layout: collage, files, canvases: cardsOf(files, 2) });
     act(() => result.current.requestReplacePhoto(1, 1));
     await run(() => result.current.handleReplaceFileSelected(photo('new.jpg')));
     expect(names(result.current.files)).toEqual(['1.jpg', '2.jpg', '3.jpg', 'new.jpg']);
@@ -294,6 +310,144 @@ describe('useFileIntake — Replace photo', () => {
     await run(() => result.current.handleReplaceFileSelected(photo('new.jpg')));
     expect(names(result.current.surfaceStates[0].files)).toEqual(['new.jpg']);
     expect(names(result.current.files)).toEqual(['new.jpg']);
+    expect(result.current.skipNextGenerateRef.current).toBe(true);
+  });
+
+  // The photo goes into its own card. Everything else about that card, and
+  // every other card, is the customer's and stays (card-photos.ts).
+  const text = { id: 't', type: 'text', text: 'Happy Birthday' } as unknown as CanvasItem['overlays'][number];
+  const waitingFor = (id: string, name: string, over: Partial<FrameState> = {}): FrameState => ({
+    id: 0, originalFile: null, fileId: id, fileName: name, fileSize: 9, offset: { x: 1, y: 2 }, scale: 1.5, rotation: 0, fitMode: 'cover', ...over,
+  });
+  const shown = (cards: CanvasItem[]) => cards.map(c => c.frames.map(f => f.originalFile?.name ?? `waiting:${f.fileName}`));
+
+  it('keeps the card’s text, colours, Fit or Cover, blur and caption; the turn and crop are the new photo’s', async () => {
+    const files = [photo('a.jpg'), photo('b.jpg')];
+    const cards = cardsOf(files);
+    cards[1] = { ...cards[1], overlays: [text], bgColor: '#112233', paperColor: '#445566', frames: [{ ...cards[1].frames[0], fitMode: 'cover', fillStyle: 'border', caption: 'Goa 2026' }] };
+    const { result } = setup({ files, canvases: cards });
+    act(() => result.current.requestReplacePhoto(1, 0));
+    await run(() => result.current.handleReplaceFileSelected(photo('new.jpg')));
+
+    const card = result.current.canvases[1];
+    expect(card).toMatchObject({ id: 1, overlays: [text], bgColor: '#112233', paperColor: '#445566', dataUrl: 'data:redrawn' });
+    expect(card.frames).toHaveLength(1);
+    expect(card.frames[0]).toMatchObject({
+      id: 0, fileName: 'new.jpg', fitMode: 'cover', fillStyle: 'border', caption: 'Goa 2026', offset: { x: 5, y: 6 }, scale: 1, rotation: 90,
+    });
+    // The stored id named the photo that was there; the new one gets its own.
+    expect(card.frames[0].fileId).toBeUndefined();
+    // Placed with the card's own Fit or Cover, not the page's.
+    expect(buildFrame).toHaveBeenLastCalledWith(expect.anything(), expect.any(File), 0, 'cover');
+    // The other card is the very object it was: nothing was rebuilt.
+    expect(result.current.canvases[0]).toBe(cards[0]);
+    expect(result.current.skipNextGenerateRef.current).toBe(true);
+    expect(result.current.isProcessing).toBe(false);
+  });
+
+  it('a card waiting for its photo takes the pick, and the cards after it keep their photos', async () => {
+    const a = photo('a.jpg');
+    const c = photo('c.jpg');
+    const cards = cardsOf([a, photo('b.jpg'), c]);
+    cards[1] = { ...cards[1], overlays: [text], frames: [waitingFor('f-2', 'b.jpg')] };
+    // What a restore leaves: the list holds the photos that came back, and no entry for the one that did not.
+    const { result } = setup({ files: [a, c], canvases: cards });
+    act(() => result.current.requestReplacePhoto(1, 0));
+    await run(() => result.current.handleReplaceFileSelected(photo('again.jpg')));
+
+    expect(shown(result.current.canvases)).toEqual([['a.jpg'], ['again.jpg'], ['c.jpg']]);
+    expect(result.current.canvases[1].overlays).toEqual([text]);
+    expect(result.current.canvases[0]).toBe(cards[0]);
+    expect(result.current.canvases[2]).toBe(cards[2]);
+    expect(names(result.current.files)).toEqual(['a.jpg', 'again.jpg', 'c.jpg']);
+    expect(result.current.skipNextGenerateRef.current).toBe(true);
+  });
+
+  it('with every photo missing, only the tapped card is filled and the others go on waiting', async () => {
+    const cards = cardsOf([photo('a.jpg'), photo('b.jpg'), photo('c.jpg')])
+      .map((card, i) => ({ ...card, frames: [waitingFor(`f-${i}`, `${'abc'[i]}.jpg`)] }));
+    const { result } = setup({ files: [], canvases: cards });
+    act(() => result.current.requestReplacePhoto(1, 0));
+    await run(() => result.current.handleReplaceFileSelected(photo('again.jpg')));
+
+    expect(shown(result.current.canvases)).toEqual([['waiting:a.jpg'], ['again.jpg'], ['waiting:c.jpg']]);
+    expect(names(result.current.files)).toEqual(['again.jpg']);
+  });
+
+  it('a sheet that repeats one photo gets the pick in every copy, and only that photo’s', async () => {
+    const sheet = { ...LAYOUT, frames: [LAYOUT.frames[0], LAYOUT.frames[0], LAYOUT.frames[0]] };
+    const other = photo('other.jpg');
+    const card: CanvasItem = {
+      id: 0, overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null,
+      frames: [
+        waitingFor('f-1', 'a.jpg', { id: 0 }),
+        { ...waitingFor('', 'other.jpg', { id: 1 }), originalFile: other, fileId: 'f-9' },
+        waitingFor('f-1', 'a.jpg', { id: 2 }),
+      ],
+    };
+    const { result } = setup({ layout: sheet, files: [other], canvases: [card] });
+    act(() => result.current.requestReplacePhoto(0, 0));
+    await run(() => result.current.handleReplaceFileSelected(photo('again.jpg')));
+
+    expect(shown(result.current.canvases)).toEqual([['again.jpg', 'other.jpg', 'again.jpg']]);
+    expect(result.current.canvases[0].frames.map(f => f.id)).toEqual([0, 1, 2]);
+    expect(result.current.canvases[0].frames[1].fileId).toBe('f-9');
+  });
+
+  it('a card left with no print area filled gets the photo in its first', async () => {
+    const blank: CanvasItem = { id: 0, frames: [], overlays: [text], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null };
+    const { result } = setup({ files: [], canvases: [blank] });
+    act(() => result.current.requestReplacePhoto(0, 0));
+    await run(() => result.current.handleReplaceFileSelected(photo('new.jpg')));
+
+    expect(shown(result.current.canvases)).toEqual([['new.jpg']]);
+    expect(result.current.canvases[0].frames[0]).toMatchObject({ id: 0, fitMode: 'contain' });
+    expect(result.current.canvases[0].overlays).toEqual([text]);
+  });
+
+  it('a photo that cannot be read leaves the cards as they were and says so', async () => {
+    const files = [photo('a.jpg')];
+    const cards = cardsOf(files);
+    buildFrame.mockRejectedValueOnce(new Error('decode failed'));
+    const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = setup({ files, canvases: cards });
+    act(() => result.current.requestReplacePhoto(0, 0));
+    await run(() => result.current.handleReplaceFileSelected(photo('bad.jpg')));
+    quiet.mockRestore();
+
+    expect(result.current.canvases[0]).toBe(cards[0]);
+    expect(names(result.current.files)).toEqual(['a.jpg']);
+    expect(result.current.error).toBe('Failed to process images');
+    expect(result.current.isProcessing).toBe(false);
+  });
+
+  it('on a side whose photo is not on this device, fills that print area and keeps the side’s other photo and text', async () => {
+    const left = photo('left.jpg');
+    const sideCard: CanvasItem = {
+      id: 0, overlays: [text], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null,
+      frames: [
+        { id: 0, originalFile: left, fileId: 'f-l', fileName: 'left.jpg', offset: { x: 1, y: 2 }, scale: 1.5, rotation: 0, fitMode: 'cover' },
+        waitingFor('f-r', 'right.jpg', { id: 1, fitMode: 'contain' }),
+      ],
+    };
+    // A restored side: its card is back, its own photo list was never filled in.
+    const spread = { key: 'spread', label: 'Spread', def: { frames: [{}, {}] }, files: [], canvases: [sideCard], globalFitMode: 'cover' } as unknown as SurfaceState;
+    const { result } = setup({ surfaceStates: [spread], activeSurfaceKey: 'spread', files: [left], canvases: [sideCard] });
+    generateCanvasesForLayout.mockClear();
+    act(() => result.current.requestReplacePhoto(0, 1, 'spread'));
+    await run(() => result.current.handleReplaceFileSelected(photo('again.jpg')));
+
+    const side = result.current.surfaceStates[0];
+    expect(shown(side.canvases)).toEqual([['left.jpg', 'again.jpg']]);
+    expect(side.canvases[0].frames[0]).toBe(sideCard.frames[0]);
+    expect(side.canvases[0].frames[1]).toMatchObject({ id: 1, fitMode: 'contain', rotation: 90 });
+    expect(side.canvases[0].overlays).toEqual([text]);
+    expect(names(side.files)).toEqual(['left.jpg', 'again.jpg']);
+    expect(generateCanvasesForLayout).not.toHaveBeenCalled();
+    expect(renderCanvas).toHaveBeenLastCalledWith(expect.anything(), { thumbnail: true, layoutOverride: spread.def });
+    // The page's own copy of its side follows, without a rebuild.
+    expect(shown(result.current.canvases)).toEqual([['left.jpg', 'again.jpg']]);
+    expect(names(result.current.files)).toEqual(['left.jpg', 'again.jpg']);
     expect(result.current.skipNextGenerateRef.current).toBe(true);
   });
 });

@@ -656,7 +656,11 @@ export function useAutosaveAndRestore({
             // Suppress the one auto-save fire these updates trigger — we would
             // just be writing back what we loaded a moment ago.
             isRestoringRef.current = true;
-            skipNextGenerateRef.current = true; // suppress generateCanvases trigger
+            // Suppress the generateCanvases trigger of the setFiles below, and
+            // only when there will be one: with no photo on this device
+            // setFiles is not called, and a flag set here stayed set and
+            // swallowed the customer's next pick (2026-12-05).
+            if (hydrated.some(c => c.frames.some(f => !!f.originalFile))) skipNextGenerateRef.current = true;
             setCanvases(hydrated);
             // Regenerate canvas previews that were stripped from autosave payload
             // to reduce size. Runs async in the background — previews appear as
