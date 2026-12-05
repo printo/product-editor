@@ -8,6 +8,7 @@ import {
   readRestoreOrderId, requestRestore, restoreStatusFor, sendRestoreResult,
   type RestorePhoto, type RestoreResult, type RestoreWindow,
 } from './restore-messages';
+import { markFilesOnCards } from './files-on-cards';
 import { RestoredPhotos, type RestoredPhotoStatus } from './restored-photos';
 import type { CanvasItem, SurfaceState } from './types';
 import type { OwnRestore } from './useDesignPersistence';
@@ -151,7 +152,7 @@ const framesFiles = (canvases: CanvasItem[]): File[] =>
 export function useParentRestore({
   embedToken, parentOrigin, orderId, apiBase, getAuthHeaders, normalizedLayoutState,
   surfaceStatesRef, setSurfaceStates, canvasesRef, setCanvases, setFiles, activeSurfaceKeyRef,
-  skipNextGenerateRef, getFileUrl, renderCanvas, fileIdByFileRef,
+  getFileUrl, renderCanvas, fileIdByFileRef,
   layoutVersionRef, placePhotosRef, isBookProduct = false, isCalendarProduct = false, calendarCells,
   setCalendarCells, setCalendarCellImagePreviews,
 }: {
@@ -167,7 +168,6 @@ export function useParentRestore({
   setCanvases: Setter<CanvasItem[]>;
   setFiles: Setter<File[]>;
   activeSurfaceKeyRef: Ref<string>;
-  skipNextGenerateRef: Ref<boolean>;
   getFileUrl: (file: File) => string;
   renderCanvas: (c: CanvasItem, options?: { thumbnail?: boolean; layoutOverride?: unknown }) => Promise<string | null>;
   /** Filled in by the page once useAutosaveAndRestore has made it. */
@@ -234,6 +234,11 @@ export function useParentRestore({
 
   // ── Putting arrived photos on the cards ──────────────────────────────────
   const arrivedRef = useRef(new Map<string, File>());
+  // Everything placed so far, by the id its card names it by. `canvasesRef`
+  // follows what React has committed, so a batch that comes a few
+  // milliseconds after the one before can still read cards without the
+  // earlier photos; the list of photos is built from this instead.
+  const placedRef = useRef(new Map<string, File>());
   const placeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** Wait (briefly) until what React has committed satisfies `ready`. The
@@ -262,13 +267,15 @@ export function useParentRestore({
       const canvases = fill(s.canvases);
       return canvases === s.canvases ? s : { ...s, canvases };
     }));
-    const activeFilled = fill(canvasesRef.current);
+    byId.forEach((file, id) => placedRef.current.set(id, file));
+    const activeFilled = fillRestoredPhotos(canvasesRef.current, placedRef.current, getFileUrl).canvases;
     if (activeFilled !== canvasesRef.current) {
       setCanvases(prev => fill(prev));
       // `files` mirrors the active side's photos; setting it would rebuild the
-      // cards, which is exactly what must not happen to a restored design.
-      skipNextGenerateRef.current = true;
-      setFiles(framesFiles(activeFilled));
+      // cards, which is exactly what must not happen to a restored design
+      // (cards still waiting for their photo are not in this list, and a
+      // rebuild from it drops them).
+      setFiles(markFilesOnCards(framesFiles(activeFilled)));
     }
     setStatus([...byId.keys()].map(id => [id, null]));
 
@@ -310,7 +317,7 @@ export function useParentRestore({
         }));
       }
     }
-  }, [activeSurfaceKeyRef, canvasesRef, getFileUrl, setCanvases, setFiles, setStatus, setSurfaceStates, skipNextGenerateRef, surfaceStatesRef, whenCommitted]);
+  }, [activeSurfaceKeyRef, canvasesRef, getFileUrl, setCanvases, setFiles, setStatus, setSurfaceStates, surfaceStatesRef, whenCommitted]);
 
   const queuePlace = useCallback((fileId: string, file: File) => {
     arrivedRef.current.set(fileId, file);

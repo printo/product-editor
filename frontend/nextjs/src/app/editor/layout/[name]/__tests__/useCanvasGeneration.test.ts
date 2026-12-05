@@ -5,6 +5,7 @@ import { calculateSmartCropOffsets, renderCanvas as renderCanvasCore } from '../
 import { detectFileOrientation } from '@/lib/ml-orientation';
 import { pdfDerivedFiles } from '@/lib/pdf-import';
 import { resolveRotation } from '../editor-utils';
+import { markFilesOnCards } from '../files-on-cards';
 import type { CanvasItem, FitMode, SurfaceState } from '../types';
 
 jest.mock('../fabric-renderer', () => ({
@@ -154,6 +155,24 @@ describe('useCanvasGeneration — building the cards', () => {
     await act(settle);
     expect(result.current.canvases).toHaveLength(0);
     expect(result.current.skipNextGenerateRef.current).toBe(false);
+  });
+
+  it('does not rebuild the cards for a photo list the cards already hold, however many updates came before it', async () => {
+    // A restore sets `files` to the photos that have arrived while other cards
+    // still wait for theirs. Two updates close together share the one skip
+    // flag, and the second used to rebuild the cards from the shorter list.
+    const arrived = photo('a.jpg');
+    const waiting = (id: number) => ({ id, frames: [{ id: 0, originalFile: null, fileId: `f-${id}`, fileName: `p${id}.jpg`, fileSize: 1, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'contain' as FitMode }], overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null }) as CanvasItem;
+    const { result } = setup({ canvases: [waiting(0), waiting(1), waiting(2)] });
+    const held = markFilesOnCards([arrived]);
+    act(() => result.current.setFiles(held));
+    await act(settle);
+    expect(result.current.canvases).toHaveLength(3);
+    expect(draw).not.toHaveBeenCalled();
+
+    // The next list the page sets is built as usual.
+    act(() => result.current.setFiles([arrived, photo('b.jpg', 2)]));
+    await waitFor(() => expect(result.current.canvases).toHaveLength(2));
   });
 
   it('builds one side’s cards on request, with that side’s frame size', async () => {

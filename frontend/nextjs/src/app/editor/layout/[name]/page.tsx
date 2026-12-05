@@ -273,7 +273,7 @@ export default function LayoutEditorPage() {
   } = useParentRestore({
     embedToken, parentOrigin, orderId, apiBase, getAuthHeaders, normalizedLayoutState,
     surfaceStatesRef, setSurfaceStates, canvasesRef, setCanvases, setFiles, activeSurfaceKeyRef,
-    skipNextGenerateRef, getFileUrl, renderCanvas, fileIdByFileRef: restoredFileIdsRef,
+    getFileUrl, renderCanvas, fileIdByFileRef: restoredFileIdsRef,
     layoutVersionRef, placePhotosRef, isBookProduct, isCalendarProduct, calendarCells, setCalendarCells, setCalendarCellImagePreviews,
   });
 

@@ -15,6 +15,7 @@ import { reconcilePageCount } from './book-pages';
 import { MAX_SKELETON_CARDS, ORPHAN_FILE_MIN_AGE_MS, readCardCountHint, writeCardCountHint } from './editor-utils';
 import { renderCanvas as renderCanvasCore } from './fabric-renderer';
 import { collectFileIds, unreferencedFileIds } from './file-refs';
+import { markFilesOnCards } from './files-on-cards';
 import type { RestoredPhotos } from './restored-photos';
 import type { CanvasItem, FitMode, SurfaceState } from './types';
 import { isLayoutTemplate, toSavedTemplate, type LayoutTemplate, type SavedTemplate } from './layout-template';
@@ -676,7 +677,7 @@ export function useAutosaveAndRestore({
             const restoredFiles = hydrated
               .flatMap(c => c.frames.map(f => f.originalFile))
               .filter((f): f is File => !!f);
-            if (restoredFiles.length) setFiles(restoredFiles);
+            if (restoredFiles.length) setFiles(markFilesOnCards(restoredFiles));
             // Restoring the saved fit mode must NOT re-run smartcrop over the
             // customer's manual pans — the fit-mode effect only recomputes
             // offsets for USER toggles (fitModeUserToggledRef).
