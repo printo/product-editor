@@ -506,7 +506,7 @@ describe('several items selected together', () => {
     expect(design.overlays).toHaveLength(0);
     expect(all('shape')).toHaveLength(0);
     expect(sidebar.selectedGroupIds).toBeUndefined();
-    expect(sidebar.selectedLayer).toEqual({ type: 'frame', index: 0 });
+    expect(sidebar.selectedLayer).toEqual({ type: 'canvas', index: -1 });
 
     await undo();
     expect(design.overlays.map(o => o.id)).toEqual(['box', 'box2']);
@@ -528,5 +528,46 @@ describe('several items selected together', () => {
     await clickAt({ x: 1100, y: 300 }, { shift: true });
     expect(screen.getByText('Select the main photo on its own. Text, extra images and icons can be selected together.')).toBeInTheDocument();
     expect(together(fc)).toBe(2);
+  });
+});
+
+describe('a group that holds a text', () => {
+  it('offers Center and Middle only, and ignores an edge', async () => {
+    const editor = await openEditor({ ...card(), overlays: [GREETING, RED_BOX] });
+    // GREETING sits at 50%, 20%; RED_BOX's middle at 40%, 32.5%.
+    await editor.clickAt({ x: 600, y: 360 });
+    await editor.clickAt({ x: 480, y: 630 }, { shift: true });
+    expect(sidebar.selectedGroupIds).toEqual(['greeting', 'box']);
+    expect(sidebar.groupAlignments).toEqual(['center', 'middle']);
+    const before = design.overlays.map(o => [o.x, o.y]);
+    await act(async () => { sidebar.onGroupAlign?.('left'); });
+    await settle();
+    expect(design.overlays.map(o => [o.x, o.y])).toEqual(before);
+  });
+});
+
+// The editor opens on the photo (one print area, nothing else on the card), and
+// picks the photo again after a rebuild when nothing is chosen. When the page
+// itself was chosen (a click on the empty page, a group deleted), a later
+// rebuild leaves it chosen.
+describe('what is selected after a rebuild', () => {
+  it('opens on the photo', async () => {
+    const { fc, photo } = await openEditor();
+    expect(fc.getActiveObject()).toBe(photo());
+    expect(sidebar.selectedLayer).toEqual({ type: 'frame', index: 0 });
+  });
+
+  it('the page chosen stays chosen when the canvas is rebuilt', async () => {
+    const { fc, change, clickAt } = await openEditor({ ...card(), overlays: [RED_BOX] });
+    // A click on the empty workspace beside the page.
+    await clickAt({ x: -100, y: 900 });
+    expect(sidebar.selectedLayer).toEqual({ type: 'canvas', index: -1 });
+    expect(fc.getActiveObject()).toBeUndefined();
+    // The box removed: a full rebuild, after which the card holds the photo alone,
+    // which is when the editor used to pick the photo by itself.
+    await change(c => ({ ...c, overlays: [] }));
+    expect(fc.getObjects().some(o => o.__fabricEditor === 'shape')).toBe(false);
+    expect(sidebar.selectedLayer).toEqual({ type: 'canvas', index: -1 });
+    expect(fc.getActiveObject()).toBeUndefined();
   });
 });
