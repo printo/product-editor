@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { expect, test } from '@playwright/test';
 import { newOrderId, rememberOrder } from './support/api';
 import { signIn } from './support/auth';
-import { PHOTOS, addPhotos, cards, layoutName, scrollPage, toolbarPlacement } from './support/editor';
+import { PHOTOS, addPhotos, cards, expectToolbarFits, layoutName, scrollPage, toolbarPlacement } from './support/editor';
 
 test.describe('dashboard (staff, signed in without a password)', () => {
   test.beforeEach(async ({ context }) => {
@@ -78,6 +78,15 @@ test.describe('dashboard (staff, signed in without a password)', () => {
     await expect(page.getByRole('button', { name: 'Download', exact: true })).toBeInViewport();
     await scrollPage(page, 'top');
     await expect.poll(async () => (await toolbarPlacement(page)).position).not.toBe('fixed');
+  });
+
+  test('the toolbar fits from 768 to 1300 px once a photo is placed: nothing overlaps or is cut', async ({ page }) => {
+    const orderId = newOrderId();
+    rememberOrder(orderId);
+    await page.goto(`/editor/layout/${layoutName()}?order_id=${orderId}`);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await expect(cards(page)).toHaveCount(1);
+    await expectToolbarFits(page);
   });
 
   test('the download options and the print-sheet window cover the top bar', async ({ page }) => {

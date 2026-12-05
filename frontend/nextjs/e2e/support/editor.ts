@@ -36,6 +36,77 @@ export function toolbarPlacement(surface: Page) {
   });
 }
 
+/**
+ * What is wrong with the editor toolbar at the window's current width, in
+ * words; empty when it fits. Looks for two controls on top of each other, a
+ * control cut by the toolbar's edge, the Add Photos box's own contents outside
+ * its frame, and a sideways scroll. The Add Photos box is found through its
+ * label, the toolbar's only paragraph, so this reads the same on any version
+ * of the toolbar's markup.
+ */
+export function toolbarFaults(surface: Page): Promise<string[]> {
+  return surface.getByRole('button', { name: 'Toggle blur effect' }).evaluate((button) => {
+    const bar = button.closest('.backdrop-blur-3xl') as HTMLElement;
+    const box = (el: Element | null | undefined) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return r.width > 1 && r.height > 1 && style.display !== 'none' && style.visibility !== 'hidden' ? r : null;
+    };
+    const addBox = bar.querySelector('p')?.parentElement;
+    const parts = Object.entries({
+      'Back': bar.querySelector('button[aria-label="Back"]'),
+      'the logo': bar.querySelector('img[alt="Printo"]'),
+      'the product name': bar.querySelector('h1'),
+      'the Add Photos box': addBox,
+      'Fit / Cover': [...bar.querySelectorAll('button')].find((b) => b.textContent === 'Fit')?.parentElement,
+      'Blur Effect': button,
+      'Templates': bar.querySelector('button[aria-label="Templates"]'),
+      'Save / Download': bar.querySelector('button[aria-label="Save and continue"], button[aria-label="Download"]'),
+    }).flatMap(([name, el]) => { const r = box(el); return r ? [{ name, r }] : []; });
+
+    const faults: string[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      for (let j = i + 1; j < parts.length; j++) {
+        const a = parts[i].r, b = parts[j].r;
+        const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (across > 1 && down > 1) faults.push(`${parts[i].name} and ${parts[j].name} overlap by ${Math.round(across)}px`);
+      }
+    }
+    const edge = bar.getBoundingClientRect();
+    const style = getComputedStyle(bar);
+    const left = edge.left + parseFloat(style.paddingLeft), right = edge.right - parseFloat(style.paddingRight);
+    for (const { name, r } of parts) {
+      if (r.left < left - 1 || r.right > right + 1) faults.push(`${name} is cut by the toolbar's edge`);
+    }
+    const frame = box(addBox);
+    if (addBox && frame) {
+      for (const child of addBox.children) {
+        const r = box(child);
+        if (r && (r.left < frame.left - 1 || r.right > frame.right + 1)) faults.push('the Add Photos box spills out of its frame');
+      }
+    }
+    const sideways = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    if (sideways > 0) faults.push(`the page scrolls sideways by ${sideways}px`);
+    return [...new Set(faults)];
+  });
+}
+
+/** Tablet and narrow-desktop widths the one-row toolbar has to hold at: the
+ *  iPad sizes (768, 820, 834, 1024, 1180), the two sides of the `lg` step where
+ *  Blur Effect and Templates gain their labels, and the storefront's 1300. */
+export const TOOLBAR_WIDTHS = [1300, 1180, 1100, 1024, 1023, 1000, 900, 834, 820, 768];
+
+/** The toolbar fits at every width given, with a photo already on the page.
+ *  Polled, because the Add Photos box animates between its forms. */
+export async function expectToolbarFits(page: Page, widths: number[] = TOOLBAR_WIDTHS) {
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => toolbarFaults(page), { message: `the toolbar at ${width} px`, timeout: 5_000 }).toEqual([]);
+  }
+}
+
 /** Scrolls to the bottom (or top) and checks the page can actually scroll. */
 export async function scrollPage(page: Page, to: 'bottom' | 'top') {
   const scrolled = await page.evaluate((where) => {

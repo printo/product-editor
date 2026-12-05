@@ -110,3 +110,62 @@
     display: none;
   }
 }
+
+/* Editor toolbar from md up (one row). EditorToolbar.tsx says who gives up
+   width in which order; these rules are what each piece looks like at the
+   width it was given.
+
+   The product name keeps its own width as the slot's natural size (so no
+   container here: a container's own size cannot come from its contents). The
+   same "under 6rem, hide it" rule is a width switch instead: the calc is a
+   huge max-width from 6rem up and a negative one, which counts as 0, below. */
+@media (min-width: 768px) {
+  .toolbar-title {
+    max-width: calc((100% - 6rem) * 9999);
+    overflow: hidden;
+  }
+  .toolbar-add-slot {
+    container: toolbar-add / inline-size;
+  }
+}
+/* The Add Photos box under 15rem: the short label the phone uses, with less
+   padding. The long one would be cut to less than "Add Photos | Currently".
+   Each rule names the slot too: Tailwind writes its md: utilities after
+   everything in this file, so a single class would lose to md:px-4. */
+@container toolbar-add (max-width: 14.99rem) {
+  .toolbar-add-slot .toolbar-add-box {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    gap: 0.5rem;
+  }
+  .toolbar-add-slot .toolbar-add-long {
+    display: none;
+  }
+  .toolbar-add-slot .toolbar-add-short {
+    display: inline;
+  }
+}
+/* Under 9.5rem not even "Add Files (1)" fits: the plus button alone, in a box
+   of its own size. The label stays for screen readers. */
+@container toolbar-add (max-width: 9.49rem) {
+  .toolbar-add-slot .toolbar-add-box {
+    width: 3rem;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 0;
+    padding-right: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  .toolbar-add-slot .toolbar-add-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}

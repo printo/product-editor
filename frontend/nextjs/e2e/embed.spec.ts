@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { createEmbedSession } from './support/api';
 import { PARENT_ORIGIN, e2eEnv } from './support/env';
 import {
-  PHOTOS, addPhotos, canvasCount, canvasStateFetches, cards, layoutName, logCanvasStateFetches,
+  PHOTOS, addPhotos, canvasCount, canvasStateFetches, cards, expectToolbarFits, layoutName, logCanvasStateFetches,
   openEmbedEditor, openInParentPage, parentMessages, parentPageUrl, photoOrder, recordAutosaves, startParentServer,
 } from './support/editor';
 
@@ -26,6 +26,14 @@ test.describe('embed editor (customer iframe)', () => {
     await page.reload();
     await expect(cards(page)).toHaveCount(3);
     await expect(page.getByText(/not on this device/)).toHaveCount(0);
+  });
+
+  test('the toolbar fits from 768 to 1300 px once a photo is placed: nothing overlaps or is cut', async ({ page }) => {
+    const { token } = await createEmbedSession();
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await expect(cards(page)).toHaveCount(1);
+    await expectToolbarFits(page);
   });
 
   test('a slow restore is never overwritten by autosave (PR #166)', async ({ page }) => {

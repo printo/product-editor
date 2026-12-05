@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { HeaderProvider, useHeader } from '@/context/HeaderContext';
@@ -126,6 +128,63 @@ describe('EditorToolbar', () => {
     expect(stuck.style.top).toBe('80px');
     // A spacer of the toolbar's height holds its place in the page.
     expect((stuck.previousElementSibling as HTMLElement).style.height).toBe('64px');
+  });
+});
+
+// From md up the toolbar is one row and nothing in it may overlap. Jest lays
+// nothing out, so these pin the pieces the layout rests on; the widths
+// themselves are checked in a real browser (e2e `expectToolbarFits`).
+describe('EditorToolbar — who gives up width in the one-row toolbar', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'globals.css'), 'utf8');
+
+  it('the Add Photos box is never allowed a width of zero', () => {
+    setup({ qtyNeeded: 5 });
+    const slot = screen.getByText('Add Photos | Currently uploaded (2 of 5)').closest('[role="button"]')!.parentElement!;
+    // It had a zero basis and no minimum: beside a long product name it was
+    // given no width, and its padding and plus button, which cannot shrink,
+    // sat on top of the Fit button (2026-12-05).
+    expect(slot).toHaveClass('toolbar-add-slot', 'md:basis-44', 'md:min-w-12', 'md:max-w-md');
+    // Spelt in pieces: Tailwind reads class names out of every file in src/,
+    // tests included, and would add these three to the stylesheet.
+    const zeroWidth = ['min-w-0', 'flex-1', 'basis-0'].map((name) => `md:${name}`);
+    for (const name of zeroWidth) expect(slot).not.toHaveClass(name);
+  });
+
+  it('the product name shrinks first, and Back, the logo and the buttons never do', () => {
+    setup({ embedToken: 'tok' });
+    expect(screen.getByRole('heading').closest('.toolbar-title-slot')).toHaveClass('min-w-0', 'md:shrink-[1000]');
+    expect(screen.getByRole('button', { name: 'Back' }).parentElement).toHaveClass('shrink-0');
+    expect(screen.getByAltText('Printo').parentElement).toBe(screen.getByRole('button', { name: 'Back' }).parentElement);
+    expect(screen.getByRole('button', { name: 'Save and continue' }).parentElement).toHaveClass('md:shrink-0', 'md:ml-auto');
+  });
+
+  it.each([
+    ['the picker', {}, 'Add Files (2)', 'Add Photos | Currently uploaded (2)'],
+    ['a met order quantity', { qtyNeeded: 2 }, 'Uploaded (2/2)', '2 of 2 images uploaded'],
+    ['a product with every side filled', { allSidesFull: true }, 'All cards filled', 'Every card has a photo'],
+  ] as const)('%s carries a short and a long label for the box to choose between', (_name, overrides, short, long) => {
+    setup(overrides);
+    expect(screen.getByText(short)).toHaveClass('toolbar-add-short');
+    expect(screen.getByText(long)).toHaveClass('toolbar-add-long');
+    const label = screen.getByText(long).parentElement!;
+    expect(label).toHaveClass('toolbar-add-label');
+    expect(label.parentElement).toHaveClass('toolbar-add-box');
+    expect(label.parentElement!.parentElement).toHaveClass('toolbar-add-slot');
+  });
+
+  it('the stylesheet sizes the box by its own width, and every such rule outranks Tailwind’s md: utilities', () => {
+    expect(css).toMatch(/\.toolbar-add-slot\s*\{\s*container:\s*toolbar-add\s*\/\s*inline-size;/);
+    const blocks = css.split('@container toolbar-add').slice(1).map((b) => b.slice(0, b.indexOf('\n}\n')));
+    expect(blocks).toHaveLength(2);
+    for (const block of blocks) {
+      // Tailwind writes md:px-4 and md:inline after this file's own rules, so
+      // a rule with one class would lose to them and the box would not change.
+      const selectors = [...block.matchAll(/^\s*(\.[^{]+)\{/gm)].map((m) => m[1].trim());
+      expect(selectors.length).toBeGreaterThan(0);
+      for (const selector of selectors) expect(selector).toMatch(/^\.toolbar-add-slot \.toolbar-add-/);
+    }
+    // The product name is hidden under 6rem here too, without a container.
+    expect(css).toMatch(/\.toolbar-title\s*\{\s*max-width:\s*calc\(\(100% - 6rem\) \* 9999\);/);
   });
 });
 
