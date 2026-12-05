@@ -29,11 +29,15 @@ interface Tracked {
  *
  *  Best effort and silent: a photo whose copy cannot be made is simply not
  *  covered, and the submit uploads it as it always did. Photos that are
- *  stand-ins for an original the server already holds are skipped. */
+ *  stand-ins for an original the server already holds are skipped. Who keeps
+ *  copies, and the off switch, are the backend's setting (lib/server-copy.ts). */
 export function useServerPhotoCopies({
-  enabled, orderId, apiBase, getAuthHeaders, surfaceStates, copiesRef, restoredPhotos, onCopy,
+  enabled, off = false, orderId, apiBase, getAuthHeaders, surfaceStates, copiesRef, restoredPhotos, onCopy,
 }: {
   enabled: boolean;
+  /** The backend's kill switch (`SERVER_PHOTO_COPIES=off`): nothing more is
+   *  uploaded, whatever else says yes. Copies already made stay. */
+  off?: boolean;
   orderId: string;
   apiBase: string;
   getAuthHeaders: () => Record<string, string>;
@@ -63,6 +67,16 @@ export function useServerPhotoCopies({
   }, [orderId, apiBase, getAuthHeaders, onCopy]);
 
   useEffect(() => {
+    if (off) {
+      // Switched off: forget what is waiting; an upload under way finishes.
+      for (const waiting of queueRef.current) {
+        const state = trackedRef.current.get(waiting.file);
+        if (state) state.busy = false;
+      }
+      queueRef.current = [];
+      wantedRef.current = false;
+      return;
+    }
     if (enabled) wantedRef.current = true;
     if (!wantedRef.current || !orderId) return;
 
@@ -120,5 +134,5 @@ export function useServerPhotoCopies({
       }
     }
     pump();
-  }, [enabled, orderId, surfaceStates, retryTick, copiesRef, restoredPhotos]);
+  }, [enabled, off, orderId, surfaceStates, retryTick, copiesRef, restoredPhotos]);
 }

@@ -165,6 +165,8 @@ export class FakeBackend {
   /** Links POST upload/from-url answers 502 for (a photo our server could not
    *  fetch); remove one to let a retry through. */
   failingPhotoLinks = new Set<string>();
+  /** What GET config answers (the backend's runtime settings). */
+  runtimeConfig: Record<string, unknown> = { autoOrientationMode: 'off' };
   /** Uploads our server no longer holds (kept only as long as an upload is):
    *  reading their preview answers 404. */
   goneUploads = new Set<string>();
@@ -198,6 +200,9 @@ export class FakeBackend {
 
     if (path === 'editor/init' && method === 'GET') {
       return fakeResponse(200, { layout: this.layout, fonts: [], template: null, ...this.editorInit });
+    }
+    if (path === 'config' && method === 'GET') {
+      return fakeResponse(200, this.runtimeConfig);
     }
     if (path === 'templates' && method === 'GET') {
       return fakeResponse(200, { templates: this.templates });

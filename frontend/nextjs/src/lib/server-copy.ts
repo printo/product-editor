@@ -16,10 +16,12 @@
  * When the device's store comes back without a photo, the editor shows it from
  * that copy exactly as it shows a restored photo (restored-photos.ts).
  *
- * Every framed page, not only Apple's: the loss was seen on WebKit only, but
- * in-app browsers (Instagram, Facebook, WhatsApp) and phones short of storage
- * clear a page's store too, and cannot be tested from here. The price is a
- * stored photo for customers who never finish, until the retention clock.
+ * Who keeps copies is the backend's call (`SERVER_PHOTO_COPIES`, read from
+ * `GET /api/config`): `webkit` (the default) only where the loss was seen,
+ * `all` for every framed page (in-app browsers and phones short of storage
+ * clear a page's store too, untestable from here), `off` for nobody. Switching
+ * it needs a backend restart, not a rebuild. The price of a copy is a stored
+ * photo for customers who never finish, until the retention clock.
  */
 
 export interface ServerCopy {
@@ -34,11 +36,33 @@ const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 const MAX_COPIES = 2000;
 const MAX_SIDE = 100_000;
 
-/** Whether this page should keep a server copy of every photo: it is shown
- *  inside another page (the embed), in any browser. The dashboard is a page of
- *  its own, where the browser keeps what it saves, and is left alone (unless
- *  the browser reports it is keeping nothing: useServerPhotoCopies's caller). */
-export function wantsServerCopies(): boolean {
+export type ServerCopyMode = 'webkit' | 'all' | 'off';
+
+/** The backend's setting, read defensively: anything unrecognised, or no
+ *  answer at all, is the narrow default. */
+export function parseServerCopyMode(raw: unknown): ServerCopyMode {
+  return raw === 'all' || raw === 'off' ? raw : 'webkit';
+}
+
+interface NavigatorLike {
+  userAgent: string;
+  platform?: string;
+  maxTouchPoints?: number;
+}
+
+/** Whether the browser is Apple's WebKit: Safari, or any browser on an iPhone
+ *  or iPad (Chrome and Firefox there are WebKit underneath). */
+export function isWebKit(nav: NavigatorLike): boolean {
+  const ua = nav.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  // iPadOS asks for the desktop site by default and says it is a Mac.
+  if (nav.platform === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1) return true;
+  return /Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\/|OPR\/|Android|Firefox\//.test(ua);
+}
+
+/** Whether this page is shown inside another page (the embed). The dashboard
+ *  is a page of its own, where the browser keeps what it saves. */
+export function isFramed(): boolean {
   if (typeof window === 'undefined') return false;
   try {
     return window.self !== window.top;
@@ -46,6 +70,14 @@ export function wantsServerCopies(): boolean {
     // Reading the top window threw: another site's page is holding this one.
     return true;
   }
+}
+
+/** Whether this page should keep a server copy of every photo under the
+ *  backend's `mode`. (A browser that reports it keeps nothing turns the copies
+ *  on as well, unless the mode is `off`: the page's own rule.) */
+export function wantsServerCopies(mode: ServerCopyMode): boolean {
+  if (mode === 'off' || !isFramed()) return false;
+  return mode === 'all' || (typeof navigator !== 'undefined' && isWebKit(navigator));
 }
 
 /** The copies a saved design names, read defensively: the saved design is

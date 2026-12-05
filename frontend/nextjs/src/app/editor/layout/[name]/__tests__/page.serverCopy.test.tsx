@@ -63,6 +63,8 @@ jest.mock('@/lib/zip-utils', () => ({
 
 // The device: whether this page is one that clears what a frame saves, and
 // what its store gives back.
+let mockConfig: Record<string, unknown> | null = {};
+jest.mock('@/lib/runtime-config', () => ({ getRuntimeConfig: jest.fn(async () => mockConfig) }));
 let mockWantsCopies = true;
 let mockStoreEmpty = false;
 // Under Jest there is no IndexedDB, so the store would say it is not keeping
@@ -122,6 +124,7 @@ beforeEach(() => {
   global.fetch = jest.fn(backend.fetch) as unknown as typeof fetch;
   mockSession = { data: null, status: 'unauthenticated' };
   mockParams = { name: LAYOUT_NAME };
+  mockConfig = {};
   mockWantsCopies = true;
   mockStoreEmpty = false;
   mockStoreMode = 'durable';
@@ -180,6 +183,35 @@ describe('editor page — a copy of each photo on our server', () => {
     expect(puts().every(s => s.photoCopies === undefined)).toBe(true);
   });
 
+  it('the backend\'s kill switch stops the uploads, even for a browser that keeps nothing', async () => {
+    mockConfig = { serverPhotoCopies: 'off' };
+    mockStoreMode = 'memory';
+    renderEditor();
+    await addPhotos(['a.jpg', 'b.jpg']);
+    await sleep(1500);
+    expect(backend.callsTo('upload/init', 'POST')).toHaveLength(0);
+    await waitFor(() => expect(puts().length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(puts().every(s => s.photoCopies === undefined)).toBe(true);
+
+    // Nothing else changes: the submit uploads the photos itself, as it always did.
+    await submit();
+    await waitFor(() => expect(backend.callsTo('editor/render', 'POST')).toHaveLength(1), { timeout: 10000 });
+    expect(backend.callsTo('upload/init', 'POST')).toHaveLength(2);
+  });
+
+  it('a missing or unrecognised setting is the narrow default, which still copies where the page asks for it', async () => {
+    for (const config of [null, { serverPhotoCopies: 'bogus' }]) {
+      backend = new FakeBackend();
+      backend.editorInit = { order_id: ORDER_ID };
+      global.fetch = jest.fn(backend.fetch) as unknown as typeof fetch;
+      mockConfig = config;
+      const view = renderEditor();
+      await addPhotos(['a.jpg']);
+      await waitFor(() => expect(backend.callsTo('upload/init', 'POST')).toHaveLength(1));
+      view.unmount();
+    }
+  });
+
   it('a photo the device lost comes back from its copy, and the submit sends the copy without uploading', async () => {
     mockStoreEmpty = true;
     backend.savedEditorState = {
@@ -216,6 +248,22 @@ describe('editor page — a copy of each photo on our server', () => {
     const body = backend.callsTo('editor/render', 'POST')[0].body as { canvases: Array<{ frames: Array<{ upload_id: string }> }> };
     expect(body.canvases.map(c => c.frames[0].upload_id)).toEqual([upload(7), upload(8)]);
     expect(backend.unexpected).toEqual([]);
+  });
+
+  it('the kill switch does not stop a photo coming back from a copy already made', async () => {
+    mockConfig = { serverPhotoCopies: 'off' };
+    mockStoreEmpty = true;
+    backend.savedEditorState = {
+      layoutName: LAYOUT_NAME, activeSurfaceKey: 'default', template: null,
+      surfaces: [{ key: 'default', globalFitMode: 'cover', canvases: [
+        { id: 0, frames: [{ id: 0, originalFile: null, fileId: 'f-1', fileName: 'a.jpg', fileSize: 4_000_000, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover', fillStyle: 'blur' }], overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null },
+      ] }],
+      photoCopies: { 'f-1': { uploadId: upload(7), width: 4032, height: 3024 } },
+    };
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo('photos/', 'GET')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText('Loading photo…')).toBeNull());
+    expect(screen.queryByText(/not on this device/)).toBeNull();
   });
 
   it('a copy our server no longer holds leaves the card saying the photo is not on this device', async () => {

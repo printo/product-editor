@@ -16,7 +16,8 @@ import { IMAGE_AND_PDF_ACCEPT_ATTR } from '@/lib/upload-utils';
 import { usePdfPageImport } from '@/components/use-pdf-page-import';
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { collectDuplicateFills } from '@/lib/submit-guards';
-import { wantsServerCopies } from '@/lib/server-copy';
+import { getRuntimeConfig } from '@/lib/runtime-config';
+import { parseServerCopyMode, wantsServerCopies, type ServerCopyMode } from '@/lib/server-copy';
 import { DEFAULT_OVERLAY_FONT } from '@/lib/overlay-fonts';
 import type { FitMode, CanvasItem, SurfaceState } from './types';
 import { applyTemplateToCards, surfaceGeometry, type LayoutTemplate } from './layout-template';
@@ -298,9 +299,20 @@ export default function LayoutEditorPage() {
   // A copy of each photo on our server, kept as it is added, where the browser
   // clears a frame's saved photos when it closes (lib/server-copy.ts), and
   // wherever the browser would not keep them at all.
-  const keepServerCopies = useMemo(() => wantsServerCopies(), []);
+  // Who keeps them, and the off switch, come from the backend (SERVER_PHOTO_COPIES
+  // in /api/config); the narrow default stands until it has answered.
+  const [serverCopyMode, setServerCopyMode] = useState<ServerCopyMode>('webkit');
+  useEffect(() => {
+    let alive = true;
+    void getRuntimeConfig(apiBase, getAuthHeaders()).then(cfg => {
+      if (alive) setServerCopyMode(parseServerCopyMode(cfg?.serverPhotoCopies));
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBase]);
   useServerPhotoCopies({
-    enabled: keepServerCopies || storageBlocked, orderId, apiBase, getAuthHeaders, surfaceStates,
+    enabled: wantsServerCopies(serverCopyMode) || storageBlocked, off: serverCopyMode === 'off',
+    orderId, apiBase, getAuthHeaders, surfaceStates,
     copiesRef: photoCopiesRef, restoredPhotos, onCopy: scheduleAutosave,
   });
 
