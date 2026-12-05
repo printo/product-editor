@@ -445,8 +445,8 @@ export function useAutosaveAndRestore({
   // After restore, regenerate base64 previews that were stripped to reduce
   // autosave payload. Runs asynchronously in the background — previews appear
   // as they're ready, never blocking canvas state update.
-  const regenerateCanvasPreviews = useCallback(async (canvasesToRender: CanvasItem[]) => {
-    if (!layout) return canvasesToRender;
+  const regenerateCanvasPreviews = useCallback(async (canvasesToRender: CanvasItem[], layoutToDrawOn: any = layout) => {
+    if (!layoutToDrawOn) return canvasesToRender;
 
     try {
       const withPreviews = await Promise.all(
@@ -454,7 +454,7 @@ export function useAutosaveAndRestore({
           // If dataUrl already exists, skip regeneration
           if (c.dataUrl) return c;
           try {
-            const newDataUrl = await renderCanvasCore(c, layout, getFileUrl, { thumbnail: true });
+            const newDataUrl = await renderCanvasCore(c, layoutToDrawOn, getFileUrl, { thumbnail: true });
             return { ...c, dataUrl: newDataUrl };
           } catch {
             // On render error, keep the canvas as-is (dataUrl remains null)
@@ -702,20 +702,34 @@ export function useAutosaveAndRestore({
             // swallowed the customer's next pick (2026-12-05).
             if (hydrated.some(c => c.frames.some(f => !!f.originalFile))) skipNextGenerateRef.current = true;
             setCanvases(hydrated);
+            // The side that was open is also stored in surfaceStates, and the
+            // page loads that stored copy into its working state when the open
+            // side is not the one the page started on (the side-switch effect
+            // in page.tsx). Those were two separate copies of the same cards,
+            // so a picture drawn for the working copy was overwritten a moment
+            // later by the stored copy, which has none: the open side came back
+            // blank whenever it was not the first. The same objects in both
+            // places, and the picture put on both, keeps it.
+            setSurfaceStates(prev => prev.map(s => (s.key === activeSaved.key ? { ...s, canvases: hydrated } : s)));
             // Regenerate canvas previews that were stripped from autosave payload
             // to reduce size. Runs async in the background — previews appear as
-            // they're ready, never blocking UI update.
-            void regenerateCanvasPreviews(hydrated).then(withPreviews => {
+            // they're ready, never blocking UI update. Drawn on the open side's
+            // own canvas and print areas: the page's layout still describes the
+            // first side until the side switch has been applied.
+            const openDef = normalizedLayoutState?.surfaces.find(sf => sf.key === activeSaved.key);
+            void regenerateCanvasPreviews(hydrated, openDef ? { ...layout, ...openDef } : layout).then(withPreviews => {
               if (withPreviews.some(c => c.dataUrl !== (hydrated.find(h => h.id === c.id)?.dataUrl || null))) {
                 // Card by card, and only a card untouched since it was restored:
                 // these were drawn from the design as it came back, and a photo
                 // that has arrived or an edit made since must not be undone.
                 // Found by the card itself, not its place: Remove or Swap may
                 // have moved it while the previews were being drawn.
-                setCanvases(prev => prev.map(c => {
+                const withPicture = (cards: CanvasItem[]) => cards.map(c => {
                   const k = hydrated.indexOf(c);
                   return k >= 0 ? withPreviews[k] : c;
-                }));
+                });
+                setCanvases(prev => withPicture(prev));
+                setSurfaceStates(prev => prev.map(s => (s.key === activeSaved.key ? { ...s, canvases: withPicture(s.canvases) } : s)));
               }
             });
             // Repopulate `files` from the hydrated frames in the SAME commit
