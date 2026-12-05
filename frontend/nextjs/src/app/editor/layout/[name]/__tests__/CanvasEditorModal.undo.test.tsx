@@ -545,3 +545,29 @@ describe('a group that holds a text', () => {
     expect(design.overlays.map(o => [o.x, o.y])).toEqual(before);
   });
 });
+
+// The editor opens on the photo (one print area, nothing else on the card), and
+// picks the photo again after a rebuild when nothing is chosen. When the page
+// itself was chosen (a click on the empty page, a group deleted), a later
+// rebuild leaves it chosen.
+describe('what is selected after a rebuild', () => {
+  it('opens on the photo', async () => {
+    const { fc, photo } = await openEditor();
+    expect(fc.getActiveObject()).toBe(photo());
+    expect(sidebar.selectedLayer).toEqual({ type: 'frame', index: 0 });
+  });
+
+  it('the page chosen stays chosen when the canvas is rebuilt', async () => {
+    const { fc, change, clickAt } = await openEditor({ ...card(), overlays: [RED_BOX] });
+    // A click on the empty workspace beside the page.
+    await clickAt({ x: -100, y: 900 });
+    expect(sidebar.selectedLayer).toEqual({ type: 'canvas', index: -1 });
+    expect(fc.getActiveObject()).toBeUndefined();
+    // The box removed: a full rebuild, after which the card holds the photo alone,
+    // which is when the editor used to pick the photo by itself.
+    await change(c => ({ ...c, overlays: [] }));
+    expect(fc.getObjects().some(o => o.__fabricEditor === 'shape')).toBe(false);
+    expect(sidebar.selectedLayer).toEqual({ type: 'canvas', index: -1 });
+    expect(fc.getActiveObject()).toBeUndefined();
+  });
+});

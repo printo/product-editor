@@ -50,4 +50,16 @@ describe('Fabric\'s quiet selection calls', () => {
     const { fc } = setup();
     expect(transformTarget(fc)).toBeNull();
   });
+
+  it('names the object a press has taken hold of, until it is let go', () => {
+    const { fc, a } = setup();
+    const mouse = (type: string, x: number, y: number, on: EventTarget) =>
+      on.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
+    mouse('mousedown', 10, 10, fc.upperCanvasEl);
+    expect(transformTarget(fc)).toBe(a);
+    mouse('mousemove', 30, 10, document);
+    expect(transformTarget(fc)).toBe(a);
+    mouse('mouseup', 30, 10, document);
+    expect(transformTarget(fc)).toBeNull();
+  });
 });

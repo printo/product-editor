@@ -409,3 +409,27 @@ describe('CanvasEditorSidebar — a group that holds a text', () => {
     expect((props.onGroupAlign as jest.Mock).mock.calls).toEqual([['center'], ['middle']]);
   });
 });
+
+describe('CanvasEditorSidebar — deleting one item', () => {
+  const icon: Overlay = {
+    id: 'heart', type: 'image', source: 'icon', src: 'https://api.iconify.design/mdi/heart.svg', label: 'heart',
+    x: 10, y: 20, width: 30, height: 15, rotation: 0, opacity: 1,
+  };
+
+  // Its settings' bin, then its row's bin in Layers: either way nothing is selected after.
+  it.each([[0, 'its settings'], [1, 'its Layers row']])('leaves nothing selected, as deleting several together does (%#: %s)', idx => {
+    const props = setup([icon], { type: 'image', index: 0 });
+    const deletes = screen.getAllByTitle('Delete');
+    expect(deletes).toHaveLength(2);
+    fireEvent.click(deletes[idx]);
+    expect(props.debouncedRender).toHaveBeenCalledWith(expect.objectContaining({ overlays: [] }));
+    expect(props.setSelectedLayer).toHaveBeenLastCalledWith({ type: 'canvas', index: -1 });
+  });
+
+  it('a row deleted in Layers while the main photo is selected leaves the photo selected', () => {
+    const props = setup([icon], { type: 'frame', index: 0 });
+    fireEvent.click(screen.getByTitle('Delete'));
+    expect(props.debouncedRender).toHaveBeenCalledWith(expect.objectContaining({ overlays: [] }));
+    expect(props.setSelectedLayer).not.toHaveBeenCalled();
+  });
+});
