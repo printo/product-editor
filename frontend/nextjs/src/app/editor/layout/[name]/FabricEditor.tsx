@@ -708,7 +708,11 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // update also runs in the middle of one (the first move sets
       // isTransforming, the preview refresh follows every change by 80 ms).
       // The release saves the object and runs this again. See objectInHand.
-      const inHand = objectInHand(fc);
+      // Not during a two-finger pinch: that gesture is the editor's own and
+      // sizes the photo through the saved design, so the canvas must follow
+      // the design. Fabric knows one finger only, and when both land in the
+      // same instant it starts a drag with the first, which is not a hold.
+      const inHand = gestureActiveRef.current ? null : objectInHand(fc);
 
       const overlayObjs = objs
         .filter((o: any) => typeof o.__overlayIdx === 'number')

@@ -48,13 +48,20 @@ const noSelection = () => {};
 /** Holds the card as CanvasEditorModal does: what the canvas reports becomes the saved design. */
 let saveCard: React.Dispatch<React.SetStateAction<CanvasItem>> = () => {};
 let reported: CanvasItem[] = [];
+/** The design as the editor's parent holds it now. */
+let design: CanvasItem;
 function Editor({ first, layout }: { first: CanvasItem; layout: unknown }) {
   const [current, setCurrent] = React.useState(first);
   React.useEffect(() => { saveCard = setCurrent; }, []);
   const onChange = React.useCallback((next: CanvasItem) => { reported.push(next); setCurrent(next); }, []);
+  // A pinch goes into the design the way the Zoom slider does (CanvasEditorModal's handleUpdateTransform).
+  const onPinch = React.useCallback((idx: number, to: { scale: number; x: number; y: number }) => {
+    setCurrent(c => ({ ...c, frames: c.frames.map((f, i) => (i === idx ? { ...f, scale: to.scale, offset: { x: to.x, y: to.y } } : f)) }));
+  }, []);
+  React.useEffect(() => { design = current; });
   return (
     <FabricEditor editingCanvas={current} layout={layout} viewZoom={1} selectedLayer={null}
-      onCanvasChange={onChange} onLayerSelect={noSelection} getFileUrl={getFileUrl} />
+      onCanvasChange={onChange} onLayerSelect={noSelection} getFileUrl={getFileUrl} onPinchTransform={onPinch} />
   );
 }
 
@@ -119,8 +126,22 @@ async function openEditor(first: CanvasItem, layout: unknown = FULL_PAGE) {
     Object.defineProperties(event, { touches: { value: still ? [point] : [] }, changedTouches: { value: [point] } });
     on.dispatchEvent(event);
   });
+  type At = { x: number; y: number };
+  /** One finger of two, as the pointer event the editor's own pinch handling listens for. */
+  const pointer = (type: string, id: number, at: At) => act(async () => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { pointerId: { value: id }, clientX: { value: at.x }, clientY: { value: at.y } });
+    fc.upperCanvasEl.dispatchEvent(event);
+  });
+  /** The touch event the same fingers send to Fabric: `down` are the fingers on the glass, `changed` the ones this event is about. */
+  const fingers = (type: string, down: Array<At & { id: number }>, changed: Array<At & { id: number }>, on: EventTarget) => act(async () => {
+    const point = (f: At & { id: number }) => ({ identifier: f.id, clientX: f.x, clientY: f.y, pageX: f.x, pageY: f.y });
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { touches: { value: down.map(point) }, changedTouches: { value: changed.map(point) } });
+    on.dispatchEvent(event);
+  });
   return {
-    fc, find, onScreen, zoom: fc.getZoom(),
+    fc, find, onScreen, zoom: fc.getZoom(), pointer, fingers,
     press: (at: { x: number; y: number }) => mouse('mousedown', at, fc.upperCanvasEl),
     move: (at: { x: number; y: number }) => mouse('mousemove', at, document),
     release: (at: { x: number; y: number }) => mouse('mouseup', at, document),
@@ -341,6 +362,79 @@ describe('a gesture the browser takes away counts as the release', () => {
     await act(async () => { window.dispatchEvent(new Event('blur')); });
     expect(reported).toHaveLength(0);
     expect([photo.left, photo.top]).toEqual([600, 900]);
+  });
+});
+
+// Fabric follows one finger only, so a pinch is the editor's own: two pointers change the
+// design, as the Zoom slider does, and the canvas follows the design. Two fingers that land
+// in the same instant reach Fabric as one touch as well, which starts a drag of its own; the
+// photo is then "in the hand" by Fabric's account while the pinch is what the customer is doing.
+describe('a two-finger pinch still sizes the photo', () => {
+  const A = 1, B = 2;
+
+  it('when both fingers land at the same instant', async () => {
+    const { fc, find, onScreen, pointer, fingers } = await openEditor(card());
+    const photo = find('frame');
+    const mid = onScreen(600, 900);
+    const a0 = { id: A, ...by(mid, -30, 0) }, b0 = { id: B, ...by(mid, 30, 0) };
+    // A browser sends each finger's pointer event before the touch event that carries them both.
+    await pointer('pointerdown', A, a0);
+    await pointer('pointerdown', B, b0);
+    await fingers('touchstart', [a0, b0], [a0, b0], fc.upperCanvasEl);
+
+    for (const step of [10, 20, 30]) {
+      const a = { id: A, ...by(mid, -30 - step, 0) }, b = { id: B, ...by(mid, 30 + step, 0) };
+      await pointer('pointermove', A, a);
+      await pointer('pointermove', B, b);
+      await fingers('touchmove', [a, b], [a, b], document);
+      await settle();
+    }
+    // The fingers are twice as far apart: the photo is twice the size, on the canvas and in the design.
+    expect(design.frames[0].scale).toBeCloseTo(2, 3);
+    expect(photo.scaleX).toBeCloseTo(0.45 * 2, 3);
+
+    const a1 = { id: A, ...by(mid, -60, 0) }, b1 = { id: B, ...by(mid, 60, 0) };
+    await pointer('pointerup', A, a1);
+    await pointer('pointerup', B, b1);
+    await fingers('touchend', [], [a1, b1], document);
+    await settle();
+    expect(design.frames[0].scale).toBeCloseTo(2, 3);
+    expect(photo.scaleX).toBeCloseTo(0.45 * 2, 3);
+  });
+
+  it('when one finger lands, moves the photo a little, and the second joins', async () => {
+    const { fc, find, onScreen, pointer, fingers } = await openEditor(card());
+    const photo = find('frame');
+    const mid = onScreen(600, 900);
+    const a0 = { id: A, ...by(mid, -30, 0) }, b0 = { id: B, ...by(mid, 30, 0) };
+    await pointer('pointerdown', A, a0);
+    await fingers('touchstart', [a0], [a0], fc.upperCanvasEl);
+    const a1 = { id: A, ...by(mid, -40, 0) };
+    await pointer('pointermove', A, a1);
+    await fingers('touchmove', [a1], [a1], document);
+    await pointer('pointerdown', B, b0);
+    await fingers('touchstart', [a1, b0], [b0], fc.upperCanvasEl);
+    await settle();
+    const before = design.frames[0].scale;
+
+    for (const step of [10, 20, 30]) {
+      const a = { id: A, ...by(mid, -40 - step, 0) }, b = { id: B, ...by(mid, 30 + step, 0) };
+      await pointer('pointermove', A, a);
+      await pointer('pointermove', B, b);
+      await fingers('touchmove', [a, b], [a, b], document);
+      await settle();
+    }
+    const grown = design.frames[0].scale;
+    expect(grown).toBeGreaterThan(before * 1.5);
+    expect(photo.scaleX).toBeCloseTo(0.45 * grown, 3);
+
+    const a2 = { id: A, ...by(mid, -70, 0) }, b2 = { id: B, ...by(mid, 60, 0) };
+    await pointer('pointerup', A, a2);
+    await pointer('pointerup', B, b2);
+    await fingers('touchend', [], [a2, b2], document);
+    await settle();
+    expect(design.frames[0].scale).toBeCloseTo(grown, 3);
+    expect(photo.scaleX).toBeCloseTo(0.45 * grown, 3);
   });
 });
 
