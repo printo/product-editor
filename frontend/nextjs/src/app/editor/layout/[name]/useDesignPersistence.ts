@@ -656,7 +656,11 @@ export function useAutosaveAndRestore({
             // Suppress the one auto-save fire these updates trigger — we would
             // just be writing back what we loaded a moment ago.
             isRestoringRef.current = true;
-            skipNextGenerateRef.current = true; // suppress generateCanvases trigger
+            // Suppress the generateCanvases trigger of the setFiles below, and
+            // only when there will be one: with no photo on this device
+            // setFiles is not called, and a flag set here stayed set and
+            // swallowed the customer's next pick (2026-12-05).
+            if (hydrated.some(c => c.frames.some(f => !!f.originalFile))) skipNextGenerateRef.current = true;
             setCanvases(hydrated);
             // Regenerate canvas previews that were stripped from autosave payload
             // to reduce size. Runs async in the background — previews appear as
@@ -666,7 +670,12 @@ export function useAutosaveAndRestore({
                 // Card by card, and only a card untouched since it was restored:
                 // these were drawn from the design as it came back, and a photo
                 // that has arrived or an edit made since must not be undone.
-                setCanvases(prev => prev.map((c, i) => (c === hydrated[i] ? withPreviews[i] : c)));
+                // Found by the card itself, not its place: Remove or Swap may
+                // have moved it while the previews were being drawn.
+                setCanvases(prev => prev.map(c => {
+                  const k = hydrated.indexOf(c);
+                  return k >= 0 ? withPreviews[k] : c;
+                }));
               }
             });
             // Repopulate `files` from the hydrated frames in the SAME commit

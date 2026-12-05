@@ -359,7 +359,7 @@ export default function LayoutEditorPage() {
     setCalendarTheme, setCalendarType, setGenzPalette, setGenzPalettes, setCalendarHolidays,
   });
 
-  const { generateCanvasesForLayout } = useCanvasGeneration({
+  const { generateCanvasesForLayout, buildFrame } = useCanvasGeneration({
     layout, files, isProcessing, setIsProcessing, setError, isCalendarProduct, setRenderProgress, canvasesRef, setCanvases,
     renderCanvas, apiBase, getAuthHeaders, globalFitModeRef, globalBlurFillRef, skipNextGenerateRef, surfaceStates,
     setSurfaceStates, fitModeUserToggledRef, globalFitMode, activeSurfaceKey, blurFillUserToggledRef, globalBlurFill,
@@ -422,6 +422,7 @@ export default function LayoutEditorPage() {
 
   // useFileIntake comes after useCardActions; an empty side's card asks it for a photo.
   const requestReplacePhotoRef = useRef<((canvasIdx: number, frameIdx: number, surfaceKey?: string | null) => void) | null>(null);
+  const placePhotoOnCardRef = useRef<((canvasIdx: number, frameIdx: number, file: File) => Promise<void>) | null>(null);
   const {
     openEditor, closeEditor, handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur,
     handlePanStart, handlePanMove, handlePanEnd, handleCardClick, handleQuickDelete, confirmDelete,
@@ -433,6 +434,7 @@ export default function LayoutEditorPage() {
     dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
     setUnsupportedWarning, beforeOpenEditor: prepareOriginals,
     onEmptySide: (key) => requestReplacePhotoRef.current?.(0, 0, key),
+    onPhotoForCard: async (canvasIdx, frameIdx, file) => { await placePhotoOnCardRef.current?.(canvasIdx, frameIdx, file); },
   });
 
   const {
@@ -440,15 +442,19 @@ export default function LayoutEditorPage() {
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
     handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles, sidesNotice, dismissSidesNotice,
+    placePhotoOnCard,
   } = useFileIntake({
     layout, files, setFiles, setCanvases, canvasesRef, surfaceStates, setSurfaceStates, surfaceStatesRef, activeSurfaceKey,
     normalizedLayoutState, isCalendarProduct, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPages, setBookHiddenPages,
     bookHiddenPagesRef, bookOverflowDecidedRef, pendingBookOverflow, setPendingBookOverflow, orderQty: photoQty, qtyUnder, setQtyUnder,
     intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache, generateCanvasesForLayout, skipNextGenerateRef,
     expandPdfPages, serverHeicConvert, setHeicConverting, setIsProcessing, setError, setColorWarning, setUploadWarning,
-    setUnsupportedWarning, templateRef: activeTemplateRef, activeSurfaceKeyRef,
+    setUnsupportedWarning, templateRef: activeTemplateRef, activeSurfaceKeyRef, buildFrame, renderCanvas, globalFitModeRef, setRenderProgress,
   });
-  useEffect(() => { requestReplacePhotoRef.current = requestReplacePhoto; });
+  useEffect(() => {
+    requestReplacePhotoRef.current = requestReplacePhoto;
+    placePhotoOnCardRef.current = placePhotoOnCard;
+  });
 
   // A multi-sided product draws every side's card, so the page has cards while
   // ANY side has one, not only the side last edited (removing that side's

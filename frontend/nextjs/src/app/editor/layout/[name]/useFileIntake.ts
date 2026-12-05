@@ -11,8 +11,10 @@ import { pageCountBounds, resolvePageCount, type BookLayoutLike } from '@/lib/bo
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { reconcilePageCount } from './book-pages';
 import { countCanvasesLosingEdits } from './canvas-merge';
+import { fillFrames, locateCard, photosOnCards } from './card-photos';
+import { markFilesOnCards } from './files-on-cards';
 import { addToSidesNotice, bookPagesNotice, planAddToSides, sidePhotos } from './surface-allocation';
-import type { CanvasItem, FitMode, SurfaceState } from './types';
+import type { CanvasItem, FitMode, FrameState, SurfaceState } from './types';
 import type { SavedTemplate } from './layout-template';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
@@ -35,7 +37,7 @@ export function useFileIntake({
   bookHiddenPagesRef, bookOverflowDecidedRef, pendingBookOverflow, setPendingBookOverflow, orderQty, qtyUnder, setQtyUnder,
   intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache, generateCanvasesForLayout, skipNextGenerateRef,
   expandPdfPages, serverHeicConvert, setHeicConverting, setIsProcessing, setError, setColorWarning, setUploadWarning,
-  setUnsupportedWarning, templateRef, activeSurfaceKeyRef,
+  setUnsupportedWarning, templateRef, activeSurfaceKeyRef, buildFrame, renderCanvas, globalFitModeRef, setRenderProgress,
 }: {
   layout: any;
   files: File[];
@@ -65,6 +67,12 @@ export function useFileIntake({
   createdObjectURLs: Ref<Set<string>>;
   fileUrlCache: Ref<WeakMap<File, string>>;
   generateCanvasesForLayout: (layoutDef: any, files: File[], fitMode: FitMode, existingCanvases?: CanvasItem[]) => Promise<CanvasItem[]>;
+  /** One photo placed fresh in one print area (useCanvasGeneration). */
+  buildFrame: (layoutDef: any, file: File, slot: number, fitMode: FitMode) => Promise<FrameState>;
+  renderCanvas: (card: CanvasItem, options?: { thumbnail?: boolean; layoutOverride?: any }) => Promise<string | null>;
+  globalFitModeRef: Ref<FitMode>;
+  /** The blocking progress card; shown while a picked photo is read and drawn. */
+  setRenderProgress: Setter<{ current: number; total: number } | null>;
   skipNextGenerateRef: Ref<boolean>;
   expandPdfPages: (files: File[], opts: { maxSelectable: number | null }) => Promise<File[]>;
   serverHeicConvert: Parameters<typeof convertAndPartitionFiles>[1];
@@ -434,10 +442,9 @@ export function useFileIntake({
   };
 
   // ── Per-frame photo replace (Phase 3) ─────────────────────────────────────
-  // Replaces exactly one frame slot's File; the identity merge in the
-  // generators recomputes just that slot (fresh orientation + smartcrop, no
-  // fileId so the B1 effect persists the new blob) and preserves everything
-  // else. Also the recovery path for "photo missing" after a failed restore.
+  // Replaces the photo of exactly one card, in that card (placePhotoOnCard).
+  // Also the way back for "Photo not on this device — tap to add" after a
+  // design is restored without its photo.
   const requestReplacePhoto = (canvasIdx: number, frameIdx: number, surfaceKey: string | null = null) => {
     setPendingReplace({ canvasIdx, frameIdx, surfaceKey });
     replacePhotoInputRef.current?.click();
@@ -469,28 +476,88 @@ export function useFileIntake({
       setError('That image appears incomplete — please re-export it and try again.');
       return;
     }
-    if (surfaceKey) {
-      // Surface cards hold one canvas; the slot is the frame index within
-      // the surface's own files array.
-      const s = surfaceStates.find(x => x.key === surfaceKey);
-      if (!s) return;
-      const nextFiles = [...s.files];
-      nextFiles[frameIdx] = file;
-      const canvases = await generateCanvasesForLayout(s.def, nextFiles, s.globalFitMode, s.canvases);
-      setSurfaceStates(prev => prev.map(x => x.key === surfaceKey ? { ...x, files: nextFiles, canvases } : x));
-      if (surfaceKey === activeSurfaceKey) {
-        skipNextGenerateRef.current = true;
-        setFiles(nextFiles);
-        setCanvases(canvases);
+    await placePhotoOnCard(canvasIdx, frameIdx, file, surfaceKey);
+  };
+
+  // A photo for one card goes INTO that card (card-photos.ts): the print area
+  // gets the photo with a fresh turn and crop, and the card's other print
+  // areas, its text, colours, Fit or Cover and blur, and every other card,
+  // stay as they are. The page's photo list is then written back from the
+  // cards and marked as already on them (files-on-cards.ts), so nothing
+  // rebuilds the cards from it.
+  //
+  // It used to write the photo into the list at the card's position and let
+  // every card be rebuilt from the list. A rebuilt card starts without its
+  // text and colours, so Replace Photo wiped them. And after a restore the
+  // list has no entry for a card whose photo is not on this device, so the
+  // position was another card's and the waiting cards were left out of the
+  // rebuild: a photo picked for one card deleted or blanked others
+  // (production, 2026-12-05).
+  //
+  // Reading and drawing the photo takes a moment, so the progress card is
+  // shown (it blocks the page, as the old rebuild's did) and the card is
+  // found again by what it holds before anything is written (locateCard):
+  // if it has gone meanwhile, nothing is.
+  const placePhotoOnCard = async (canvasIdx: number, frameIdx: number, file: File, surfaceKey: string | null = null) => {
+    let busy = false;
+    try {
+      const side = surfaceKey ? surfaceStates.find(x => x.key === surfaceKey) : undefined;
+      if (surfaceKey && !side) return;
+      const cardsNow = () => (side ? surfaceStatesRef.current.find(x => x.key === surfaceKey)?.canvases ?? side.canvases : canvasesRef.current);
+      const card = cardsNow()[canvasIdx];
+      if (side && !card?.frames[frameIdx]) {
+        // A side with no photo yet has nothing to keep: its card is built
+        // from the side's own photo list, as Add Photos builds it.
+        const nextFiles = [...side.files];
+        nextFiles[frameIdx] = file;
+        const canvases = await generateCanvasesForLayout(side.def, nextFiles, side.globalFitMode, side.canvases);
+        setSurfaceStates(prev => prev.map(x => x.key === surfaceKey ? { ...x, files: nextFiles, canvases } : x));
+        if (surfaceKey === (activeSurfaceKeyRef?.current ?? activeSurfaceKey)) {
+          skipNextGenerateRef.current = true;
+          setFiles(nextFiles);
+          setCanvases(canvases);
+        }
+        return;
       }
-    } else {
-      const frameCount = layout?.frames?.length || 1;
-      const slot = canvasIdx * frameCount + frameIdx;
-      setFiles(prev => {
-        const next = [...prev];
-        next[slot] = file;
-        return next;
-      });
+      if (!card) return;
+      const target = card.frames[frameIdx];
+      busy = true;
+      setIsProcessing(true);
+      setError(null);
+      setRenderProgress({ current: 0, total: 1 });
+      const layoutDef = side ? side.def : layout;
+      const frames = await fillFrames(card, frameIdx, (slot, old) => buildFrame(layoutDef, file, slot, old?.fitMode || (side ? side.globalFitMode : globalFitModeRef.current)));
+      const at = locateCard(cardsNow(), card, canvasIdx, target);
+      if (at < 0) return;
+      const drawn = { ...cardsNow()[at], frames, dataUrl: null };
+      const dataUrl = await renderCanvas(drawn, side ? { thumbnail: true, layoutOverride: side.def } : { thumbnail: true });
+      // The cards as they are after the wait, the photo put into its card.
+      const put = (list: CanvasItem[]): CanvasItem[] => {
+        const k = locateCard(list, card, canvasIdx, target);
+        return k < 0 ? list : list.map((c, i) => (i === k ? { ...c, frames, dataUrl } : c));
+      };
+      const updated = put(cardsNow());
+      if (updated === cardsNow()) return;
+      const photos = photosOnCards(updated);
+      if (side) {
+        const sideFiles = markFilesOnCards([...new Set(photos)]);
+        setSurfaceStates(prev => prev.map(x => x.key === surfaceKey ? { ...x, files: sideFiles, canvases: put(x.canvases) } : x));
+        if (surfaceKey === (activeSurfaceKeyRef?.current ?? activeSurfaceKey)) {
+          setFiles(sideFiles);
+          setCanvases(prev => put(prev));
+        }
+      } else {
+        setFiles(markFilesOnCards(photos));
+        setCanvases(prev => put(prev));
+      }
+    } catch (err) {
+      console.error(err);
+      setError('Failed to process images');
+    } finally {
+      if (busy) {
+        setIsProcessing(false);
+        setRenderProgress(null);
+      }
     }
   };
 
@@ -584,6 +651,6 @@ export function useFileIntake({
     sidesNotice, dismissSidesNotice: () => showSidesNotice(null),
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
-    handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles,
+    handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles, placePhotoOnCard,
   };
 }
