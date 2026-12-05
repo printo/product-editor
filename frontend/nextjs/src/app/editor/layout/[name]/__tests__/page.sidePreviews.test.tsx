@@ -91,6 +91,7 @@ jest.mock('@/lib/file-store', () => ({
 const ORDER_ID = 'SIDE-PREVIEWS-1';
 const square = { width: 1500, height: 1500, widthMm: 127, heightMm: 127, dpi: 300 };
 const wide = { width: 1200, height: 900, widthMm: 101.6, heightMm: 76.2, dpi: 300 };
+const tall = { width: 900, height: 1200, widthMm: 76.2, heightMm: 101.6, dpi: 300 };
 const side = (key: string, label: string, canvas = square) => ({
   key, label, canvas, frames: [{ id: `f-${key}`, x: 0, y: 0, width: 1, height: 1 }],
 });
@@ -129,6 +130,15 @@ async function restored(labelsOnScreen: string[]) {
   await waitFor(() => labelsOnScreen.forEach(l => expect(hasCard(l)).toBe(true)));
 }
 
+/** The pictures are there, and still there once the page has settled: a later step of the restore can wipe them. */
+async function showsAndKeeps(expected: Record<string, string>) {
+  const labels = Object.keys(expected);
+  const shown = () => Object.fromEntries(labels.map(l => [l, pictureOf(l)]));
+  await waitFor(() => expect(shown()).toEqual(expected));
+  await new Promise(r => setTimeout(r, 800));
+  expect(shown()).toEqual(expected);
+}
+
 beforeEach(() => {
   backend = new FakeBackend();
   backend.editorInit = { order_id: ORDER_ID };
@@ -165,7 +175,7 @@ describe('editor page — a restored front and back product', () => {
     ]);
     await restored(['Front', 'Back']);
 
-    await waitFor(() => expect([pictureOf('Front'), pictureOf('Back')]).toEqual(['a.jpg@1500:blur', 'b.jpg@1500:blur']));
+    await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
   });
 
   it('a side with a card but no photo on this device keeps no picture, and says why', async () => {
@@ -251,5 +261,45 @@ describe('editor page — a restored set of sides', () => {
     await restored(['Square', 'Wide']);
 
     await waitFor(() => expect(pictureOf('Wide')).toBe('b.jpg@1200:blur'));
+  });
+
+  // The page's layout is built from the first side and follows the open side
+  // only after the restore has put the open side's key in place, so the open
+  // side was drawn with the first side's canvas when it was not the first.
+  it('the open side is drawn on its own canvas when it is not the first side', async () => {
+    backend.layout = sidesLayout(['square', 'Square', square], ['wide', 'Wide', wide]) as unknown as Record<string, unknown>;
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-b', makePhoto('b.jpg')]]);
+    backend.savedEditorState = design('wide', [
+      sideDesign('square', [card('f-a', 'a.jpg')]),
+      sideDesign('wide', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Square', 'Wide']);
+
+    await showsAndKeeps({ Square: 'a.jpg@1500:blur', Wide: 'b.jpg@1200:blur' });
+  });
+
+  it('every side of three different shapes is drawn on its own canvas, the middle one open', async () => {
+    backend.layout = sidesLayout(['square', 'Square', square], ['wide', 'Wide', wide], ['tall', 'Tall', tall]) as unknown as Record<string, unknown>;
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-b', makePhoto('b.jpg')], ['f-c', makePhoto('c.jpg')]]);
+    backend.savedEditorState = design('wide', [
+      sideDesign('square', [card('f-a', 'a.jpg')]),
+      sideDesign('wide', [card('f-b', 'b.jpg')]),
+      sideDesign('tall', [card('f-c', 'c.jpg')]),
+    ]);
+    await restored(['Square', 'Wide', 'Tall']);
+
+    await showsAndKeeps({ Square: 'a.jpg@1500:blur', Wide: 'b.jpg@1200:blur', Tall: 'c.jpg@900:blur' });
+  });
+
+  it('an open side that no longer exists in the layout leaves the page on its first side', async () => {
+    backend.layout = sidesLayout(['square', 'Square', square], ['wide', 'Wide', wide]) as unknown as Record<string, unknown>;
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-b', makePhoto('b.jpg')]]);
+    backend.savedEditorState = design('gone', [
+      sideDesign('square', [card('f-a', 'a.jpg')]),
+      sideDesign('wide', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Square', 'Wide']);
+
+    await showsAndKeeps({ Square: 'a.jpg@1500:blur', Wide: 'b.jpg@1200:blur' });
   });
 });
