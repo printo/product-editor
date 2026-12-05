@@ -101,14 +101,21 @@ export function CanvasEditorModal({
   const [redoCount, setRedoCount] = useState(0);
 
   // Refs
-  // Undo/redo entry: React state + Fabric canvas JSON snapshot
-  type UndoEntry = { canvas: CanvasItem; fabricJSON: object | null };
-  const undoStack = useRef<UndoEntry[]>([]);
-  const redoStack = useRef<UndoEntry[]>([]);
+  // An undo or redo entry is the design and nothing else. The canvas is never
+  // put back from a picture of itself: FabricEditor draws whatever design it
+  // is given, and objects reloaded from a Fabric snapshot come back without
+  // the editor's own marks, so nothing could find or save them afterwards.
+  const undoStack = useRef<CanvasItem[]>([]);
+  const redoStack = useRef<CanvasItem[]>([]);
   const lastPushTime = useRef(0);
   const renderTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const renderGenRef = useRef(0);
   const fabricEditorRef = useRef<FabricEditorHandle>(null);
+  // The design as last handed to the editor. Undo and Redo read it rather
+  // than this render's editingCanvas, because finishing a text box (below)
+  // changes the design in the same tick.
+  const latestCanvasRef = useRef(editingCanvas);
+  useEffect(() => { latestCanvasRef.current = editingCanvas; });
 
   // Cleanup on unmount
   useEffect(() => {
@@ -142,55 +149,65 @@ export function CanvasEditorModal({
     const now = Date.now();
     if (!force && now - lastPushTime.current < 300 && undoStack.current.length > 0) return;
     lastPushTime.current = now;
-    // ✅ #7 Pair React state with Fabric canvas JSON for reliable undo
-    const fabricJSON = fabricEditorRef.current?.getCanvasJSON() ?? null;
-    undoStack.current.push({ canvas: cloneCanvas(snapshot), fabricJSON });
+    undoStack.current.push(cloneCanvas(snapshot));
     if (undoStack.current.length > 50) undoStack.current.shift();
     redoStack.current = [];
     setUndoCount(undoStack.current.length);
     setRedoCount(0);
   }, [cloneCanvas]);
 
-  const handleUndo = useCallback(async () => {
-    if (undoStack.current.length === 0 || !editingCanvas) return;
-    const currentFabricJSON = fabricEditorRef.current?.getCanvasJSON() ?? null;
-    redoStack.current.push({ canvas: cloneCanvas(editingCanvas), fabricJSON: currentFabricJSON });
-    const entry = undoStack.current.pop()!;
-    setEditingCanvas(entry.canvas);
-    setUndoCount(undoStack.current.length);
-    setRedoCount(redoStack.current.length);
-    // ✅ Restore Fabric canvas visuals instantly from JSON snapshot
-    if (entry.fabricJSON && fabricEditorRef.current?.loadCanvasJSON) {
-      await fabricEditorRef.current.loadCanvasJSON(entry.fabricJSON);
-    }
+  // ── Debounced render helper ───────────────────────────────────────────────
+  const debouncedRender = useCallback((updated: CanvasItem) => {
+    latestCanvasRef.current = updated;
+    setEditingCanvas(updated);
+    if (renderTimeoutRef.current) clearTimeout(renderTimeoutRef.current);
     const gen = ++renderGenRef.current;
-        setTimeout(async () => {
-      const dataUrl = fabricEditorRef.current?.toDataURL(true) ?? await renderCanvas(entry.canvas);
-      if (renderGenRef.current === gen) setEditingCanvas(p => p ? { ...p, dataUrl } : p);
-    }, 100);
-  }, [editingCanvas, renderCanvas, cloneCanvas, setEditingCanvas]);
+    renderTimeoutRef.current = setTimeout(async () => {
+      const fabricDataUrl = fabricEditorRef.current?.toDataURL();
+      if (fabricDataUrl && renderGenRef.current === gen) {
+        setEditingCanvas(p => p ? { ...p, dataUrl: fabricDataUrl } : p);
+      } else {
+        const dataUrl = await renderCanvas(updated);
+        if (renderGenRef.current === gen) setEditingCanvas(p => p ? { ...p, dataUrl } : p);
+      }
+    }, 80);
+  }, [renderCanvas, setEditingCanvas]);
 
-  const handleRedo = useCallback(async () => {
-    if (redoStack.current.length === 0 || !editingCanvas) return;
-    const currentFabricJSON = fabricEditorRef.current?.getCanvasJSON() ?? null;
-    undoStack.current.push({ canvas: cloneCanvas(editingCanvas), fabricJSON: currentFabricJSON });
-    const entry = redoStack.current.pop()!;
-    setEditingCanvas(entry.canvas);
+  // Undo and redo hand the earlier (or later) design to the editor exactly as
+  // a sidebar control hands it a changed one. See the note on undoStack.
+  //
+  // A text box still being typed in on the canvas is finished first, as a
+  // click elsewhere would finish it: the typing becomes the newest step, so
+  // it is the step Undo takes back (and, being a new change, it empties Redo).
+  const handleUndo = useCallback(() => {
+    fabricEditorRef.current?.finishTextEditing();
+    const current = latestCanvasRef.current;
+    if (undoStack.current.length === 0 || !current) return;
+    redoStack.current.push(cloneCanvas(current));
+    const entry = undoStack.current.pop()!;
     setUndoCount(undoStack.current.length);
     setRedoCount(redoStack.current.length);
-    if (entry.fabricJSON && fabricEditorRef.current?.loadCanvasJSON) {
-      await fabricEditorRef.current.loadCanvasJSON(entry.fabricJSON);
-    }
-    const gen = ++renderGenRef.current;
-    setTimeout(async () => {
-      const dataUrl = fabricEditorRef.current?.toDataURL() ?? await renderCanvas(entry.canvas);
-      if (renderGenRef.current === gen) setEditingCanvas(p => p ? { ...p, dataUrl } : p);
-    }, 100);
-  }, [editingCanvas, renderCanvas, cloneCanvas, setEditingCanvas]);
+    debouncedRender(entry);
+  }, [cloneCanvas, debouncedRender]);
+
+  const handleRedo = useCallback(() => {
+    fabricEditorRef.current?.finishTextEditing();
+    const current = latestCanvasRef.current;
+    if (redoStack.current.length === 0 || !current) return;
+    undoStack.current.push(cloneCanvas(current));
+    const entry = redoStack.current.pop()!;
+    setUndoCount(undoStack.current.length);
+    setRedoCount(redoStack.current.length);
+    debouncedRender(entry);
+  }, [cloneCanvas, debouncedRender]);
 
   // Keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // A text box being typed into on the canvas (Fabric's own hidden
+      // textarea) keeps these keys: there the browser undoes the typing
+      // itself and the text box stays open.
+      if (e.target instanceof HTMLElement && e.target.dataset.fabric === 'textarea') return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key === 'z' && !e.shiftKey) { e.preventDefault(); handleUndo(); }
       if (mod && e.key === 'z' && e.shiftKey) { e.preventDefault(); handleRedo(); }
@@ -220,22 +237,6 @@ export function CanvasEditorModal({
     setCanvases(updated);
     onClose();
   };
-
-  // ── Debounced render helper ───────────────────────────────────────────────
-  const debouncedRender = useCallback((updated: CanvasItem) => {
-    setEditingCanvas(updated);
-    if (renderTimeoutRef.current) clearTimeout(renderTimeoutRef.current);
-    const gen = ++renderGenRef.current;
-    renderTimeoutRef.current = setTimeout(async () => {
-      const fabricDataUrl = fabricEditorRef.current?.toDataURL();
-      if (fabricDataUrl && renderGenRef.current === gen) {
-        setEditingCanvas(p => p ? { ...p, dataUrl: fabricDataUrl } : p);
-      } else {
-        const dataUrl = await renderCanvas(updated);
-        if (renderGenRef.current === gen) setEditingCanvas(p => p ? { ...p, dataUrl } : p);
-      }
-    }, 80);
-  }, [renderCanvas, setEditingCanvas]);
 
   // ── Transform update ──────────────────────────────────────────────────────
   const handleUpdateTransform = useCallback((

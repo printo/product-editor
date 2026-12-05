@@ -53,10 +53,17 @@ export interface FabricEditorHandle {
   toFullResDataURL: (includeShadow?: boolean) => string | null;
   toMockupDataURL: () => string | null;
   getZoomToFit: () => number;
-  /** Snapshot the Fabric canvas state as a plain JSON object */
-  getCanvasJSON: () => object | null;
-  /** Restore the Fabric canvas from a previously captured JSON snapshot */
-  loadCanvasJSON: (json: object) => Promise<void>;
+  /** Ends the typing in a text box on the canvas, as a click elsewhere does:
+   *  what was typed is reported through onCanvasChange before this returns.
+   *  While a text box is being typed in the canvas ignores every change to
+   *  the design, so Undo and Redo call this first. */
+  finishTextEditing: () => void;
+  // No way to save and reload the canvas itself (Fabric's toJSON /
+  // loadFromJSON), on purpose: reloaded objects lose every mark this editor
+  // puts on them (__fabricEditor, __frameIdx, __clipRect, ...) and with them
+  // selectable: false on the paper and the guides. The design in
+  // editingCanvas is the one thing the canvas is drawn from; undo and redo
+  // hand an earlier design back (CanvasEditorModal).
 }
 
 // ─── Props ───────────────────────────────────────────────────────────────────
@@ -254,6 +261,25 @@ function applyOverlayToObject(
   }
 }
 
+// ─── Which photo a print area holds ──────────────────────────────────────────
+
+// One number per File, so a print area that was given another photo (or
+// lost its photo) is told apart from one whose photo only moved. The
+// in-place update can move, size and turn a photo; only a rebuild can put a
+// different one in its place.
+const photoNumbers = new WeakMap<File, number>();
+let photosSeen = 0;
+function photoKey(frame: FrameState): string {
+  const file = frame.originalFile;
+  if (!file) return (frame as FrameState & { url?: string }).url ?? '';
+  let n = photoNumbers.get(file);
+  if (n === undefined) {
+    n = ++photosSeen;
+    photoNumbers.set(file, n);
+  }
+  return `#${n}`;
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(function FabricEditor({
@@ -418,6 +444,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   const prevLayoutNameRef = useRef<string>('');
   const prevIsTransformingRef = useRef(false);
   const prevFillSigRef = useRef<string>('');
+  const prevPhotoSigRef = useRef<string>('');
 
   // ✅ Helper to generate paper overlay path string (punched holes)
   //
@@ -645,13 +672,18 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     const currentFillSig = editingCanvas.frames
       .map(f => `${f.fitMode}:${f.fillStyle || ''}:${f.captionEnabled ? 1 : 0}:${(f.caption || '').trim().length}`)
       .join('|');
+    // Which photo each print area holds. A photo put into an empty area, or
+    // taken out again by an undo, has no Fabric object to update (or one too
+    // many), so it is a rebuild too.
+    const currentPhotoSig = editingCanvas.frames.map(photoKey).join('|');
 
     const needsFullRebuild =
       currentOverlayCount !== prevOverlayCountRef.current ||
       currentFrameCount !== prevFrameCountRef.current ||
       currentTypeSig !== prevOverlayTypesRef.current ||
       currentLayoutName !== prevLayoutNameRef.current ||
-      currentFillSig !== prevFillSigRef.current;
+      currentFillSig !== prevFillSigRef.current ||
+      currentPhotoSig !== prevPhotoSigRef.current;
 
     const transformChanged = isTransforming !== prevIsTransformingRef.current;
 
@@ -661,6 +693,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     prevLayoutNameRef.current = currentLayoutName;
     prevIsTransformingRef.current = isTransforming;
     prevFillSigRef.current = currentFillSig;
+    prevPhotoSigRef.current = currentPhotoSig;
 
     // ── Canvas Build Debug Summary (dev only) ───────────────────────────────
     // Gated explicitly: `log()` is a no-op in prod but JS still evaluates the
@@ -1587,8 +1620,10 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       return dataUrl;
     },
     getZoomToFit: () => fitZoomRef.current,
-    getCanvasJSON: () => fabricRef.current?.toJSON() || null,
-    loadCanvasJSON: async (json) => { if (fabricRef.current) await fabricRef.current.loadFromJSON(json); }
+    finishTextEditing: () => {
+      const active = fabricRef.current?.getActiveObject();
+      if (active instanceof Textbox && active.isEditing) active.exitEditing();
+    },
   }));
 
   return (
