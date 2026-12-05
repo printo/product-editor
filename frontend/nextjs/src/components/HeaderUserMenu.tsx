@@ -12,9 +12,16 @@ interface HeaderUserMenuProps {
 export const HeaderUserMenu = ({ name, roleLabel, roleHref, onSignOut }: HeaderUserMenuProps) => {
   const badgeClass = 'text-[10px] md:text-[11px] text-slate-600 font-bold uppercase tracking-widest mt-0.5';
   return (
-    <div className="flex items-center gap-3 pl-3 shrink-0">
-      <div className="hidden lg:flex flex-col items-end whitespace-nowrap overflow-hidden">
-        <span className="text-xs md:text-[13px] font-black text-slate-900 leading-none">
+    <div className="flex items-center gap-3 pl-3 md:pl-0 xl:pl-3 shrink-0">
+      {/* A long name is cut with an ellipsis (the whole name shows on hover).
+          From lg to xl the bar has no spare width, so 132px (the longest badge,
+          "Operations Team", is 126), or the name pushes the page title and the
+          search box out. From xl the right-hand column is 480px: the tabs (241),
+          the gaps and Sign Out leave 160, and a wider name spilled out of the
+          column over the tag filter. */}
+      <div className="hidden lg:flex flex-col items-end whitespace-nowrap overflow-hidden lg:max-w-[132px] xl:max-w-[160px]">
+        {/* pb/-mb: the cut also clips below the line, and with leading-none that is where a "y" or "g" hangs. */}
+        <span title={name || undefined} className="max-w-full truncate pb-0.5 -mb-0.5 text-xs md:text-[13px] font-black text-slate-900 leading-none">
           {name || 'User'}
         </span>
         {roleHref ? (
