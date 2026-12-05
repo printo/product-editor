@@ -43,6 +43,33 @@ test.describe('on a phone (touch, small screen)', () => {
     await editor.getByRole('button', { name: 'Close editor' }).tap();
   });
 
+  // Selecting several items together needs the Shift key, which a phone does not have: a tap on a
+  // second item selects that one alone, as it always did, with its handles, and the sheet follows it.
+  test('a tap on a second item selects it alone: nothing is selected together on a phone', async ({ page }) => {
+    const { token } = await createEmbedSession();
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await cards(page).first().tap();
+    const editor = page.getByRole('dialog', { name: 'Canvas editor' });
+    await expect(editor).toBeVisible();
+    await expect.poll(async () => (await liveCanvas(page))?.photo ?? null).not.toBeNull();
+    await editor.getByRole('button', { name: /^Text$/i }).first().tap();
+    await editor.getByRole('button', { name: /Add New Text/i }).tap();
+    await expect.poll(async () => (await liveCanvas(page))?.items.length).toBe(1);
+    await page.waitForTimeout(400);
+    const withText = (await liveCanvas(page))!;
+    expect(withText.selected).toEqual(['text']);
+
+    await page.touchscreen.tap(withText.print.left + 150 * withText.print.zoom, withText.print.top + 300 * withText.print.zoom);
+    await expect.poll(async () => (await liveCanvas(page))?.selected).toEqual(['frame']);
+    await expect(editor.getByRole('button', { name: 'Image', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.touchscreen.tap(withText.items[0].at.x, withText.items[0].at.y);
+    await expect.poll(async () => (await liveCanvas(page))?.selected).toEqual(['text']);
+    await expect(editor.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect((await liveCanvas(page))!.selection?.handles).toBe(true);
+    await editor.getByRole('button', { name: 'Close editor' }).tap();
+  });
+
   // Inside the storefront's iframe there is no app top bar, so the toolbar pins to the very top.
   test('the toolbar pins to the top while the page scrolls, and lets go at the top', async ({ page }) => {
     const { token } = await createEmbedSession();

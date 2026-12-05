@@ -6,6 +6,10 @@
 import type { CDPSession, Page } from '@playwright/test';
 
 export type Point = { x: number; y: number };
+/** A box on the print, in print pixels. */
+export type Box = { left: number; top: number; width: number; height: number };
+/** One of the customer's own items on the print: where it is, and its middle on screen. */
+export type Item = { kind: string; box: Box; at: Point };
 
 export type LiveCanvas = {
   /** What the editor drew, bottom to top: 'frameFill', 'frame' (a print area's photo), 'text', 'image', 'shape'… */
@@ -20,16 +24,25 @@ export type LiveCanvas = {
   text: { at: Point } | null;
   /** The workspace the canvas fills, on screen. */
   workspace: { left: number; top: number; width: number; height: number };
+  /** The print itself: its size in print pixels, where it is on screen, and screen pixels per print pixel. */
+  print: { width: number; height: number; left: number; top: number; zoom: number };
+  /** The text, images and shapes placed on the print, bottom to top. */
+  items: Item[];
+  /** The box round whatever is selected, in print pixels, and whether it has handles to resize or turn it by. */
+  selection: { box: Box; handles: boolean } | null;
 };
 
 export async function liveCanvas(page: Page): Promise<LiveCanvas | null> {
   return page.evaluate(() => {
     type Obj = {
-      type?: string; left: number; top: number; scaleX: number; __fabricEditor?: string;
+      type?: string; left: number; top: number; scaleX: number; __fabricEditor?: string; __overlayIdx?: number;
+      hasControls?: boolean;
       oCoords?: Record<string, { x: number; y: number }>; setCoords(): void; calcTransformMatrix(): number[];
+      getBoundingRect(): { left: number; top: number; width: number; height: number };
     };
     type Canvas = {
       _objects: Obj[]; renderAll(): void; viewportTransform: number[]; upperCanvasEl: HTMLCanvasElement;
+      clipPath?: { width: number; height: number };
       getActiveObject(): Obj | undefined; getActiveObjects(): Obj[];
     };
     const el = document.querySelector('canvas.lower-canvas');
@@ -63,6 +76,14 @@ export async function liveCanvas(page: Page): Promise<LiveCanvas | null> {
     }
     const photo = canvas._objects.find((o) => o.__fabricEditor === 'frame');
     const text = canvas._objects.find((o) => o.__fabricEditor === 'text');
+    const boxOf = (o: Obj) => {
+      const { left, top, width, height } = o.getBoundingRect();
+      return { left, top, width, height };
+    };
+    const items = canvas._objects
+      .filter((o) => typeof o.__overlayIdx === 'number')
+      .sort((a, b) => (a.__overlayIdx as number) - (b.__overlayIdx as number))
+      .map((o) => ({ kind: String(o.__fabricEditor), box: boxOf(o), at: middle(o) }));
     return {
       onCanvas: canvas._objects.filter((o) => o.__fabricEditor).map((o) => String(o.__fabricEditor)),
       selected: canvas.getActiveObjects().map((o) => String(o.__fabricEditor)),
@@ -70,6 +91,12 @@ export async function liveCanvas(page: Page): Promise<LiveCanvas | null> {
       photo: photo ? { scale: photo.scaleX, left: photo.left, top: photo.top, at: middle(photo) } : null,
       text: text ? { at: middle(text) } : null,
       workspace: { left: box.left, top: box.top, width: box.width, height: box.height },
+      print: {
+        width: canvas.clipPath?.width ?? 0, height: canvas.clipPath?.height ?? 0,
+        left: box.left + v[4], top: box.top + v[5], zoom: v[0],
+      },
+      items,
+      selection: active ? { box: boxOf(active), handles: active.hasControls !== false } : null,
     };
   });
 }

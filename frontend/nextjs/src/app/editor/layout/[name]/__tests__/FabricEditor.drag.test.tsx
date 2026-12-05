@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, render } from '@testing-library/react';
-import { FabricImage, type Canvas, type FabricObject } from 'fabric';
+import { ActiveSelection, FabricImage, type Canvas, type FabricObject } from 'fabric';
 import { FabricEditor } from '../FabricEditor';
 import type { CanvasItem, Overlay } from '../types';
 import { centerCanvasViewport } from '@/lib/fabric-utils';
@@ -42,6 +42,13 @@ const RED_BOX: Overlay = {
   rotation: 0, fill: '#ff0000', stroke: '#000000', strokeWidth: 0, opacity: 1,
 };
 
+const BLUE_BOX: Overlay = { ...RED_BOX, id: 'box2', x: 60, y: 60, fill: '#0000ff' };
+// A template's full-page artwork: an image over the whole page, under the customer's own items.
+const ARTWORK: Overlay = {
+  type: 'image', id: 'art', source: 'clipart', src: '/api/templates/assets/sticker_abc.png', label: 'Artwork',
+  x: 0, y: 0, width: 100, height: 100, rotation: 0, opacity: 1,
+};
+
 const getFileUrl = () => 'blob:photo';
 const noSelection = () => {};
 
@@ -50,9 +57,21 @@ let saveCard: React.Dispatch<React.SetStateAction<CanvasItem>> = () => {};
 let reported: CanvasItem[] = [];
 /** The design as the editor's parent holds it now. */
 let design: CanvasItem;
+/** Which items the canvas said are selected together, each time it said so, and what it refused. */
+let groups: Array<Array<string | number>> = [];
+let refusals: string[] = [];
+/** The sidebar lets go of the group (a Layers row picked, an item added). */
+let letGoOfGroup: () => void = () => {};
 function Editor({ first, layout }: { first: CanvasItem; layout: unknown }) {
   const [current, setCurrent] = React.useState(first);
-  React.useEffect(() => { saveCard = setCurrent; }, []);
+  // Held as CanvasEditorModal holds it: by id, and handed back to the canvas.
+  const [groupIds, setGroupIds] = React.useState<Array<string | number>>([]);
+  React.useEffect(() => { saveCard = setCurrent; letGoOfGroup = () => setGroupIds([]); }, []);
+  const onGroup = React.useCallback((ids: Array<string | number>) => {
+    groups.push(ids);
+    setGroupIds(prev => (prev.join('|') === ids.join('|') ? prev : ids));
+  }, []);
+  const onRefused = React.useCallback((what: string) => { refusals.push(what); }, []);
   const onChange = React.useCallback((next: CanvasItem) => { reported.push(next); setCurrent(next); }, []);
   // A pinch goes into the design the way the Zoom slider does (CanvasEditorModal's handleUpdateTransform).
   const onPinch = React.useCallback((idx: number, to: { scale: number; x: number; y: number }) => {
@@ -61,7 +80,8 @@ function Editor({ first, layout }: { first: CanvasItem; layout: unknown }) {
   React.useEffect(() => { design = current; });
   return (
     <FabricEditor editingCanvas={current} layout={layout} viewZoom={1} selectedLayer={null}
-      onCanvasChange={onChange} onLayerSelect={noSelection} getFileUrl={getFileUrl} onPinchTransform={onPinch} />
+      onCanvasChange={onChange} onLayerSelect={noSelection} getFileUrl={getFileUrl} onPinchTransform={onPinch}
+      selectedGroup={groupIds} onGroupSelect={onGroup} onGroupRefused={onRefused} />
   );
 }
 
@@ -101,6 +121,8 @@ afterAll(() => {
 
 beforeEach(() => {
   reported = [];
+  groups = [];
+  refusals = [];
   (centerCanvasViewport as jest.Mock).mockClear();
 });
 
@@ -116,8 +138,8 @@ async function openEditor(first: CanvasItem, layout: unknown = FULL_PAGE) {
     const v = fc.viewportTransform;
     return { x: x * v[0] + v[4], y: y * v[3] + v[5] };
   };
-  const mouse = (type: string, at: { x: number; y: number }, on: EventTarget) => act(async () => {
-    on.dispatchEvent(new MouseEvent(type, { clientX: at.x, clientY: at.y, button: 0, bubbles: true, cancelable: true }));
+  const mouse = (type: string, at: { x: number; y: number }, on: EventTarget, shiftKey = false) => act(async () => {
+    on.dispatchEvent(new MouseEvent(type, { clientX: at.x, clientY: at.y, button: 0, bubbles: true, cancelable: true, shiftKey }));
   });
   /** One finger, as the touch events Fabric listens for. `still` says whether the finger is still down afterwards. */
   const finger = (type: string, at: { x: number; y: number }, on: EventTarget, still: boolean) => act(async () => {
@@ -148,9 +170,9 @@ async function openEditor(first: CanvasItem, layout: unknown = FULL_PAGE) {
     act(async () => { send(sendPointer, sendFingers); });
   return {
     fc, find, onScreen, zoom: fc.getZoom(), pointer, fingers, burst,
-    press: (at: { x: number; y: number }) => mouse('mousedown', at, fc.upperCanvasEl),
-    move: (at: { x: number; y: number }) => mouse('mousemove', at, document),
-    release: (at: { x: number; y: number }) => mouse('mouseup', at, document),
+    press: (at: { x: number; y: number }, held: { shift?: boolean } = {}) => mouse('mousedown', at, fc.upperCanvasEl, held.shift),
+    move: (at: { x: number; y: number }, held: { shift?: boolean } = {}) => mouse('mousemove', at, document, held.shift),
+    release: (at: { x: number; y: number }, held: { shift?: boolean } = {}) => mouse('mouseup', at, document, held.shift),
     touch: (at: { x: number; y: number }) => finger('touchstart', at, fc.upperCanvasEl, true),
     slide: (at: { x: number; y: number }) => finger('touchmove', at, document, true),
     lift: (at: { x: number; y: number }) => finger('touchend', at, document, false),
@@ -529,5 +551,177 @@ describe('the bleed strip while a photo is moved', () => {
 
     await release(by(start, 40, 40));
     expect([strip.opacity, strip.fill, line.visible]).toEqual([0.3, '#ffffff', false]);
+  });
+});
+
+// Several items selected together (Shift + click, Shift + drag a box) are moved,
+// lined up and deleted as one, never resized or turned (group-selection.ts).
+// Until 2026-12-05 the canvas let a customer select them and then knew nothing
+// about it: at the first move the items jumped off the page, and the release
+// saved nothing.
+describe('several items selected together', () => {
+  const RED_MIDDLE = { x: 480, y: 630 };
+  const BLUE_MIDDLE = { x: 840, y: 1170 };
+  /** Where an item is on the page, whether or not a group holds it. */
+  const placeOf = (o: FabricObject) => {
+    const { left, top } = o.getBoundingRect();
+    return { left, top };
+  };
+
+  async function withTwoSelected(overlays: Overlay[] = [RED_BOX, BLUE_BOX]) {
+    const editor = await openEditor(card(overlays));
+    const { fc, onScreen, press, release } = editor;
+    const boxes = fc.getObjects().filter(o => o.__fabricEditor === 'shape');
+    const red = boxes.find(o => o.fill === '#ff0000')!;
+    const blue = boxes.find(o => o.fill === '#0000ff')!;
+    await press(onScreen(RED_MIDDLE.x, RED_MIDDLE.y));
+    await release(onScreen(RED_MIDDLE.x, RED_MIDDLE.y));
+    await press(onScreen(BLUE_MIDDLE.x, BLUE_MIDDLE.y), { shift: true });
+    await release(onScreen(BLUE_MIDDLE.x, BLUE_MIDDLE.y), { shift: true });
+    return { ...editor, red, blue };
+  }
+  const selectedTogether = (fc: Canvas) => {
+    const active = fc.getActiveObject();
+    return active instanceof ActiveSelection ? active.getObjects().map(o => o.fill) : null;
+  };
+
+  it('Shift + click selects two items together, with no handle to resize or turn them by', async () => {
+    const { fc } = await withTwoSelected();
+    expect(selectedTogether(fc)).toEqual(['#ff0000', '#0000ff']);
+    const group = fc.getActiveObject()!;
+    expect(group.hasControls).toBe(false);
+    expect([group.lockRotation, group.lockScalingX, group.lockScalingY]).toEqual([true, true, true]);
+    expect(groups.at(-1)).toEqual(['box', 'box2']);
+  });
+
+  it('the pair is moved, held still and let go: both keep the move and their arrangement', async () => {
+    const { fc, red, blue, onScreen, zoom, press, move, release } = await withTwoSelected();
+    const start = onScreen(RED_MIDDLE.x, RED_MIDDLE.y);
+    await press(start);
+    await move(by(start, 60, 40));
+    // The editor has re-drawn for "being moved" by now. Both are still under the pointer.
+    expect(placeOf(red).left).toBeCloseTo(360 + 60 / zoom, 3);
+    expect(placeOf(red).top).toBeCloseTo(540 + 40 / zoom, 3);
+    expect(placeOf(blue).left).toBeCloseTo(720 + 60 / zoom, 3);
+    expect(placeOf(blue).top).toBeCloseTo(1080 + 40 / zoom, 3);
+    // The preview refresh that follows every change by 80 ms arrives while they are held.
+    await act(async () => { saveCard(c => ({ ...c, dataUrl: 'data:image/png;base64,AAAA' })); });
+    expect(placeOf(red).left).toBeCloseTo(360 + 60 / zoom, 3);
+    expect(placeOf(blue).top).toBeCloseTo(1080 + 40 / zoom, 3);
+
+    await release(by(start, 60, 40));
+    expect(reported).toHaveLength(1);
+    const [savedRed, savedBlue] = reported[0].overlays;
+    // The distance moved, in percent of the page, to a hundredth.
+    const dx = Math.round(((60 / zoom) / 1200) * 10000) / 100;
+    const dy = Math.round(((40 / zoom) / 1800) * 10000) / 100;
+    expect(savedRed.x).toBeCloseTo(30 + dx, 6);
+    expect(savedRed.y).toBeCloseTo(30 + dy, 6);
+    expect(savedBlue.x - savedRed.x).toBeCloseTo(30, 10);
+    expect(savedBlue.y - savedRed.y).toBeCloseTo(30, 10);
+    // Nothing else about either item changed.
+    expect(savedRed).toEqual({ ...RED_BOX, x: savedRed.x, y: savedRed.y });
+    expect(savedBlue).toEqual({ ...BLUE_BOX, x: savedBlue.x, y: savedBlue.y });
+    // They are still selected together, and stand where the saved design has them.
+    expect(selectedTogether(fc)).toEqual(['#ff0000', '#0000ff']);
+    expect(placeOf(red).left).toBeCloseTo((savedRed.x / 100) * 1200, 6);
+    expect(placeOf(blue).top).toBeCloseTo((savedBlue.y / 100) * 1800, 6);
+  });
+
+  it('a Position button or an undo moves the items of a group nobody holds, and they stay selected together', async () => {
+    const { fc, red, blue } = await withTwoSelected();
+    await act(async () => {
+      saveCard(c => ({ ...c, overlays: [{ ...c.overlays[0], x: 0, y: 30 }, { ...c.overlays[1], x: 30, y: 60 }] }));
+    });
+    expect(placeOf(red)).toEqual({ left: 0, top: 540 });
+    expect(placeOf(blue)).toEqual({ left: 360, top: 1080 });
+    expect(selectedTogether(fc)).toEqual(['#ff0000', '#0000ff']);
+    expect(fc.getActiveObject()!.hasControls).toBe(false);
+    // The next drag starts from there.
+  });
+
+  it('a second move right after the first starts from where the first ended', async () => {
+    const { red, onScreen, zoom, press, move, release } = await withTwoSelected();
+    const start = onScreen(RED_MIDDLE.x, RED_MIDDLE.y);
+    await press(start);
+    await move(by(start, 60, 0));
+    await release(by(start, 60, 0));
+    const after = by(start, 60, 0);
+    await press(after);
+    await move(by(after, 0, 50));
+    await release(by(after, 0, 50));
+    const saved = reported.at(-1)!.overlays[0];
+    expect(saved.x).toBeCloseTo(30 + ((60 / zoom) / 1200) * 100, 0);
+    expect(saved.y).toBeCloseTo(30 + ((50 / zoom) / 1800) * 100, 0);
+    expect(placeOf(red).left).toBeCloseTo((saved.x / 100) * 1200, 6);
+  });
+
+  it('Shift + click on the main photo leaves it out, keeps what was selected, and says so', async () => {
+    const { fc, onScreen, press, release } = await openEditor(card([RED_BOX]));
+    await press(onScreen(RED_MIDDLE.x, RED_MIDDLE.y));
+    await release(onScreen(RED_MIDDLE.x, RED_MIDDLE.y));
+    const onPhoto = onScreen(600, 1500);
+    await press(onPhoto, { shift: true });
+    await release(onPhoto, { shift: true });
+    expect(fc.getActiveObject()?.__fabricEditor).toBe('shape');
+    expect(refusals).toEqual(['mainPhoto']);
+  });
+
+  it('Shift + click on the main photo leaves a group of two as it is', async () => {
+    const { fc, onScreen, press, release } = await withTwoSelected();
+    const onPhoto = onScreen(1100, 300);
+    await press(onPhoto, { shift: true });
+    await release(onPhoto, { shift: true });
+    expect(selectedTogether(fc)).toEqual(['#ff0000', '#0000ff']);
+    expect(refusals).toEqual(['mainPhoto']);
+  });
+
+  it('Shift + click on an item while the main photo is the selected one selects the item, without a word', async () => {
+    const { fc, onScreen, press, release } = await openEditor(card([RED_BOX]));
+    const onPhoto = onScreen(600, 1500);
+    await press(onPhoto);
+    await release(onPhoto);
+    expect(fc.getActiveObject()?.__fabricEditor).toBe('frame');
+    await press(onScreen(RED_MIDDLE.x, RED_MIDDLE.y), { shift: true });
+    await release(onScreen(RED_MIDDLE.x, RED_MIDDLE.y), { shift: true });
+    expect(fc.getActiveObject()?.__fabricEditor).toBe('shape');
+    expect(refusals).toEqual([]);
+  });
+
+  it('a drag box takes the items and leaves out the main photo and a template’s artwork, without a word', async () => {
+    const { fc, onScreen, press, move, release } = await openEditor(card([ARTWORK, RED_BOX, BLUE_BOX]));
+    const from = by(onScreen(0, 0), -8, -8);
+    const to = by(onScreen(1200, 1800), 8, 8);
+    expect(from.x).toBeGreaterThan(0);
+    await press(from, { shift: true });
+    await move(to, { shift: true });
+    await release(to, { shift: true });
+    expect(selectedTogether(fc)?.sort()).toEqual(['#0000ff', '#ff0000']);
+    expect(refusals).toEqual([]);
+    expect(groups.at(-1)).toEqual(['box', 'box2']);
+  });
+
+  it('the sidebar lets go of the group: the canvas does too', async () => {
+    const { fc } = await withTwoSelected();
+    await act(async () => { letGoOfGroup(); });
+    expect(fc.getActiveObject()).toBeUndefined();
+  });
+
+  it('an item added while two are selected together rebuilds the canvas and keeps them together', async () => {
+    const { fc } = await withTwoSelected();
+    await act(async () => {
+      saveCard(c => ({ ...c, overlays: [...c.overlays, { ...RED_BOX, id: 'box3', x: 5, y: 80, fill: '#00ff00' }] }));
+    });
+    await settle();
+    expect(selectedTogether(fc)).toEqual(['#ff0000', '#0000ff']);
+    expect(fc.getActiveObject()!.hasControls).toBe(false);
+  });
+
+  it('one of the two deleted leaves nothing selected together', async () => {
+    const { fc } = await withTwoSelected();
+    await act(async () => { saveCard(c => ({ ...c, overlays: [c.overlays[0]] })); });
+    await settle();
+    expect(selectedTogether(fc)).toBeNull();
+    expect(groups.at(-1)).toEqual([]);
   });
 });

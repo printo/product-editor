@@ -22,6 +22,8 @@ interface LayersPanelProps {
   /** Swaps the extra image at this index with the main photo. Given only when
    *  that is unambiguous (one print area), so a row can offer it. */
   onMakeMainPhoto?: (overlayIdx: number) => void;
+  /** Items selected together on the canvas (group-selection.ts), by id: each of their rows is lit. */
+  selectedIds?: ReadonlyArray<Overlay['id']>;
   /** The phone sheet's Layers tab: no collapsing header, and rows and their
    *  buttons sized for a finger and always shown (a phone has no hover). */
   alwaysOpen?: boolean;
@@ -29,7 +31,7 @@ interface LayersPanelProps {
 
 export function LayersPanel({
   editingCanvas, selected, onSelect, onDeleteOverlay, onReorderOverlays, onMakeMainPhoto,
-  alwaysOpen = false,
+  selectedIds, alwaysOpen = false,
 }: LayersPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const open = alwaysOpen || expanded;
@@ -73,13 +75,15 @@ export function LayersPanel({
           {/* Overlays (Text, Shape, Image) - Rendered in reverse (top-most first) */}
           {[...overlays].reverse().map((overlay, revIdx) => {
             const oIdx = overlays.length - 1 - revIdx;
-            const isSelected = selected?.index === oIdx && (selected.type === overlay.type);
+            const isSelected = (selected?.index === oIdx && selected.type === overlay.type)
+              || Boolean(selectedIds?.includes(overlay.id));
             const canMove = overlays.length > 1;
             const lost = isLostLocalImage(overlay);
 
             return (
               <div
                 key={`overlay-${overlay.id}`}
+                aria-current={isSelected || undefined}
                 onClick={() => onSelect({ type: overlay.type, index: oIdx })}
                 title={lost ? "Couldn't be loaded on this device — re-upload or delete it" : undefined}
                 className={clsx(
@@ -156,6 +160,7 @@ export function LayersPanel({
             return (
               <div
                 key={`frame-${frame.id}`}
+                aria-current={isSelected || undefined}
                 onClick={() => onSelect({ type: 'frame', index: fIdx })}
                 className={clsx(
                   'flex items-center gap-1.5 px-2 cursor-pointer transition-all group rounded-lg border', rowPad,

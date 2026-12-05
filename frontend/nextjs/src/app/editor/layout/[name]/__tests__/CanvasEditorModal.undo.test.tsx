@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
-import { FabricImage, type Canvas, type FabricObject, type Textbox } from 'fabric';
+import { ActiveSelection, FabricImage, type Canvas, type FabricObject, type Textbox } from 'fabric';
 import { CanvasEditorModal, type CanvasEditorModalProps } from '../CanvasEditorModal';
 import type { CanvasEditorSidebar } from '../CanvasEditorSidebar';
 import type { CanvasItem, Overlay } from '../types';
@@ -149,8 +149,8 @@ async function openEditor(first: CanvasItem = card(), layout: unknown = LAYOUT) 
     const v = fc.viewportTransform;
     return { x: x * v[0] + v[4], y: y * v[3] + v[5] };
   };
-  const mouse = (type: string, at: { x: number; y: number }, on: EventTarget) => act(async () => {
-    on.dispatchEvent(new MouseEvent(type, { clientX: at.x, clientY: at.y, button: 0, bubbles: true, cancelable: true }));
+  const mouse = (type: string, at: { x: number; y: number }, on: EventTarget, shiftKey = false) => act(async () => {
+    on.dispatchEvent(new MouseEvent(type, { clientX: at.x, clientY: at.y, button: 0, bubbles: true, cancelable: true, shiftKey }));
   });
   const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
   const click = async (name: string) => { await act(async () => { button(name).click(); }); await settle(); };
@@ -176,6 +176,13 @@ async function openEditor(first: CanvasItem = card(), layout: unknown = LAYOUT) 
         sidebar.pushUndo(current, true);
         sidebar.debouncedRender(next(current));
       });
+      await settle();
+    },
+    /** A click on a point of the print, with Shift held if asked. */
+    clickAt: async (at: { x: number; y: number }, held: { shift?: boolean } = {}) => {
+      const point = onScreen(at.x, at.y);
+      await mouse('mousedown', point, fc.upperCanvasEl, held.shift);
+      await mouse('mouseup', point, document, held.shift);
       await settle();
     },
     /** Press on a point of the print, move in two steps, let go. */
@@ -425,5 +432,101 @@ describe('the undo buttons and keys', () => {
     expect(button('Redo').disabled).toBe(false);
     await zoomTo(1.2);
     expect(button('Redo').disabled).toBe(true);
+  });
+});
+
+// Several items selected together (Shift + click) are one thing to the
+// sidebar: a short panel that lines them up as a block or deletes them. Each
+// of those, and a drag of the group, is one step that Undo takes back.
+describe('several items selected together', () => {
+  const BLUE_BOX: Overlay = { ...RED_BOX, id: 'box2', x: 60, y: 60, fill: '#0000ff' };
+  const RED_MIDDLE = { x: 480, y: 630 };
+  const BLUE_MIDDLE = { x: 840, y: 1170 };
+  const places = () => design.overlays.map(o => [o.x, o.y]);
+  const together = (fc: Canvas) => {
+    const active = fc.getActiveObject();
+    return active instanceof ActiveSelection ? active.size() : 0;
+  };
+
+  async function withTwoSelected() {
+    const editor = await openEditor({ ...card(), overlays: [RED_BOX, BLUE_BOX] });
+    await editor.clickAt(RED_MIDDLE);
+    await editor.clickAt(BLUE_MIDDLE, { shift: true });
+    return editor;
+  }
+
+  it('the sidebar is given the group in place of one selected item', async () => {
+    const { fc } = await withTwoSelected();
+    expect(together(fc)).toBe(2);
+    expect(sidebar.selectedGroupIds).toEqual(['box', 'box2']);
+    expect(sidebar.selectedLayer).toEqual({ type: 'canvas', index: -1 });
+  });
+
+  it('a Position button moves the group as one block, and Undo takes that back in one step', async () => {
+    const { fc, undo } = await withTwoSelected();
+    await act(async () => { sidebar.onGroupAlign?.('left'); });
+    await nextStep();
+    // The box round both went to the page's left edge; they are still 30% apart.
+    expect(places()).toEqual([[0, 30], [30, 60]]);
+    await act(async () => { sidebar.onGroupAlign?.('bottom'); });
+    await nextStep();
+    expect(places()).toEqual([[0, 60], [30, 90]]);
+    expect(together(fc)).toBe(2);
+
+    await undo();
+    expect(places()).toEqual([[0, 30], [30, 60]]);
+    await undo();
+    expect(places()).toEqual([[30, 30], [60, 60]]);
+    expect(together(fc)).toBe(2);
+    expect(sidebar.selectedGroupIds).toEqual(['box', 'box2']);
+  });
+
+  it('a drag of the group is saved for both, and is one step to undo', async () => {
+    const { fc, zoom, drag, undo } = await withTwoSelected();
+    await drag(RED_MIDDLE, 60, 40);
+    const dx = Math.round(((60 / zoom) / 1200) * 10000) / 100;
+    const dy = Math.round(((40 / zoom) / 1800) * 10000) / 100;
+    const [red, blue] = places();
+    expect(red[0]).toBeCloseTo(30 + dx, 6);
+    expect(red[1]).toBeCloseTo(30 + dy, 6);
+    expect([blue[0] - red[0], blue[1] - red[1]].map(v => Math.round(v * 1e6) / 1e6)).toEqual([30, 30]);
+    expect(together(fc)).toBe(2);
+
+    await undo();
+    expect(places()).toEqual([[30, 30], [60, 60]]);
+    const [redBox, blueBox] = fc.getObjects().filter(o => o.__fabricEditor === 'shape');
+    expect(redBox.getBoundingRect().left).toBeCloseTo(360, 6);
+    expect(blueBox.getBoundingRect().top).toBeCloseTo(1080, 6);
+  });
+
+  it('Delete removes every item of the group, and Undo brings them all back', async () => {
+    const { all, undo } = await withTwoSelected();
+    await act(async () => { sidebar.onGroupDelete?.(); });
+    await settle();
+    expect(design.overlays).toHaveLength(0);
+    expect(all('shape')).toHaveLength(0);
+    expect(sidebar.selectedGroupIds).toBeUndefined();
+    expect(sidebar.selectedLayer).toEqual({ type: 'frame', index: 0 });
+
+    await undo();
+    expect(design.overlays.map(o => o.id)).toEqual(['box', 'box2']);
+    expect(all('shape')).toHaveLength(2);
+  });
+
+  it('a Layers row picked in the sidebar lets go of the group, on the canvas too', async () => {
+    const { fc } = await withTwoSelected();
+    await act(async () => { sidebar.setSelectedLayer({ type: 'shape', index: 0 }); });
+    await settle();
+    expect(sidebar.selectedGroupIds).toBeUndefined();
+    expect(sidebar.selectedLayer).toEqual({ type: 'shape', index: 0 });
+    expect(together(fc)).toBe(0);
+  });
+
+  it('Shift + click on the main photo says it cannot join, and what can', async () => {
+    const { fc, clickAt } = await withTwoSelected();
+    expect(screen.queryByText(/Select the main photo on its own/)).toBeNull();
+    await clickAt({ x: 1100, y: 300 }, { shift: true });
+    expect(screen.getByText('Select the main photo on its own. Text, extra images and icons can be selected together.')).toBeInTheDocument();
+    expect(together(fc)).toBe(2);
   });
 });

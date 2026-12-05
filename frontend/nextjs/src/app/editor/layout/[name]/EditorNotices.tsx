@@ -6,6 +6,7 @@ import { Toast, ToastStack } from '@/components/ui/Toast';
 import type { LowDpiFrame } from '@/lib/dpi-utils';
 import type { DuplicateFill, EmptySurface } from '@/lib/submit-guards';
 import type { UnprintableText } from './useUnprintableText';
+import { GROUP_REFUSED_TEXT, type GroupRefusal } from './group-selection';
 
 /** What the five notices show — both pre-submit dialogs pass it through. */
 export type PreSubmitNoticeData = {
@@ -55,6 +56,31 @@ export function TextRemovedToast({ removals }: { removals: number }) {
         tone="warning"
         duration={TEXT_REMOVED_TOAST_MS}
         onDismiss={() => setSeen(removals)}
+      />
+    </ToastStack>
+  );
+}
+
+/** How long the notice below stays unless dismissed. */
+export const GROUP_REFUSED_TOAST_MS = 7000;
+
+/**
+ * Shown in the canvas editor when a Shift + click lands on something that
+ * cannot be selected together with other items (the main photo, a template's
+ * full-page artwork): it says so, and what can be. `count` rises with each
+ * such click, so a second one restarts the timer.
+ */
+export function GroupRefusedToast({ what, count, onDismiss }: {
+  what: Exclude<GroupRefusal, 'other'> | null; count: number; onDismiss: () => void;
+}) {
+  return (
+    <ToastStack placement="center">
+      <Toast
+        key={count}
+        message={what ? GROUP_REFUSED_TEXT[what] : null}
+        tone="warning"
+        duration={GROUP_REFUSED_TOAST_MS}
+        onDismiss={onDismiss}
       />
     </ToastStack>
   );
