@@ -362,6 +362,12 @@ export function buildBleedWrap(
     drawSoftened(sctx, pad, pad.width, pad.height);
   }
   octx.drawImage(soft, -margin, -margin);
+  // Only `out` is kept. Safari counts every canvas against one small budget
+  // and frees it late, so the scratch ones are emptied now.
+  for (const scratch of [faceCanvas, band, core, pad, soft]) {
+    scratch.width = 0;
+    scratch.height = 0;
+  }
 
   // 4. Shown only in the ring: the frame's own shape with the print area cut
   //    out of it, as one even-odd path in the picture's own coordinates.
@@ -437,6 +443,12 @@ function blurWithoutFilter(ctx: CanvasRenderingContext2D, source: HTMLCanvasElem
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(small, 0, 0, w, h);
+  for (const scratch of [current, small]) {
+    if (scratch !== source) {
+      scratch.width = 0;
+      scratch.height = 0;
+    }
+  }
   return true;
 }
 

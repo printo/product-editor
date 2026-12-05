@@ -341,11 +341,15 @@ export async function renderCanvas(
         const x = fx + (fw - w) / 2 + offsetX;
         const y = fy + (fh - h) / 2 + offsetY;
 
-        // Clip to frame region using relative clipPath
+        // Clip to frame region using relative clipPath. The clip is scaled with
+        // the photo and its corner radius is not rescaled, which the paper
+        // overlay's hole hides on other layouts; a photo held to its print area
+        // on a print that wraps shows its own corner, so there it is exact.
+        const clipCorner = fitRects[frameIdx] !== frameRects[frameIdx] ? fr / finalScale : fr;
         const clipRect = new Rect({
           left: 0, top: 0, width: fw, height: fh,
           originX: 'center', originY: 'center',
-          rx: fr, ry: fr,
+          rx: clipCorner, ry: clipCorner,
         });
 
       fabricImg.set({

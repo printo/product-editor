@@ -81,3 +81,13 @@ class BleedWrapSaveTest(TestCase):
         ]})
         self.assertEqual(res.status_code, 400, res.content)
         self.assertIn("Surface 'back'", res.json()['detail'])
+
+    def test_it_cannot_be_combined_with_captions(self):
+        res = self.write({'canvas': CANVAS, 'frames': [FRAME], 'printSheet': WRAP, 'frameCaptionsEnabled': True})
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertIn('captions', res.json()['detail'])
+        self.assertFalse(LayoutCatalogue.objects.filter(name=NAME).exists())
+
+    def test_captions_without_the_setting_still_save(self):
+        res = self.write({'canvas': CANVAS, 'frames': [FRAME], 'printSheet': {'mode': 'bleed'}, 'frameCaptionsEnabled': True})
+        self.assertEqual(res.status_code, 200, res.content)

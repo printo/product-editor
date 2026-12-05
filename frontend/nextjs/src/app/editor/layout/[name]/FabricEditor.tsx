@@ -107,6 +107,24 @@ const bleedStripLook = (
 // the photo last changed, not on each of those frames.
 const WRAP_REDRAW_DELAY_MS = 180;
 
+/**
+ * A photo's clip lives in the photo's own scaled space, and its corner radius
+ * is not rescaled with it, so the corner is drawn at radius x photo scale. On
+ * other layouts the paper overlay's hole hides that; on a print that wraps the
+ * photo is held inside the hole, where the corner shows and has to match the
+ * print. So there, and only there, the clip's radius follows the photo's scale.
+ */
+function keepWrapClipCorner(img: FabricObject): void {
+  const clip = img.clipPath;
+  const rect = img.__clipRect;
+  if (!img.__wrapOuter || !clip || !rect) return;
+  const scale = img.scaleX || 1;
+  const radius = (rect.fr ?? 0) / scale;
+  if (clip.get('rx') === radius && clip.get('ry') === radius) return;
+  clip.set({ rx: radius, ry: radius });
+  img.set('dirty', true);
+}
+
 /** What a wrapped photo's ring was drawn for: it is redrawn when any of it changes. */
 function wrapSignature(fs: FrameState, paperColor: string | undefined): string {
   return [fs.fitMode, fs.fillStyle || '', fs.rotation || 0, fs.scale, fs.offset.x, fs.offset.y, paperColor || ''].join('|');
@@ -754,6 +772,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
           angle: frameState.rotation,
         });
         updateRelativeClipPath(img, clip.fx, clip.fy, clip.fw, clip.fh);
+        keepWrapClipCorner(img);
         img.setCoords();
 
         // The fill is a picture of the photo at the quarter turn nearest to
@@ -803,6 +822,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
             const newWrap = buildBleedWrap(fill, outer, face, placed, paper, 1);
             const at = fc.getObjects().indexOf(stale);
             fc.remove(stale);
+            stale.dispose();
             if (newWrap) {
               newWrap.__fabricEditor = 'frameWrap';
               newWrap.__wrapIdx = idx;
@@ -1003,6 +1023,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         // its print area as __wrapIdx, never __frameIdx: the selection looks
         // a print area's object up by __frameIdx alone and would pick the ring.
         img.__wrapOuter = wrapOuter ?? undefined;
+        keepWrapClipCorner(img);
         if (wrapOuter) {
           const wrapObj = buildBleedWrap(
             fillStateFor(frameState, seeThrough), wrapOuter, _geom,
@@ -1416,6 +1437,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       if (target?.__fabricEditor === 'frame' && target.__clipRect) {
         const clip = target.__clipRect;
         updateRelativeClipPath(target, clip.fx, clip.fy, clip.fw, clip.fh);
+        keepWrapClipCorner(target);
       }
 
       const objs = fc.getObjects();
@@ -1432,6 +1454,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       if (target?.__fabricEditor === 'frame' && target.__clipRect) {
         const clip = target.__clipRect;
         updateRelativeClipPath(target, clip.fx, clip.fy, clip.fw, clip.fh);
+        keepWrapClipCorner(target);
       }
       if (!isTransforming) setIsTransforming(true);
     };
