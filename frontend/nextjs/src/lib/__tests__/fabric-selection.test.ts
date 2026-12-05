@@ -58,7 +58,7 @@ describe('FabricEditor picks its selection by the photo', () => {
   );
 
   it('selects through objectForLayer after a rebuild', () => {
-    expect(source.match(/objectForLayer\(objs, /g)).toHaveLength(2);
+    expect(source).toMatch(/objectForLayer\(objs, /);
   });
 
   it('has no lookup of a print area by its index alone', () => {

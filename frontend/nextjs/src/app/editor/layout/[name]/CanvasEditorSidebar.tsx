@@ -32,6 +32,8 @@ export interface CanvasEditorSidebarProps {
    *  can be lined up and deleted, in place of one item's settings. */
   selectedGroupIds?: ReadonlyArray<Overlay['id']>;
   onGroupAlign?: (alignment: OverlayAlignment) => void;
+  /** Which Position buttons the group offers (group-selection.ts, groupAlignments). */
+  groupAlignments?: readonly OverlayAlignment[];
   onGroupDelete?: () => void;
   handleAlign: (fIdx: number, alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
   handleOverlayAlign: (oIdx: number, alignment: OverlayAlignment) => void;
@@ -217,6 +219,20 @@ function HoldButton({ onStep, label, className, children }: {
 }
 
 /** Rotation slider + 90deg increment + number input — Premium version */
+/** Centre and middle only: what a text offers, alone or in a group (its box is its wrap width). */
+function CentreButtons({ onAlign }: { onAlign: (key: 'center' | 'middle') => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <button onClick={() => onAlign('center')} title="Center" className="flex-1 flex items-center justify-center gap-2 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-100 rounded-lg text-[10px] font-bold text-slate-600 uppercase transition-all">
+        <AlignCenterHorizontal className="w-3.5 h-3.5" /> Center H
+      </button>
+      <button onClick={() => onAlign('middle')} title="Middle" className="flex-1 flex items-center justify-center gap-2 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-100 rounded-lg text-[10px] font-bold text-slate-600 uppercase transition-all">
+        <AlignCenterVertical className="w-3.5 h-3.5" /> Center V
+      </button>
+    </div>
+  );
+}
+
 function RotationControl({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   const sliderId = useId();
   return (
@@ -291,6 +307,7 @@ export function CanvasEditorSidebar({
   setSelectedLayer,
   selectedGroupIds,
   onGroupAlign,
+  groupAlignments,
   onGroupDelete,
   handleAlign,
   handleOverlayAlign,
@@ -376,7 +393,8 @@ export function CanvasEditorSidebar({
   const deleteOverlay = (idx: number) => {
     pushUndo(editingCanvas, true);
     debouncedRender({ ...editingCanvas, overlays: editingCanvas.overlays.filter((_, i) => i !== idx) });
-    setSelectedLayer({ type: 'frame', index: 0 });
+    // Nothing selected afterwards, as after deleting several items together.
+    setSelectedLayer({ type: 'canvas', index: -1 });
   };
 
   // A print-area photo as a floating image sitting where its print area is.
@@ -555,8 +573,9 @@ export function CanvasEditorSidebar({
             pushUndo(editingCanvas, true);
             const updated = { ...editingCanvas, overlays: editingCanvas.overlays.filter((_, i) => i !== oIdx) };
             debouncedRender(updated);
-            if (selectedLayer.index === oIdx) setSelectedLayer({ type: 'frame', index: 0 });
-            else if (selectedLayer.index > oIdx) setSelectedLayer({ ...selectedLayer, index: selectedLayer.index - 1 });
+            const onOverlay = selectedLayer.type !== 'frame' && selectedLayer.type !== 'canvas';
+            if (onOverlay && selectedLayer.index === oIdx) setSelectedLayer({ type: 'canvas', index: -1 });
+            else if (onOverlay && selectedLayer.index > oIdx) setSelectedLayer({ ...selectedLayer, index: selectedLayer.index - 1 });
           }}
           onReorderOverlays={newOverlays => {
             pushUndo(editingCanvas, true);
@@ -632,7 +651,12 @@ export function CanvasEditorSidebar({
             </div>
             <div className="flex items-center justify-between gap-3 md:block md:space-y-3">
               <label className="text-[11px] font-medium text-slate-500 uppercase">Position</label>
-              <AlignmentToolbar onHAlign={key => onGroupAlign?.(key)} onVAlign={key => onGroupAlign?.(key)} />
+              {groupAlignments && !groupAlignments.includes('left') ? (
+                // A text in the group: centre and middle only, as for a single text.
+                <CentreButtons onAlign={key => onGroupAlign?.(key)} />
+              ) : (
+                <AlignmentToolbar onHAlign={key => onGroupAlign?.(key)} onVAlign={key => onGroupAlign?.(key)} />
+              )}
             </div>
             <p className="text-[10px] text-slate-500 leading-relaxed">
               To resize or turn an item, select it on its own.
@@ -985,14 +1009,7 @@ export function CanvasEditorSidebar({
                           onChange={v => updateOverlay({ rotation: v })} />
                 );
                 const centerField = (
-                  <div className="flex items-center gap-2">
-                            <button onClick={() => handleOverlayAlign(oIdx, 'center')} className="flex-1 flex items-center justify-center gap-2 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-100 rounded-lg text-[10px] font-bold text-slate-600 uppercase transition-all">
-                              <AlignCenterHorizontal className="w-3.5 h-3.5" /> Center H
-                            </button>
-                            <button onClick={() => handleOverlayAlign(oIdx, 'middle')} className="flex-1 flex items-center justify-center gap-2 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-100 rounded-lg text-[10px] font-bold text-slate-600 uppercase transition-all">
-                              <AlignCenterVertical className="w-3.5 h-3.5" /> Center V
-                            </button>
-                          </div>
+                  <CentreButtons onAlign={key => handleOverlayAlign(oIdx, key)} />
                 );
                 const label = 'text-[11px] font-medium text-slate-500 uppercase';
                 // Phone: font and size on one line, alignment and colour under

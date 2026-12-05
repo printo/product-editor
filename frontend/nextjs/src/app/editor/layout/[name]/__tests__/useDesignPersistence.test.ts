@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { useAutosaveAndRestore, usePhotoStore } from '../useDesignPersistence';
+import { renderCanvas as renderCanvasCore } from '../fabric-renderer';
 import {
   deleteFile, FileStoreQuotaError, getFilesForOrder, getPersistenceMode, pruneStaleOrders, pruneUnreferencedFiles, saveFile,
 } from '@/lib/file-store';
@@ -264,6 +265,48 @@ describe('useAutosaveAndRestore — the restore', () => {
     expect(window.location.search).toBe('?order_id=EXT-1');
     expect(pruneStaleOrders).toHaveBeenCalledWith('EXT-1');
     expect(pruneUnreferencedFiles).toHaveBeenCalledWith('EXT-1', new Set(['f1']), expect.any(Number));
+  });
+
+  it('the restored previews find their cards after the cards moved (Remove or Swap before the previews were drawn)', async () => {
+    const a = photo('a.jpg');
+    const b = photo('b.jpg');
+    jest.mocked(getFilesForOrder).mockResolvedValueOnce(new Map([['fa', a], ['fb', b]]));
+    let drawn!: () => void;
+    // The first card's preview is drawn at once; the second waits for the test.
+    jest.mocked(renderCanvasCore)
+      .mockImplementationOnce(async () => 'data:first')
+      .mockImplementationOnce(() => new Promise<string>(r => { drawn = () => r('data:second'); }));
+    getQueue = [{ status: 200, body: { editor_state: {
+      layoutName: 'classic_4x6', activeSurfaceKey: 'default',
+      surfaces: [{ key: 'default', canvases: [
+        { ...canvas([frame({ fileId: 'fa' })]), dataUrl: null },
+        { ...canvas([frame({ fileId: 'fb' })], 1), dataUrl: null },
+      ], globalFitMode: 'cover' }],
+    } } }];
+    const { result } = setup();
+    await waitFor(() => expect(result.current.canvases).toHaveLength(2));
+    await waitFor(() => expect(drawn).toBeDefined());
+    // The customer swaps the two cards before the previews have been put on.
+    act(() => result.current.setCanvases(prev => [prev[1], prev[0]]));
+    await act(async () => { drawn(); });
+    await waitFor(() => expect(result.current.canvases.map(c => c.dataUrl)).toEqual(['data:second', 'data:first']));
+    expect(result.current.canvases.map(c => c.frames[0].originalFile)).toEqual([b, a]);
+  });
+
+  it('a design that comes back without any of its photos does not arm the skip of the next rebuild', async () => {
+    // The store gives back nothing: the photos were never on this device.
+    getQueue = [{ status: 200, body: { editor_state: {
+      layoutName: 'classic_4x6', activeSurfaceKey: 'default',
+      surfaces: [{ key: 'default', canvases: [{ ...canvas([frame({ fileId: 'f1', fileName: 'a.jpg', originalFile: null })]), dataUrl: null }], globalFitMode: 'cover' }],
+    } } }];
+    const { result } = setup();
+    await waitFor(() => expect(result.current.restorePending).toBe(false));
+    expect(result.current.canvases).toHaveLength(1);
+    expect(result.current.canvases[0].frames[0].originalFile).toBeNull();
+    expect(result.current.files).toEqual([]);
+    // Nothing is set into the photo list, so nothing would take the skip back:
+    // left set, it swallowed the customer's next pick.
+    expect(result.current.skipNextGenerateRef.current).toBe(false);
   });
 
   it('sets the Blur Effect button to match the photos that came back', async () => {

@@ -115,3 +115,15 @@ export const GROUP_REFUSED_TEXT: Record<Exclude<GroupRefusal, 'other'>, string> 
   mainPhoto: 'Select the main photo on its own. Text, extra images and icons can be selected together.',
   artwork: 'Select the artwork on its own. Text, extra images and icons can be selected together.',
 };
+
+/**
+ * The Position buttons a group offers. A text's box is its wrap width with the
+ * letters centred inside it, so lining that box up with an edge leaves a short
+ * text visibly away from the edge. A single text offers only centre and middle
+ * for that reason, and so does a group that holds a text.
+ */
+export function groupAlignments(overlays: readonly Overlay[], indices: readonly number[]): OverlayAlignment[] {
+  return indices.some(idx => overlays[idx]?.type === 'text')
+    ? ['center', 'middle']
+    : ['left', 'center', 'right', 'top', 'middle', 'bottom'];
+}

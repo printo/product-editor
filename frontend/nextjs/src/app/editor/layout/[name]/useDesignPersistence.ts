@@ -446,8 +446,8 @@ export function useAutosaveAndRestore({
   // After restore, regenerate base64 previews that were stripped to reduce
   // autosave payload. Runs asynchronously in the background — previews appear
   // as they're ready, never blocking canvas state update.
-  const regenerateCanvasPreviews = useCallback(async (canvasesToRender: CanvasItem[]) => {
-    if (!layout) return canvasesToRender;
+  const regenerateCanvasPreviews = useCallback(async (canvasesToRender: CanvasItem[], layoutToDrawOn: any = layout) => {
+    if (!layoutToDrawOn) return canvasesToRender;
 
     try {
       const withPreviews = await Promise.all(
@@ -455,7 +455,7 @@ export function useAutosaveAndRestore({
           // If dataUrl already exists, skip regeneration
           if (c.dataUrl) return c;
           try {
-            const newDataUrl = await renderCanvasCore(c, layout, getFileUrl, { thumbnail: true });
+            const newDataUrl = await renderCanvasCore(c, layoutToDrawOn, getFileUrl, { thumbnail: true });
             return { ...c, dataUrl: newDataUrl };
           } catch {
             // On render error, keep the canvas as-is (dataUrl remains null)
@@ -617,6 +617,46 @@ export function useAutosaveAndRestore({
             });
           }
 
+          // The same for every other side of a product of separate sides (a
+          // front and a back, a set of magnets): the autosave strips every
+          // card's preview and only the open side's are redrawn below, so a
+          // side with its photo on this device showed the blank placeholder
+          // until something redrew it. Each side is drawn on its own canvas,
+          // only a card that has a photo here (as a quick action does: a card
+          // with none keeps no picture), and a card takes its picture only
+          // while it is still the very object it was drawn from.
+          const openKey = (isCoverKey(editorState.activeSurfaceKey) ? undefined : editorState.activeSurfaceKey) ?? activeSurfaceKey;
+          const otherSides: Record<string, CanvasItem[]> = {};
+          if (!isBookProduct) {
+            for (const ss of savedSurfaces) {
+              if (isCoverKey(ss.key) || ss.key === openKey || !ss.canvases?.length) continue;
+              if (normalizedLayoutState?.surfaces.some(sf => sf.key === ss.key)) otherSides[ss.key] = hydrate(ss.canvases);
+            }
+          }
+          if (Object.keys(otherSides).length) {
+            // The same cards the update above gave these sides, held by name so
+            // the pictures below can find them again.
+            setSurfaceStates(prev => prev.map(s => (otherSides[s.key] ? { ...s, canvases: otherSides[s.key] } : s)));
+          }
+          for (const [key, cards] of Object.entries(otherSides)) {
+            const def = normalizedLayoutState?.surfaces.find(sf => sf.key === key);
+            if (!def || !cards.some(c => c.frames.some(f => f.originalFile))) continue;
+            const sideLayout = { ...normalizedLayoutState?._raw, ...def };
+            void Promise.all(cards.map(async c => {
+              if (!c.frames.some(f => f.originalFile)) return c;
+              try { return { ...c, dataUrl: await renderCanvasCore(c, sideLayout, getFileUrl, { thumbnail: true }) }; } catch { return c; }
+            })).then(withPreviews => {
+              // By the card itself, not its place: a Remove or a Swap may have moved it meanwhile.
+              setSurfaceStates(prev => prev.map(s => (s.key !== key ? s : {
+                ...s,
+                canvases: s.canvases.map(c => {
+                  const k = cards.indexOf(c);
+                  return k >= 0 ? withPreviews[k] : c;
+                }),
+              })));
+            });
+          }
+
           // Restore calendar state (theme, type, palette, cells) if present.
           const savedCalendar = editorState.calendarState;
           if (savedCalendar && isCalendarProduct) {
@@ -663,17 +703,40 @@ export function useAutosaveAndRestore({
             // Suppress the one auto-save fire these updates trigger — we would
             // just be writing back what we loaded a moment ago.
             isRestoringRef.current = true;
-            skipNextGenerateRef.current = true; // suppress generateCanvases trigger
+            // Suppress the generateCanvases trigger of the setFiles below, and
+            // only when there will be one: with no photo on this device
+            // setFiles is not called, and a flag set here stayed set and
+            // swallowed the customer's next pick (2026-12-05).
+            if (hydrated.some(c => c.frames.some(f => !!f.originalFile))) skipNextGenerateRef.current = true;
             setCanvases(hydrated);
+            // The side that was open is also stored in surfaceStates, and the
+            // page loads that stored copy into its working state when the open
+            // side is not the one the page started on (the side-switch effect
+            // in page.tsx). Those were two separate copies of the same cards,
+            // so a picture drawn for the working copy was overwritten a moment
+            // later by the stored copy, which has none: the open side came back
+            // blank whenever it was not the first. The same objects in both
+            // places, and the picture put on both, keeps it.
+            setSurfaceStates(prev => prev.map(s => (s.key === activeSaved.key ? { ...s, canvases: hydrated } : s)));
             // Regenerate canvas previews that were stripped from autosave payload
             // to reduce size. Runs async in the background — previews appear as
-            // they're ready, never blocking UI update.
-            void regenerateCanvasPreviews(hydrated).then(withPreviews => {
+            // they're ready, never blocking UI update. Drawn on the open side's
+            // own canvas and print areas: the page's layout still describes the
+            // first side until the side switch has been applied.
+            const openDef = normalizedLayoutState?.surfaces.find(sf => sf.key === activeSaved.key);
+            void regenerateCanvasPreviews(hydrated, openDef ? { ...layout, ...openDef } : layout).then(withPreviews => {
               if (withPreviews.some(c => c.dataUrl !== (hydrated.find(h => h.id === c.id)?.dataUrl || null))) {
                 // Card by card, and only a card untouched since it was restored:
                 // these were drawn from the design as it came back, and a photo
                 // that has arrived or an edit made since must not be undone.
-                setCanvases(prev => prev.map((c, i) => (c === hydrated[i] ? withPreviews[i] : c)));
+                // Found by the card itself, not its place: Remove or Swap may
+                // have moved it while the previews were being drawn.
+                const withPicture = (cards: CanvasItem[]) => cards.map(c => {
+                  const k = hydrated.indexOf(c);
+                  return k >= 0 ? withPreviews[k] : c;
+                });
+                setCanvases(prev => withPicture(prev));
+                setSurfaceStates(prev => prev.map(s => (s.key === activeSaved.key ? { ...s, canvases: withPicture(s.canvases) } : s)));
               }
             });
             // Repopulate `files` from the hydrated frames in the SAME commit

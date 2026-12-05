@@ -7,6 +7,8 @@ import { getCanvasSpec, getFrames, type NormalizedLayout } from '@/lib/layout-ut
 import { getImageMetadata } from '@/lib/image-utils';
 import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
 import { checkOrderQty } from '@/lib/submit-guards';
+import { filesMatchCards, isWaitingFrame, photosOnCards, withCardsSwapped, withoutCard } from './card-photos';
+import { markFilesOnCards } from './files-on-cards';
 import { calculateSmartCropOffsets } from './fabric-renderer';
 import { surfaceFrameCount } from './surface-allocation';
 import { hasWaitingPhoto, photosOnSide, sideFilesFor, sidesShareGeometry } from './side-cards';
@@ -27,7 +29,7 @@ export function useCardActions({
   normalizedLayoutState, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas, generateCanvasesForLayout,
   repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty, setQtyUnder, setNotice,
   dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
-  setUnsupportedWarning, beforeOpenEditor, onEmptySide,
+  setUnsupportedWarning, beforeOpenEditor, onEmptySide, onPhotoForCard,
 }: {
   layout: any;
   files: File[];
@@ -66,6 +68,9 @@ export function useCardActions({
   beforeOpenEditor?: (card: CanvasItem, cardKey: string) => Promise<void>;
   /** A side of a multi-surface product was chosen that has no photo yet. */
   onEmptySide?: (surfaceKey: string) => void;
+  /** Puts one photo into one card (useFileIntake's placePhotoOnCard, which
+   *  is made after this hook). */
+  onPhotoForCard?: (canvasIdx: number, frameIdx: number, file: File) => Promise<void>;
 }) {
   // Keyed by `${surfaceKey ?? ''}:${idx}` — a quick-action toggle (Fit/Cover,
   // Blur, Rotate, BG) commits into `canvases`/`surfaceStates` only after its
@@ -293,12 +298,26 @@ export function useCardActions({
       // canvas itself, so every later canvas stays aligned with its photos
       // and the identity merge preserves their edits.
       const frameCount = layout?.frames?.length || 1;
-      const nextFiles = [
-        ...files.slice(0, idx * frameCount),
-        ...files.slice((idx + 1) * frameCount),
-      ];
-      setCanvases(prev => prev.filter((_, i) => i !== idx));
-      setFiles(nextFiles);
+      let nextFiles: File[];
+      if (filesMatchCards(files, canvases, frameCount)) {
+        nextFiles = [
+          ...files.slice(0, idx * frameCount),
+          ...files.slice((idx + 1) * frameCount),
+        ];
+        setCanvases(prev => prev.filter((_, i) => i !== idx));
+        setFiles(nextFiles);
+      } else {
+        // The photo list does not describe the cards: a card is waiting for
+        // a photo this device does not hold, so the list has no entry for it
+        // and the block at this card's position is another card's photo
+        // (card-photos.ts). Take the card itself away and write the list
+        // back from the cards that are left, marked as already on the cards
+        // so nothing rebuilds them. The cards are updated from the latest
+        // state, so a thumbnail put on in the same moment is kept.
+        nextFiles = photosOnCards(withoutCard(canvases, idx));
+        setCanvases(prev => withoutCard(prev, idx));
+        setFiles(markFilesOnCards(nextFiles));
+      }
       // Deleting can drop the placed count back under the order quantity —
       // re-run the same check processSelectedFiles does so the shortfall
       // banner reappears/updates instead of only ever reflecting upload-time.
@@ -435,6 +454,15 @@ export function useCardActions({
         const frameCount = layout?.frames?.length || 1;
         const fileIdx = idx * frameCount; // Start file index for this canvas
         
+        // One photo dropped on a card while the photo list does not describe
+        // the cards (card-photos.ts) goes into that card: its waiting print
+        // area if it has one. By position it would land on another card.
+        const card = canvases[idx];
+        if (okFiles.length === 1 && card && onPhotoForCard && !filesMatchCards(files, canvases, frameCount)) {
+          await onPhotoForCard(idx, Math.max(0, card.frames.findIndex(isWaitingFrame)), okFiles[0]);
+          return;
+        }
+
         const nextFiles = [...files];
         // Replace/Insert files starting at the target index
         nextFiles.splice(fileIdx, okFiles.length, ...okFiles);
@@ -518,6 +546,15 @@ export function useCardActions({
     } else {
       // Single surface: swap in files array
       const frameCount = layout?.frames?.length || 1;
+      if (!filesMatchCards(files, canvases, frameCount)) {
+        // The photo list does not describe the cards (card-photos.ts), so
+        // its positions are not the cards': the two cards change places
+        // whole, and the list is written back from them (marked as already on
+        // the cards, so nothing rebuilds them).
+        setCanvases(prev => withCardsSwapped(prev, source.idx, target.idx));
+        setFiles(markFilesOnCards(photosOnCards(withCardsSwapped(canvases, source.idx, target.idx))));
+        return;
+      }
       const targetFileIdx = target.idx * frameCount;
       const sourceFileIdx = source.idx * frameCount;
 

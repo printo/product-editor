@@ -454,13 +454,18 @@ test.describe('embed editor (customer iframe)', () => {
     await expect(page.getByTestId('toast').filter({ hasText: 'Select the main photo on its own.' })).toBeVisible();
     expect((await live()).selected).toEqual(['text', 'image']);
 
-    // A Position button takes the box round both to that edge of the page; they keep their arrangement.
+    // With a text in the group only Center and Middle are offered (a text's box is wider than its
+    // letters, so an edge would leave it short of the edge). They centre the box round both on the
+    // page, and the items keep their arrangement.
     const panel = editor.getByRole('group', { name: 'Selected items' });
+    await expect(panel.locator('button[title="Left"]')).toHaveCount(0);
     const gap = apart.items[1].box.left - apart.items[0].box.left;
-    await panel.locator('button[title="Left"]').click();
-    await expect.poll(async () => Math.abs((await live()).selection?.box.left ?? 99)).toBeLessThan(0.3);
-    await panel.locator('button[title="Top"]').click();
-    await expect.poll(async () => Math.abs((await live()).selection?.box.top ?? 99)).toBeLessThan(0.3);
+    const middleOf = (b?: { left: number; top: number; width: number; height: number }) =>
+      b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : { x: -99, y: -99 };
+    await panel.locator('button[title="Center"]').click();
+    await expect.poll(async () => Math.abs(middleOf((await live()).selection?.box).x - apart.print.width / 2)).toBeLessThan(0.6);
+    await panel.locator('button[title="Middle"]').click();
+    await expect.poll(async () => Math.abs(middleOf((await live()).selection?.box).y - apart.print.height / 2)).toBeLessThan(0.6);
     const linedUp = await live();
     expect(linedUp.selected).toEqual(['text', 'image']);
     expect(Math.abs(linedUp.items[1].box.left - linedUp.items[0].box.left - gap)).toBeLessThan(0.3);

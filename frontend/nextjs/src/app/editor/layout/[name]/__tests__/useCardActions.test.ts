@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { useCardActions } from '../useCardActions';
+import { filesAreOnCards } from '../files-on-cards';
 import { calculateSmartCropOffsets } from '../fabric-renderer';
 import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
 import type { CanvasItem, FrameState, SurfaceState } from '../types';
@@ -25,6 +26,11 @@ const side = (key: string, files: File[], c: CanvasItem[] = [canvas()]): Surface
   ({ key, label: key, def: { canvas: { width: 1000, height: 600 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] }, files, canvases: c, globalFitMode: 'cover' }) as unknown as SurfaceState;
 
 type Init = { files?: File[]; canvases?: CanvasItem[]; surfaceStates?: SurfaceState[]; activeSurfaceKey?: string; orderQty?: number | null; isProcessing?: boolean; layout?: unknown };
+/** The cards the page builds from `files`: one card per `perCard` photos, each print area holding its photo. */
+const cardsOf = (files: File[], perCard = 1): CanvasItem[] =>
+  Array.from({ length: Math.ceil(files.length / perCard) }, (_, c) =>
+    canvas({ id: c }, files.slice(c * perCard, (c + 1) * perCard).map((f, i) => frame({ id: i, originalFile: f }))));
+const onPhotoForCard = jest.fn(async () => {});
 const renderCanvas = jest.fn(async () => 'data:new');
 const generateCanvasesForLayout = jest.fn(async (_l: unknown, files: File[]) => files.map((f, i) => canvas({ id: i, dataUrl: `data:${f.name}` })));
 const expandPdfPages = jest.fn(async (files: File[]) => files);
@@ -32,8 +38,8 @@ const expandPdfPages = jest.fn(async (files: File[]) => files);
 /** The page's state, held the way the page holds it, around the hook. */
 function setup(init: Init = {}) {
   return renderHook(() => {
-    const [files, setFiles] = useState<File[]>(init.files ?? [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')]);
-    const [canvases, setCanvases] = useState<CanvasItem[]>(init.canvases ?? [canvas({ id: 0 }), canvas({ id: 1 }), canvas({ id: 2 })]);
+    const [files, setFiles] = useState<File[]>(() => init.files ?? [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')]);
+    const [canvases, setCanvases] = useState<CanvasItem[]>(() => init.canvases ?? cardsOf(files));
     const [surfaceStates, setSurfaceStates] = useState<SurfaceState[]>(init.surfaceStates ?? []);
     const [activeSurfaceKey, setActiveSurfaceKey] = useState(init.activeSurfaceKey ?? 'default');
     const [activeCanvasIdx, setActiveCanvasIdx] = useState<number | null>(null);
@@ -50,7 +56,7 @@ function setup(init: Init = {}) {
       generateCanvasesForLayout: generateCanvasesForLayout as never, repositionMode: false, swapSource, setSwapSource,
       deleteConfirm, setDeleteConfirm, orderQty: init.orderQty ?? null, setQtyUnder, dragOverIdx, setDragOverIdx,
       isProcessing: init.isProcessing ?? false, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert: undefined,
-      setUnsupportedWarning,
+      setUnsupportedWarning, onPhotoForCard,
     });
     return { ...actions, files, canvases, surfaceStates, activeSurfaceKey, activeCanvasIdx, editingCanvas, swapSource, setSwapSource, deleteConfirm, qtyUnder, dragOverIdx, heicConverting, unsupportedWarning };
   });
@@ -182,7 +188,7 @@ describe('useCardActions — remove', () => {
   it('on a collage, removes the card’s whole block of photos', () => {
     const files = ['1', '2', '3', '4', '5', '6'].map(n => photo(`${n}.jpg`));
     const layout = { ...LAYOUT, frames: [LAYOUT.frames[0], LAYOUT.frames[0]] };
-    const { result } = setup({ files, layout, canvases: [canvas({ id: 0 }), canvas({ id: 1 }), canvas({ id: 2 })] });
+    const { result } = setup({ files, layout, canvases: cardsOf(files, 2) });
     act(() => result.current.handleQuickDelete(1));
     act(() => result.current.confirmDelete());
     expect(names(result.current.files)).toEqual(['1.jpg', '2.jpg', '5.jpg', '6.jpg']);
@@ -314,3 +320,76 @@ describe('useCardActions — swap and drag', () => {
     expect(names(result.current.files)).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
   });
 });
+
+
+// A design that came back with a photo this device does not hold: its card is
+// on screen, waiting, and the page's photo list has no entry for it, so the
+// list's positions are not the cards' (card-photos.ts).
+describe('useCardActions — a card waiting for its photo', () => {
+  const a = photo('a.jpg');
+  const c = photo('c.jpg');
+  const waiting = frame({ originalFile: null, fileId: 'f-2', fileName: 'b.jpg' });
+  const text = { id: 't', type: 'text', text: 'Hi' } as unknown as CanvasItem['overlays'][number];
+  const cards = () => [
+    canvas({ id: 0 }, [frame({ originalFile: a })]),
+    canvas({ id: 1, overlays: [text] }, [waiting]),
+    canvas({ id: 2, dataUrl: 'data:c' }, [frame({ originalFile: c, rotation: 90 })]),
+  ];
+  const shown = (cs: CanvasItem[]) => cs.map(card => card.frames[0].originalFile?.name ?? `waiting:${card.frames[0].fileName}`);
+
+  it('removing the waiting card leaves the others and their photos', () => {
+    const before = cards();
+    const { result } = setup({ files: [a, c], canvases: before, orderQty: 3 });
+    act(() => result.current.handleQuickDelete(1));
+    act(() => result.current.confirmDelete());
+    expect(shown(result.current.canvases)).toEqual(['a.jpg', 'c.jpg']);
+    expect(result.current.canvases[1].frames[0].rotation).toBe(90);
+    expect(names(result.current.files)).toEqual(['a.jpg', 'c.jpg']);
+    // The cards are already right: the list is written back marked as on them, so nothing rebuilds them.
+    expect(filesAreOnCards(result.current.files)).toBe(true);
+    // The cards that are left are the very objects they were.
+    expect(result.current.canvases[0]).toBe(before[0]);
+    expect(result.current.canvases[1]).toBe(before[2]);
+    expect(result.current.qtyUnder).toEqual({ uploaded: 2, needed: 3 });
+  });
+
+  it('removing another card leaves the waiting card waiting', () => {
+    const { result } = setup({ files: [a, c], canvases: cards() });
+    act(() => result.current.handleQuickDelete(2));
+    act(() => result.current.confirmDelete());
+    expect(shown(result.current.canvases)).toEqual(['a.jpg', 'waiting:b.jpg']);
+    expect(result.current.canvases[1].overlays).toEqual([text]);
+    expect(names(result.current.files)).toEqual(['a.jpg']);
+  });
+
+  it('swapping two cards moves each whole, and the waiting card stays where it is', async () => {
+    const { result } = setup({ files: [a, c], canvases: cards() });
+    act(() => result.current.setSwapSource({ idx: 0, surfaceKey: null }));
+    await act(async () => { result.current.handleCardClick(2); });
+    expect(shown(result.current.canvases)).toEqual(['c.jpg', 'waiting:b.jpg', 'a.jpg']);
+    expect(result.current.canvases[0]).toMatchObject({ dataUrl: 'data:c', frames: [{ rotation: 90 }] });
+    expect(result.current.canvases[1].overlays).toEqual([text]);
+    expect(names(result.current.files)).toEqual(['c.jpg', 'a.jpg']);
+    expect(filesAreOnCards(result.current.files)).toBe(true);
+  });
+
+  it('one photo dropped on the waiting card goes into that card', async () => {
+    onPhotoForCard.mockClear();
+    const { result } = setup({ files: [a, c], canvases: cards() });
+    const dropped = photo('again.jpg');
+    await act(async () => { await result.current.handleDrop(dragEvent({}, [dropped]), 1); });
+    expect(onPhotoForCard).toHaveBeenCalledWith(1, 0, dropped);
+    // Nothing is written by position: that would be another card's place in the list.
+    expect(names(result.current.files)).toEqual(['a.jpg', 'c.jpg']);
+  });
+
+  it('where the list and the cards agree, a dropped photo is placed as before', async () => {
+    onPhotoForCard.mockClear();
+    const { result } = setup();
+    await act(async () => { await result.current.handleDrop(dragEvent({}, [photo('new.jpg')]), 1); });
+    expect(onPhotoForCard).not.toHaveBeenCalled();
+    expect(names(result.current.files)).toEqual(['a.jpg', 'new.jpg', 'c.jpg']);
+    expect(filesAreOnCards(result.current.files)).toBe(false);
+  });
+});
+

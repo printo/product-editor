@@ -37,3 +37,26 @@ export function objectInHand(fc: Pick<Canvas, '_currentTransform'>): FabricObjec
 export function endAbandonedGesture(fc: Pick<Canvas, '_currentTransform' | 'endCurrentTransform'>): void {
   if (fc._currentTransform) fc.endCurrentTransform();
 }
+
+// ── Fabric's quiet selection calls ──────────────────────────────────────────
+// Fabric 7.4 declares these in its types but marks them @private in its source:
+// `_setActiveObject` / `_discardActiveObject` change the selection without
+// firing selection events, and `_currentTransform` is the gesture in progress.
+// Every use goes through the three helpers below, so a Fabric upgrade has one
+// place to check (lib/__tests__/fabric-gesture.test.ts pins their behaviour on
+// the version in use). Checked on Fabric 7.4.0.
+
+/** What a press-and-drag has hold of, from the press on (moved or not), else null. */
+export function transformTarget(fc: Pick<Canvas, '_currentTransform'>): FabricObject | null {
+  return fc._currentTransform?.target ?? null;
+}
+
+/** Selects this object without firing a selection event. */
+export function quietSelect(fc: Pick<Canvas, '_setActiveObject'>, obj: FabricObject): void {
+  fc._setActiveObject(obj);
+}
+
+/** Lets go of whatever is selected without firing a selection event. */
+export function quietDiscard(fc: Pick<Canvas, '_discardActiveObject'>): void {
+  fc._discardActiveObject();
+}
