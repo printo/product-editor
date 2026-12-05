@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createEmbedSession } from './support/api';
 import { PHOTOS, addPhotos, cards, openEmbedEditor, photoOrder, recordAutosaves, scrollPage, toolbarPlacement } from './support/editor';
+import { liveCanvas } from './support/live-canvas';
 
 test.describe('on a phone (touch, small screen)', () => {
   test('add photos, tap-to-swap them, and open the editor sheet', async ({ page }) => {
@@ -23,6 +24,23 @@ test.describe('on a phone (touch, small screen)', () => {
     await expect(editor).toBeVisible();
     await editor.getByRole('button', { name: 'Close editor' }).tap();
     await expect(editor).toBeHidden();
+  });
+
+  // The same rule as on a desktop (embed.spec.ts): the photo is what the editor opens on, not the
+  // blurred fill behind it, so the handles a finger sees are the photo's.
+  test('the canvas editor opens with the photo selected, not the blur behind it', async ({ page }) => {
+    const { token } = await createEmbedSession();
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await cards(page).first().tap();
+    const editor = page.getByRole('dialog', { name: 'Canvas editor' });
+    await expect(editor).toBeVisible();
+    await expect.poll(async () => (await liveCanvas(page))?.photo ?? null).not.toBeNull();
+    await page.waitForTimeout(500);
+    const opened = (await liveCanvas(page))!;
+    test.skip(!opened.onCanvas.includes('frameFill'), 'this layout leaves no room for a fill behind the test photo');
+    expect(opened.selected).toEqual(['frame']);
+    await editor.getByRole('button', { name: 'Close editor' }).tap();
   });
 
   // Inside the storefront's iframe there is no app top bar, so the toolbar pins to the very top.

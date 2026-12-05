@@ -6,6 +6,7 @@ import {
   LONG_PRODUCT_NAME, PHOTOS, addPhotos, canvasCount, canvasStateFetches, cards, expectToolbarFits, layoutName, logCanvasStateFetches,
   openEmbedEditor, openInParentPage, parentMessages, parentPageUrl, photoOrder, recordAutosaves, startParentServer, withProductName,
 } from './support/editor';
+import { dragByHand, liveCanvas } from './support/live-canvas';
 
 test.describe('embed editor (customer iframe)', () => {
   test('photos append, the design autosaves, and a refresh restores it with the photos', async ({ page }) => {
@@ -301,6 +302,32 @@ test.describe('embed editor (customer iframe)', () => {
     await expect(editor.getByText('Fit Mode')).toBeVisible();
     await expect(editor.getByText('Extra image 1').first()).toBeVisible();
     await expect(editor.getByRole('button', { name: 'Make main photo' })).toHaveCount(1);
+  });
+
+  // In Fit, a blurred fill sits directly under the photo and carries the same print-area number.
+  // The editor used to pick "print area 1's object" by that number alone and got the fill: handles
+  // round the whole print area, none on the photo, and a pull on the photo's corner did nothing to
+  // it (CLAUDE.md, Hardening surfaces, "A print area is selected by its photo").
+  test('the canvas editor opens with the photo selected, not the blur behind it', async ({ page }) => {
+    const { token } = await createEmbedSession();
+    await openEmbedEditor(page, token);
+    await addPhotos(page, [PHOTOS.portrait]);
+    await cards(page).first().click();
+    const editor = page.getByRole('dialog', { name: 'Canvas editor' });
+    await expect(editor).toBeVisible();
+    await expect.poll(async () => (await liveCanvas(page))?.photo ?? null).not.toBeNull();
+    await page.waitForTimeout(500);
+    const opened = (await liveCanvas(page))!;
+    // The page starts a photo in Fit with Blur Effect; a print area of the photo's own shape leaves nothing to fill.
+    test.skip(!opened.onCanvas.includes('frameFill'), 'this layout leaves no room for a fill behind the test photo');
+    expect(opened.selected).toEqual(['frame']);
+
+    // So the handles are the photo's, and its corner sizes it.
+    await dragByHand(page, opened.topLeftHandle!, { x: 50, y: 50 });
+    await expect.poll(async () => (await liveCanvas(page))!.photo!.scale).toBeLessThan(opened.photo!.scale * 0.95);
+    await page.waitForTimeout(500);
+    expect((await liveCanvas(page))!.photo!.scale).toBeLessThan(opened.photo!.scale * 0.95);
+    await editor.getByRole('button', { name: 'Close editor' }).click();
   });
 
   test('an incomplete photo asks first: the prompt takes focus, and Escape cancels the pick', async ({ page }) => {

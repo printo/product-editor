@@ -31,6 +31,7 @@ import {
 } from './frame-fill';
 import { captionOverridesFromMm } from '@/lib/caption-layout';
 import type { LayerSelection } from './LayersPanel';
+import { objectForLayer } from '@/lib/fabric-selection';
 import { getShapeDef } from '@/lib/shape-catalog';
 import { canvasText, loadOverlayFonts, overlayFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
@@ -1371,13 +1372,12 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const { width: cW, height: cH } = containerSize;
       if (cW > 0 && cH > 0) fitZoomRef.current = centerCanvasViewport(fc, cW, cH, canvasW, canvasH, viewZoom);
       
+      // The photo, never the fill, guide or bleed layer that shares its
+      // print area's index (objectForLayer).
       const objs = fc.getObjects();
-      let targetObj: FabricObject | undefined;
-      if (selectedLayer) {
-        targetObj = objs.find((o: any) => selectedLayer.type === 'frame' ? o.__frameIdx === selectedLayer.index : o.__overlayIdx === selectedLayer.index);
-      }
+      let targetObj = objectForLayer(objs, selectedLayer);
       if (!targetObj && editingCanvas.frames.length === 1 && editingCanvas.overlays.length === 0) {
-        targetObj = objs.find((o: any) => o.__frameIdx === 0);
+        targetObj = objectForLayer(objs, { type: 'frame', index: 0 });
         if (targetObj) onLayerSelect({ type: 'frame', index: 0 });
       }
       if (targetObj) fc.setActiveObject(targetObj);
