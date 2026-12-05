@@ -87,7 +87,8 @@ fails if one could not be: it names the orders left behind.
   `global-setup.ts` reads the limit in force from `GET /api/celery/monitor/`
   (`rate_limit.per_minute`) and refuses to start below 2000, and
   `global-teardown.ts` waits a minute and tries again if a purge is refused
-  (three times at most, so a refused purge can add several minutes). A backend
+  (up to three times, at two points in the clean-up, so a purge that keeps
+  being refused can add about seven minutes at worst). A backend
   image built before the setting existed does not report the limit: build it
   again. With the limit raised the limiter should refuse nothing in a run. If
   a `429` still appears, read which request was refused before blaming the
