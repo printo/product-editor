@@ -250,6 +250,73 @@ describe('editor page — a copy of each photo on our server', () => {
     expect(backend.unexpected).toEqual([]);
   });
 
+  it('photos that come back at different times all get their cards, none is dropped while the others are placed', async () => {
+    // Found on the live site (2026-12-05): two copies, the second preview
+    // answering after the first had been put on its card, left one card.
+    mockStoreEmpty = true;
+    // Drawing a card takes real time in a browser; the previews answer at their own pace.
+    const { renderCanvas } = jest.requireMock('@/app/editor/layout/[name]/fabric-renderer') as { renderCanvas: jest.Mock };
+    renderCanvas.mockImplementation(async () => { await sleep(350); return 'data:image/png;base64,UFJFVklFVw=='; });
+    backend.previewDelayMs.set(upload(8), 124);
+    backend.previewDelayMs.set(upload(9), 130);
+    const card = (id: number, fileId: string, fileName: string) => ({
+      id, frames: [{ id: 0, originalFile: null, fileId, fileName, fileSize: 4_000_000, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover', fillStyle: 'blur' }],
+      overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null,
+    });
+    backend.savedEditorState = {
+      layoutName: LAYOUT_NAME, activeSurfaceKey: 'default', template: null,
+      surfaces: [{ key: 'default', globalFitMode: 'cover', canvases: [card(0, 'f-1', 'a.jpg'), card(1, 'f-2', 'b.jpg'), card(2, 'f-3', 'c.jpg')] }],
+      photoCopies: {
+        'f-1': { uploadId: upload(7), width: 4032, height: 3024 },
+        'f-2': { uploadId: upload(8), width: 4032, height: 3024 },
+        'f-3': { uploadId: upload(9), width: 4032, height: 3024 },
+      },
+    };
+    renderEditor();
+
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    // Every moment on the way, all three cards are there.
+    for (let i = 0; i < 24; i++) {
+      expect(cards()).toHaveLength(3);
+      await sleep(100);
+    }
+    await waitFor(() => expect(screen.queryByText('Loading photo…')).toBeNull(), { timeout: 8000 });
+    expect(screen.queryByText(/not on this device/)).toBeNull();
+    expect(cards()).toHaveLength(3);
+
+    // And what is saved afterwards still holds all three.
+    await waitFor(() => expect(puts().length).toBeGreaterThan(0), { timeout: 8000 });
+    const saved = puts().pop()!;
+    expect(saved.surfaces[0].canvases).toHaveLength(3);
+    expect(Object.keys(saved.photoCopies ?? {}).sort()).toEqual(['f-1', 'f-2', 'f-3']);
+  });
+
+  it('photos added in one pick, then the device loses its store: the design the page saved itself brings every card back', async () => {
+    // The shape the page really saves, not a hand-written one (the live site
+    // on 2026-12-05 came back with one card of two).
+    const first = renderEditor();
+    await addPhotos(['a.jpg', 'b.jpg']);
+    await waitFor(() => expect(Object.keys(puts().pop()?.photoCopies ?? {})).toHaveLength(2), { timeout: 8000 });
+    const savedByThePage = JSON.parse(JSON.stringify(puts().pop()));
+    first.unmount();
+
+    mockStoreEmpty = true;
+    backend.savedEditorState = savedByThePage;
+    backend.previewDelayMs.set(upload(2), 500);
+    renderEditor();
+
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    for (let i = 0; i < 20; i++) {
+      expect(cards()).toHaveLength(2);
+      await sleep(100);
+    }
+    await waitFor(() => expect(screen.queryByText('Loading photo…')).toBeNull(), { timeout: 8000 });
+    expect(screen.queryByText(/not on this device/)).toBeNull();
+    expect(cards()).toHaveLength(2);
+    await waitFor(() => expect(puts().length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(puts().pop()!.surfaces[0].canvases).toHaveLength(2);
+  });
+
   it('the kill switch does not stop a photo coming back from a copy already made', async () => {
     mockConfig = { serverPhotoCopies: 'off' };
     mockStoreEmpty = true;

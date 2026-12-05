@@ -170,6 +170,8 @@ export class FakeBackend {
   /** Uploads our server no longer holds (kept only as long as an upload is):
    *  reading their preview answers 404. */
   goneUploads = new Set<string>();
+  /** A preview that answers late, by upload id (a slow server or a big photo). */
+  previewDelayMs = new Map<string, number>();
   private fetchedLinks = new Map<string, string>();
   private seq = 0;
   private uploadSeq = 0;
@@ -248,6 +250,8 @@ export class FakeBackend {
     }
     m = path.match(/^photos\/([^/]+)\/preview$/);
     if (m && method === 'GET') {
+      const slow = this.previewDelayMs.get(m[1]);
+      if (slow) await new Promise(resolve => setTimeout(resolve, slow));
       if (this.goneUploads.has(m[1])) return fakeResponse(404, { detail: 'Not found.' });
       const full = url.searchParams.get('size') === 'full';
       return fakeResponse(200, new Blob([full ? 'original-bytes' : 'preview'], { type: 'image/jpeg' }), 'image/jpeg');

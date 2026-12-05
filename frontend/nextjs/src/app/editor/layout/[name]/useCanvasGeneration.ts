@@ -7,6 +7,7 @@ import { getImageMetadata } from '@/lib/image-utils';
 import { detectFileOrientation } from '@/lib/ml-orientation';
 import { pdfDerivedFiles } from '@/lib/pdf-import';
 import { planCanvasReuse } from './canvas-merge';
+import { filesAreOnCards } from './files-on-cards';
 import { resolveRotation } from './editor-utils';
 import { renderCanvas as renderCanvasCore, calculateSmartCropOffsets } from './fabric-renderer';
 import { planFrameSlots } from './surface-allocation';
@@ -340,6 +341,7 @@ export function useCanvasGeneration({
 
   useEffect(() => {
     if (skipNextGenerateRef.current) { skipNextGenerateRef.current = false; return; }
+    if (filesAreOnCards(files)) return;
     if (layout && files.length > 0) generateCanvases();
   }, [layout, files, generateCanvases, skipNextGenerateRef]);
 
