@@ -13,6 +13,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FakeBackend, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
+import { renderCanvas } from '@/app/editor/layout/[name]/fabric-renderer';
 
 jest.setTimeout(30000);
 
@@ -176,6 +177,40 @@ describe('editor page — a restored front and back product', () => {
     await restored(['Front', 'Back']);
 
     await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
+  });
+
+  // A real browser draws a card after a few frames, not at once, so the open
+  // side's picture arrives after the page has already switched to that side.
+  // The same cards must still be the ones on the page then.
+  it('and when the open side\'s picture is drawn late, it still lands and stays', async () => {
+    let release!: () => void;
+    mockHold.set('b.jpg', new Promise<void>(r => { release = r; }));
+    backend.savedEditorState = design('back', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+    await waitFor(() => expect(pictureOf('Front')).toBe('a.jpg@1500:blur'));
+    expect(pictureOf('Back')).toBeNull();
+    await new Promise(r => setTimeout(r, 500));
+
+    release();
+    await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
+  });
+
+  it('a side with two cards draws the one that has a photo here and never draws the one that has none', async () => {
+    (renderCanvas as jest.Mock).mockClear();
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-b', makePhoto('b.jpg')]]);
+    backend.savedEditorState = design('front', [
+      sideDesign('front', [card('f-a', 'a.jpg')]),
+      sideDesign('back', [card('f-b', 'b.jpg'), card('f-x', 'x.jpg')]),
+    ]);
+    await restored(['Front', 'Back']);
+
+    await showsAndKeeps({ Front: 'a.jpg@1500:blur', Back: 'b.jpg@1500:blur' });
+    const drawn = (renderCanvas as jest.Mock).mock.calls.map(([c]) => c.frames[0]?.fileName);
+    expect(drawn).toContain('b.jpg');
+    expect(drawn).not.toContain('x.jpg');
   });
 
   it('a side with a card but no photo on this device keeps no picture, and says why', async () => {
