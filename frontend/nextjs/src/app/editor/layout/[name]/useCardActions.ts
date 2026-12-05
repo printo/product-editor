@@ -11,6 +11,8 @@ import { filesMatchCards, isWaitingFrame, photosOnCards, withCardsSwapped, witho
 import { markFilesOnCards } from './files-on-cards';
 import { calculateSmartCropOffsets } from './fabric-renderer';
 import { surfaceFrameCount } from './surface-allocation';
+import { cardForSide, hasWaitingPhoto, sideFilesFor, sidesShareGeometry } from './side-cards';
+import type { LayoutTemplate, SavedTemplate } from './layout-template';
 import { usePanGesture } from './usePanGesture';
 import type { CanvasItem, FitMode, FrameState, SurfaceState } from './types';
 import { printSheetOf, wrapGuidesPx } from '@/lib/print-sheet';
@@ -18,15 +20,18 @@ import { printSheetOf, wrapGuidesPx } from '@/lib/print-sheet';
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type CardTarget = { idx: number; surfaceKey: string | null };
 
+const SWAP_NEEDS_PHOTOS_TEXT = 'These two cards are different sizes. Add the missing photo first, then swap.';
+const SWAP_CHANGED_TEXT = 'Your photos changed while swapping. Please try the swap again.';
+
 /** What the grid cards do: open the editor, the quick actions (rotate, fit,
  *  blur, remove), drag-to-pan, tap-to-swap, and drag-and-drop (photos from
  *  the desktop, or one card onto another). The state stays the page's. */
 export function useCardActions({
   layout, files, setFiles, canvases, setCanvases, surfaceStates, setSurfaceStates, activeSurfaceKey, setActiveSurfaceKey,
   normalizedLayoutState, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas, generateCanvasesForLayout,
-  repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty, setQtyUnder,
+  repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty, setQtyUnder, setNotice,
   dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
-  setUnsupportedWarning, beforeOpenEditor, onEmptySide, onPhotoForCard,
+  setUnsupportedWarning, beforeOpenEditor, onEmptySide, onPhotoForCard, surfaceStatesRef, activeSurfaceKeyRef, templateRef,
 }: {
   layout: any;
   files: File[];
@@ -50,6 +55,8 @@ export function useCardActions({
   setDeleteConfirm: Setter<CardTarget | null>;
   orderQty: number | null;
   setQtyUnder: Setter<{ uploaded: number; needed: number } | null>;
+  /** Says something to the customer in the page's notice banner. */
+  setNotice?: (text: string) => void;
   dragOverIdx: CardTarget | null;
   setDragOverIdx: Setter<CardTarget | null>;
   isProcessing: boolean;
@@ -66,6 +73,14 @@ export function useCardActions({
   /** Puts one photo into one card (useFileIntake's placePhotoOnCard, which
    *  is made after this hook). */
   onPhotoForCard?: (canvasIdx: number, frameIdx: number, file: File) => Promise<void>;
+  /** The sides and the open side as they are NOW, not as of this render: a
+   *  swap waits for cards to be drawn, and a photo that arrives meanwhile
+   *  (a restore still loading) must not be written over. */
+  surfaceStatesRef?: { current: SurfaceState[] };
+  activeSurfaceKeyRef?: { current: string };
+  /** The template the design is under; its decoration belongs to each SIDE,
+   *  so a swap leaves it where it is (side-cards.ts `cardForSide`). */
+  templateRef?: { current: SavedTemplate | LayoutTemplate | null };
 }) {
   // Keyed by `${surfaceKey ?? ''}:${idx}` — a quick-action toggle (Fit/Cover,
   // Blur, Rotate, BG) commits into `canvases`/`surfaceStates` only after its
@@ -487,49 +502,88 @@ export function useCardActions({
 
     if (target.surfaceKey || source.surfaceKey) {
       // Multi-surface swap
-      const targetSurfaceIdx = surfaceStates.findIndex(s => s.key === target.surfaceKey);
-      const sourceSurfaceIdx = surfaceStates.findIndex(s => s.key === source.surfaceKey);
+      // The sides and the open side as they are now: a swap waits for cards
+      // to be drawn, and what it read before the wait may not be what is there
+      // after it (a restore still bringing photos in).
+      const sidesNow = () => surfaceStatesRef?.current ?? surfaceStates;
+      const activeNow = () => activeSurfaceKeyRef?.current ?? activeSurfaceKey;
+      const targetS = sidesNow().find(s => s.key === target.surfaceKey);
+      const sourceS = sidesNow().find(s => s.key === source.surfaceKey);
+      if (!targetS || !sourceS) return;
 
-      if (targetSurfaceIdx !== -1 && sourceSurfaceIdx !== -1) {
-        // Swap the surfaces' whole photo sets, not just slot 0 — a spread
-        // holds one photo per print area, and swapping only the first left
-        // the second behind on the original card. Each side is clamped to its
-        // OWN capacity: dropping a 2-page spread onto a 1-frame cover must not
-        // hand that cover two photos, which would spill it into a second
-        // canvas the surface has no page for.
-        const targetCap = surfaceFrameCount(surfaceStates[targetSurfaceIdx].def);
-        const sourceCap = surfaceFrameCount(surfaceStates[sourceSurfaceIdx].def);
-        const targetFiles = surfaceStates[sourceSurfaceIdx].files.slice(0, targetCap);
-        const sourceFiles = surfaceStates[targetSurfaceIdx].files.slice(0, sourceCap);
-
-        // Regenerate canvases for both surfaces
-        const updatedSurfaces = [...surfaceStates];
-
-        // Update target
-        const targetS = updatedSurfaces[targetSurfaceIdx];
-        updatedSurfaces[targetSurfaceIdx] = {
-          ...targetS,
-          files: targetFiles,
-          canvases: await generateCanvasesForLayout({ ...normalizedLayoutState?._raw, ...targetS.def }, targetFiles, targetS.globalFitMode)
-        };
-
-        // Update source
-        const sourceS = updatedSurfaces[sourceSurfaceIdx];
-        updatedSurfaces[sourceSurfaceIdx] = {
-          ...sourceS,
-          files: sourceFiles,
-          canvases: await generateCanvasesForLayout({ ...normalizedLayoutState?._raw, ...sourceS.def }, sourceFiles, sourceS.globalFitMode)
-        };
-
-        setSurfaceStates(updatedSurfaces);
-
+      // A side's photo list is NOT read here: only the open side's is loaded
+      // after a restore (every other list is empty while its cards are full),
+      // and a card still waiting for a photo this device lost has no entry in
+      // one at all. The cards are what is moved, and each side's list is
+      // written back from them.
+      const layoutFor = (s: SurfaceState) => ({ ...normalizedLayoutState?._raw, ...s.def });
+      const commit = (toTarget: CanvasItem[], toSource: CanvasItem[]) => {
+        const next = new Map([
+          [targetS.key, { files: sideFilesFor(toTarget), canvases: toTarget }],
+          [sourceS.key, { files: sideFilesFor(toSource), canvases: toSource }],
+        ]);
+        setSurfaceStates(prev => prev.map(s => { const n = next.get(s.key); return n ? { ...s, ...n } : s; }));
         // Sync active states
-        const active = updatedSurfaces.find(s => s.key === activeSurfaceKey);
+        const active = next.get(activeNow());
         if (active) {
           setFiles(active.files);
           setCanvases(active.canvases);
         }
+      };
+
+      if (sidesShareGeometry(sourceS.def, targetS.def)) {
+        // Sides of the same shape swap their cards whole: the photos with their
+        // crop and turn, and what the customer added (text, pictures, colours
+        // they chose). The template's decoration stays with its SIDE
+        // (cardForSide). Written at once, with nothing awaited between reading
+        // the sides and writing them, so no arrival can be overwritten.
+        const template = templateRef?.current ?? null;
+        const toTarget = sourceS.canvases.map(c => cardForSide(c, sourceS, targetS, template));
+        const toSource = targetS.canvases.map(c => cardForSide(c, targetS, sourceS, template));
+        commit(toTarget, toSource);
+
+        // Then redrawn for the side each now sits on (its picture frame and
+        // decoration may differ). A card with no photo on this device has
+        // nothing to draw from and keeps the picture it has. Each new picture
+        // goes onto the card it was drawn from, found by identity, so a card
+        // that changed meanwhile keeps what changed it.
+        const drawn = new Map<CanvasItem, CanvasItem>();
+        const draw = async (c: CanvasItem, side: SurfaceState) => {
+          if (!c.frames.some(f => f.originalFile)) return;
+          try { drawn.set(c, { ...c, dataUrl: await renderCanvas(c, { thumbnail: true, layoutOverride: layoutFor(side) }) }); } catch { /* keeps its picture */ }
+        };
+        await Promise.all([...toTarget.map(c => draw(c, targetS)), ...toSource.map(c => draw(c, sourceS))]);
+        if (drawn.size === 0) return;
+        const patch = (cards: CanvasItem[]) => cards.map(c => drawn.get(c) ?? c);
+        setSurfaceStates(prev => prev.map(s => (s.key === targetS.key || s.key === sourceS.key ? { ...s, canvases: patch(s.canvases) } : s)));
+        if (activeNow() === targetS.key || activeNow() === sourceS.key) setCanvases(prev => patch(prev));
+        return;
       }
+
+      // Different print areas (a square magnet and a landscape one, a book's
+      // cover and a page): the photos are laid out again for the side they
+      // go to, each clamped to its OWN capacity (dropping a 2-page spread
+      // onto a 1-frame cover must not hand that cover two photos, which
+      // would spill it into a second canvas the surface has no page for).
+      // A photo this device does not have cannot be laid out again, and
+      // leaving it out would lose its card: the sides stay as they are.
+      if (hasWaitingPhoto(sourceS.canvases) || hasWaitingPhoto(targetS.canvases)) {
+        setNotice?.(SWAP_NEEDS_PHOTOS_TEXT);
+        return;
+      }
+      const targetFiles = photosOnCards(sourceS.canvases).slice(0, surfaceFrameCount(targetS.def));
+      const sourceFiles = photosOnCards(targetS.canvases).slice(0, surfaceFrameCount(sourceS.def));
+      const toTarget = await generateCanvasesForLayout(layoutFor(targetS), targetFiles, targetS.globalFitMode);
+      const toSource = await generateCanvasesForLayout(layoutFor(sourceS), sourceFiles, sourceS.globalFitMode);
+      // Laying out takes a while. If either side's cards are not the ones that
+      // were read (a photo arrived, one was removed), writing the result would
+      // put the old cards back over the change: leave both sides as they are.
+      if (sidesNow().find(s => s.key === targetS.key)?.canvases !== targetS.canvases
+        || sidesNow().find(s => s.key === sourceS.key)?.canvases !== sourceS.canvases) {
+        setNotice?.(SWAP_CHANGED_TEXT);
+        return;
+      }
+      commit(toTarget, toSource);
     } else {
       // Single surface: swap in files array
       const frameCount = layout?.frames?.length || 1;
