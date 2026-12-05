@@ -1,5 +1,5 @@
 import {
-  GROUP_REFUSED_TEXT, groupAlignShift, groupIndices, groupRefusal, placesOf, shiftOverlays, splitGroupMembers,
+  GROUP_REFUSED_TEXT, groupAlignShift, groupAlignments, groupIndices, groupRefusal, placesOf, shiftOverlays, splitGroupMembers,
 } from '../group-selection';
 import type { Overlay } from '../types';
 
@@ -122,5 +122,14 @@ describe('a Position button moves the group’s box to that edge of the page, or
     ['bottom', { dx: 0, dy: 60 }],
   ] as const)('%s', (key, shift) => {
     expect(groupAlignShift(box, key)).toEqual(shift);
+  });
+});
+
+describe('which Position buttons a group offers', () => {
+  it('all six for images, icons and shapes', () => {
+    expect(groupAlignments(overlays, [2, 3])).toEqual(['left', 'center', 'right', 'top', 'middle', 'bottom']);
+  });
+  it('centre and middle only once a text is in it, as for a single text', () => {
+    expect(groupAlignments(overlays, [1, 2])).toEqual(['center', 'middle']);
   });
 });

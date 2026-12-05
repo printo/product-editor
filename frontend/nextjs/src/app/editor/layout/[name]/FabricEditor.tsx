@@ -44,7 +44,7 @@ import {
   createGridLines,
   updateRelativeClipPath,
 } from '@/lib/fabric-utils';
-import { endAbandonedGesture, objectInHand } from '@/lib/fabric-gesture';
+import { endAbandonedGesture, objectInHand, quietDiscard, quietSelect, transformTarget } from '@/lib/fabric-gesture';
 import {
   groupIndices, groupRefusal, placesOf, shiftOverlays, splitGroupMembers,
   type GroupBox, type GroupRefusal, type OverlayId,
@@ -586,14 +586,14 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
    * by whoever calls this.
    */
   const formGroup = useCallback((fc: Canvas, indices: readonly number[]): ActiveSelection | null => {
-    fc._discardActiveObject();
+    quietDiscard(fc);
     groupAnchorRef.current = null;
     const members = indices
       .map(idx => fc.getObjects().find(o => o.__overlayIdx === idx))
       .filter((o): o is FabricObject => !!o);
     if (members.length < 2) return null;
     const group = new ActiveSelection(members, { canvas: fc });
-    fc._setActiveObject(group);
+    quietSelect(fc, group);
     holdGroup(group);
     return group;
   }, [holdGroup]);
@@ -891,9 +891,9 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // again. Any other group is let go of, its items take the saved design,
       // and the same items are selected together again below.
       const group = activeGroup(fc);
-      const groupHeld = !!group && fc._currentTransform?.target === group;
+      const groupHeld = !!group && transformTarget(fc) === group;
       const regroup = group && !groupHeld ? groupMemberIndices(group) : null;
-      if (regroup) fc._discardActiveObject();
+      if (regroup) quietDiscard(fc);
 
       const overlayObjs = objs
         .filter((o: any) => typeof o.__overlayIdx === 'number')
@@ -1031,7 +1031,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
     // A group is let go of quietly: the same items are selected together
     // again once the canvas is rebuilt, and the sidebar keeps showing them.
-    if (activeGroup(fc)) fc._discardActiveObject();
+    if (activeGroup(fc)) quietDiscard(fc);
     groupAnchorRef.current = null;
     fc.getObjects().forEach(o => fc.remove(o));
     fc.discardActiveObject();
@@ -1496,7 +1496,11 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const regrouped = wanted.length > 0 ? formGroup(fc, wanted) : null;
       if ((selectedGroup?.length ?? 0) > 0) reportGroup(regrouped);
       let targetObj = regrouped ? undefined : objectForLayer(objs, selectedLayer);
-      if (!regrouped && !targetObj && editingCanvas.frames.length === 1 && editingCanvas.overlays.length === 0) {
+      // The page itself chosen (a click on the background, a group deleted)
+      // stays chosen: the photo is picked for the customer only when nothing
+      // was chosen at all.
+      if (!regrouped && !targetObj && selectedLayer?.type !== 'canvas'
+        && editingCanvas.frames.length === 1 && editingCanvas.overlays.length === 0) {
         targetObj = objectForLayer(objs, { type: 'frame', index: 0 });
         if (targetObj) onLayerSelect({ type: 'frame', index: 0 });
       }
@@ -1532,7 +1536,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     const group = activeGroup(fc);
     if ((group ? groupMemberIndices(group).join(',') : '') === wantedGroupKey) return;
     // Under the pointer: the release reports what it holds.
-    if (group && fc._currentTransform?.target === group) return;
+    if (group && transformTarget(fc) === group) return;
     formGroup(fc, wantedGroupKey ? wantedGroupKey.split(',').map(Number) : []);
     fc.requestRenderAll();
   }, [wantedGroupKey, formGroup]);
@@ -1647,8 +1651,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
             // Nothing left to hold together: the one item that may be in a
             // group stays selected, else whatever was selected before.
             const stay = keep[0] ?? formed.getObjects().find(o => !e.selected?.includes(o)) ?? drop[0];
-            fc._discardActiveObject();
-            if (stay) fc._setActiveObject(stay);
+            quietDiscard(fc);
+            if (stay) quietSelect(fc, stay);
           }
           fc.requestRenderAll();
         }

@@ -32,6 +32,8 @@ export interface CanvasEditorSidebarProps {
    *  can be lined up and deleted, in place of one item's settings. */
   selectedGroupIds?: ReadonlyArray<Overlay['id']>;
   onGroupAlign?: (alignment: OverlayAlignment) => void;
+  /** Which Position buttons the group offers (group-selection.ts, groupAlignments). */
+  groupAlignments?: readonly OverlayAlignment[];
   onGroupDelete?: () => void;
   handleAlign: (fIdx: number, alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
   handleOverlayAlign: (oIdx: number, alignment: OverlayAlignment) => void;
@@ -291,6 +293,7 @@ export function CanvasEditorSidebar({
   setSelectedLayer,
   selectedGroupIds,
   onGroupAlign,
+  groupAlignments,
   onGroupDelete,
   handleAlign,
   handleOverlayAlign,
@@ -632,7 +635,19 @@ export function CanvasEditorSidebar({
             </div>
             <div className="flex items-center justify-between gap-3 md:block md:space-y-3">
               <label className="text-[11px] font-medium text-slate-500 uppercase">Position</label>
-              <AlignmentToolbar onHAlign={key => onGroupAlign?.(key)} onVAlign={key => onGroupAlign?.(key)} />
+              {groupAlignments && groupAlignments.length === 2 ? (
+                // A text in the group: centre and middle only, as for a single text.
+                <div className="flex items-center gap-2">
+                  <button onClick={() => onGroupAlign?.('center')} title="Center" className="flex-1 flex items-center justify-center gap-2 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-100 rounded-lg text-[10px] font-bold text-slate-600 uppercase transition-all">
+                    <AlignCenterHorizontal className="w-3.5 h-3.5" /> Center H
+                  </button>
+                  <button onClick={() => onGroupAlign?.('middle')} title="Middle" className="flex-1 flex items-center justify-center gap-2 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-100 rounded-lg text-[10px] font-bold text-slate-600 uppercase transition-all">
+                    <AlignCenterVertical className="w-3.5 h-3.5" /> Center V
+                  </button>
+                </div>
+              ) : (
+                <AlignmentToolbar onHAlign={key => onGroupAlign?.(key)} onVAlign={key => onGroupAlign?.(key)} />
+              )}
             </div>
             <p className="text-[10px] text-slate-500 leading-relaxed">
               To resize or turn an item, select it on its own.

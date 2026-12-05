@@ -395,3 +395,17 @@ describe('CanvasEditorSidebar — several items selected together', () => {
     expect(screen.getByLabelText('Rotation in degrees')).toBeInTheDocument();
   });
 });
+
+describe('CanvasEditorSidebar — a group that holds a text', () => {
+  it('shows Center and Middle only', () => {
+    const props = setup([], { type: 'canvas', index: -1 }, undefined, {
+      selectedGroupIds: ['a', 'b'], groupAlignments: ['center', 'middle'], onGroupAlign: jest.fn(), onGroupDelete: jest.fn(),
+    });
+    const panel = screen.getByRole('group', { name: 'Selected items' });
+    expect(panel.querySelector('button[title="Left"]')).toBeNull();
+    expect(panel.querySelector('button[title="Bottom"]')).toBeNull();
+    fireEvent.click(panel.querySelector('button[title="Center"]') as HTMLButtonElement);
+    fireEvent.click(panel.querySelector('button[title="Middle"]') as HTMLButtonElement);
+    expect((props.onGroupAlign as jest.Mock).mock.calls).toEqual([['center'], ['middle']]);
+  });
+});

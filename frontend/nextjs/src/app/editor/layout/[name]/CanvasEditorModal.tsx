@@ -17,7 +17,7 @@ import type { FabricEditorHandle } from './FabricEditor';
 import { CanvasEditorSidebar } from './CanvasEditorSidebar';
 import { GroupRefusedToast, TextRemovedToast } from './EditorNotices';
 import {
-  groupAlignShift, groupIndices, placesOf, shiftOverlays, type GroupBox, type GroupRefusal, type OverlayId,
+  groupAlignShift, groupAlignments, groupIndices, placesOf, shiftOverlays, type GroupBox, type GroupRefusal, type OverlayId,
 } from './group-selection';
 import { alignOverlay, isLostLocalImage, type OverlayAlignment } from './editor-utils';
 import { markEditedTemplateOverlays } from './layout-template';
@@ -355,6 +355,7 @@ export function CanvasEditorModal({
   // the page (or the middle), every item by the same distance.
   const handleGroupAlign = (alignment: OverlayAlignment) => {
     if (!editingCanvas || groupIdxs.length < 2 || !group.box) return;
+    if (!groupAlignments(editingCanvas.overlays, groupIdxs).includes(alignment)) return;
     const { dx, dy } = groupAlignShift(group.box, alignment);
     pushUndo(editingCanvas);
     debouncedRender({
@@ -369,7 +370,8 @@ export function CanvasEditorModal({
     pushUndo(editingCanvas, true);
     debouncedRender({ ...editingCanvas, overlays: editingCanvas.overlays.filter((_, i) => !gone.has(i)) });
     setGroup(NO_GROUP);
-    setSelectedLayer({ type: 'frame', index: 0 });
+    // Nothing selected: holds on a layout with no print area too.
+    setSelectedLayer({ type: 'canvas', index: -1 });
   };
 
   // ── Fabric canvas change handler ──────────────────────────────────────────
@@ -573,6 +575,7 @@ export function CanvasEditorModal({
         selectedLayer={selectedLayer}
         setSelectedLayer={selectFromSidebar}
         selectedGroupIds={groupIdxs.length >= 2 ? group.ids : undefined}
+        groupAlignments={groupIdxs.length >= 2 ? groupAlignments(editingCanvas.overlays, groupIdxs) : undefined}
         onGroupAlign={handleGroupAlign}
         onGroupDelete={handleGroupDelete}
         handleAlign={handleAlign}
