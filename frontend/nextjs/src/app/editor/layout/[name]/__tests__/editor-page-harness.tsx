@@ -165,6 +165,11 @@ export class FakeBackend {
   /** Links POST upload/from-url answers 502 for (a photo our server could not
    *  fetch); remove one to let a retry through. */
   failingPhotoLinks = new Set<string>();
+  /** What GET config answers (the backend's runtime settings). */
+  runtimeConfig: Record<string, unknown> = { autoOrientationMode: 'off' };
+  /** Uploads our server no longer holds (kept only as long as an upload is):
+   *  reading their preview answers 404. */
+  goneUploads = new Set<string>();
   private fetchedLinks = new Map<string, string>();
   private seq = 0;
   private uploadSeq = 0;
@@ -195,6 +200,9 @@ export class FakeBackend {
 
     if (path === 'editor/init' && method === 'GET') {
       return fakeResponse(200, { layout: this.layout, fonts: [], template: null, ...this.editorInit });
+    }
+    if (path === 'config' && method === 'GET') {
+      return fakeResponse(200, this.runtimeConfig);
     }
     if (path === 'templates' && method === 'GET') {
       return fakeResponse(200, { templates: this.templates });
@@ -240,6 +248,7 @@ export class FakeBackend {
     }
     m = path.match(/^photos\/([^/]+)\/preview$/);
     if (m && method === 'GET') {
+      if (this.goneUploads.has(m[1])) return fakeResponse(404, { detail: 'Not found.' });
       const full = url.searchParams.get('size') === 'full';
       return fakeResponse(200, new Blob([full ? 'original-bytes' : 'preview'], { type: 'image/jpeg' }), 'image/jpeg');
     }

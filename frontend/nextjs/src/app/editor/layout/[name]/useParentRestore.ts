@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { rememberImageSize } from '@/lib/image-utils';
 import type { NormalizedLayout } from '@/lib/layout-utils';
+import type { ServerCopy } from '@/lib/server-copy';
 import {
   readRestoreOrderId, requestRestore, restoreStatusFor, sendRestoreResult,
   type RestorePhoto, type RestoreResult, type RestoreWindow,
@@ -124,6 +125,9 @@ export function calendarCellPhotos(cells: Record<string, unknown> | null | undef
   return out;
 }
 
+/** A copy our server was holding is gone (kept only as long as an upload is). */
+class CopyGoneError extends Error {}
+
 /** What the customer is told above the cards after a restore. */
 export type RestoreNotice = 'photos_only' | 'layout_changed';
 export const RESTORE_NOTICE_TEXT: Record<RestoreNotice, string> = {
@@ -189,9 +193,17 @@ export function useParentRestore({
   const [photoStatus, setPhotoStatus] = useState<ReadonlyMap<string, RestoredPhotoStatus>>(new Map());
   const photoStatusRef = useRef<Map<string, RestoredPhotoStatus>>(new Map());
   const linksRef = useRef(new Map<string, RestorePhoto>());
+  // Copies our own server holds of this order's photos (server-copy.ts), by the
+  // id each goes by in the design. Fetched like a link, minus the first step.
+  const copiesRef = useRef(new Map<string, ServerCopy>());
   const standInCountRef = useRef(0);
   const aliveRef = useRef(true);
-  useEffect(() => () => { aliveRef.current = false; }, []);
+  // Set again on every mount: React's development mode mounts, unmounts and
+  // mounts once more, and a flag only ever cleared would stay off for good.
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
 
   // Read at call time so a callback made on the first render still sees the
   // layout and order id that arrived later.
@@ -309,16 +321,22 @@ export function useParentRestore({
   // ── Fetching: our server pulls the original, we show its preview ─────────
   const fetchStandIn = useCallback(async (photo: RestorePhoto): Promise<File> => {
     const { apiBase: base, getAuthHeaders: auth, orderId: order } = latest.current;
-    const made = await fetch(`${base}/upload/from-url`, {
-      method: 'POST',
-      headers: { ...auth(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: photo.url, order_id: order, ...(photo.name ? { filename: photo.name } : {}) }),
-    });
-    if (!made.ok) throw new Error(`fetch ${made.status}`);
-    const info = await made.json() as { upload_id?: string; filename?: string; width?: number; height?: number };
+    const copy = copiesRef.current.get(photo.fileId);
+    let info: { upload_id?: string; filename?: string; width?: number; height?: number };
+    if (copy) {
+      info = { upload_id: copy.uploadId, width: copy.width, height: copy.height };
+    } else {
+      const made = await fetch(`${base}/upload/from-url`, {
+        method: 'POST',
+        headers: { ...auth(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: photo.url, order_id: order, ...(photo.name ? { filename: photo.name } : {}) }),
+      });
+      if (!made.ok) throw new Error(`fetch ${made.status}`);
+      info = await made.json() as typeof info;
+    }
     if (!info.upload_id) throw new Error('no upload');
     const shown = await fetch(`${base}/photos/${info.upload_id}/preview`, { headers: auth() });
-    if (!shown.ok) throw new Error(`preview ${shown.status}`);
+    if (!shown.ok) throw (copy && shown.status === 404 ? new CopyGoneError() : new Error(`preview ${shown.status}`));
     const blob = await shown.blob();
     // Each stand-in gets its own timestamp: the card builder tells photos
     // apart by name, size and timestamp, and two previews can share the rest.
@@ -337,20 +355,28 @@ export function useParentRestore({
   /** Fetch these photos, a few at a time, in the order given. Resolves with
    *  how many arrived. */
   const loadPhotos = useCallback(async (fileIds: string[]): Promise<number> => {
-    const queue = fileIds.filter(id => linksRef.current.has(id));
+    const queue = fileIds.filter(id => linksRef.current.has(id) || copiesRef.current.has(id));
     setStatus(queue.map(id => [id, 'arriving']));
     let loaded = 0;
     const worker = async () => {
       for (;;) {
         const fileId = queue.shift();
         if (!fileId || !aliveRef.current) return;
-        const photo = linksRef.current.get(fileId)!;
+        const photo: RestorePhoto = linksRef.current.get(fileId) ?? { fileId, name: 'photo', url: '', kind: null };
         let file: File | null = null;
-        for (let attempt = 0; attempt < TRIES_PER_PHOTO && !file && aliveRef.current; attempt++) {
-          try { file = await fetchStandIn(photo); } catch { /* try again, then give up */ }
+        let gone = false;
+        for (let attempt = 0; attempt < TRIES_PER_PHOTO && !file && !gone && aliveRef.current; attempt++) {
+          try {
+            file = await fetchStandIn(photo);
+          } catch (err) {
+            // A copy that is no longer held cannot come back by trying again.
+            gone = err instanceof CopyGoneError;
+          }
         }
         if (file) { loaded += 1; queuePlace(fileId, file); }
-        else setStatus([[fileId, 'failed']]);
+        // Gone for good: the card keeps saying the photo is not on this device,
+        // which is true and tells the customer to add it again.
+        else setStatus([[fileId, gone ? null : 'failed']]);
       }
     };
     await Promise.all(Array.from({ length: Math.min(PHOTOS_AT_ONCE, queue.length) }, worker));
@@ -543,6 +569,15 @@ export function useParentRestore({
     });
   }, [restoreOrderId, tellParent, loadPhotos, surfaceStatesRef, canvasesRef, whenCommitted, layoutVersionRef, placePhotosAgain, restoreCellPhotos]);
 
+  /** Photos this device lost, whose copies our server holds: fetched and put
+   *  on their cards behind the design, like a restored design's photos. */
+  const restoreFromCopies = useCallback((copies: Map<string, ServerCopy>) => {
+    copies.forEach((copy, id) => copiesRef.current.set(id, copy));
+    const ids = [...copies.keys()];
+    const onScreen = () => surfaceStatesRef.current.some(s => s.canvases.length > 0) || canvasesRef.current.length > 0;
+    void whenCommitted(onScreen).then(() => loadPhotos(ids));
+  }, [loadPhotos, surfaceStatesRef, canvasesRef, whenCommitted]);
+
   // ── Opening a card: its originals, at full size ──────────────────────────
   const originalUrlsRef = useRef(new Map<File, string>());
   const [openingCard, setOpeningCard] = useState<string | null>(null);
@@ -596,7 +631,7 @@ export function useParentRestore({
   );
 
   return {
-    restoreOrderId, restoreFromParent: restoreOrderId ? restoreFromParent : undefined,
+    restoreOrderId, restoreFromParent: restoreOrderId ? restoreFromParent : undefined, restoreFromCopies,
     restoredPhotos, photoStatus, retryRestoredPhotos,
     prepareOriginals, openingCard, getEditFileUrl,
     restoreNotice, dismissRestoreNotice: () => setRestoreNotice(null), restoreProgress,

@@ -30,6 +30,7 @@
  */
 
 import { fileFingerprint } from '@/lib/file-identity';
+import { getRuntimeConfig } from './runtime-config';
 
 export type OrientationResult = {
   rotation: 0 | 90 | 180 | 270;
@@ -62,33 +63,6 @@ const inflight = new Map<string, Promise<OrientationOutcome>>();
 // resolution-insensitive well below this; 640 keeps faces/shoulders crisp.
 const DETECT_MAX_EDGE = 640;
 const DETECT_JPEG_QUALITY = 0.82;
-
-let runtimeConfigPromise: Promise<{ autoOrientationMode: string } | null> | null = null;
-
-/**
- * One-shot fetch of `/api/config` shared across all callers. The frontend
- * uses this to decide whether to bother calling the detect endpoint at
- * all — when mode=off we skip the network round-trip entirely.
- */
-export function getRuntimeConfig(
-  apiBase: string,
-  fetchHeaders?: HeadersInit,
-): Promise<{ autoOrientationMode: string } | null> {
-  if (runtimeConfigPromise) return runtimeConfigPromise;
-  runtimeConfigPromise = (async () => {
-    try {
-      const res = await fetch(`${apiBase}/config`, {
-        headers: fetchHeaders,
-        cache: 'no-store',
-      });
-      if (!res.ok) return null;
-      return (await res.json()) as { autoOrientationMode: string };
-    } catch {
-      return null;
-    }
-  })();
-  return runtimeConfigPromise;
-}
 
 /**
  * Draw an already-decoded image element onto a small canvas and return a

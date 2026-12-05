@@ -259,17 +259,22 @@ class ConfigView(APIView):
         tags=["config"],
         summary="Public runtime configuration",
         description=(
-            "Read-only config flags the frontend needs at boot. Currently "
-            "exposes `autoOrientationMode` ('off' | 'mediapipe' | 'hybrid'); "
+            "Read-only config flags the frontend needs at boot. Exposes "
+            "`autoOrientationMode` ('off' | 'mediapipe' | 'hybrid'); "
             "the frontend uses this to decide whether to load the MediaPipe "
             "BlazeFace model and whether to fall through to the server-side "
-            "MoveNet pose endpoint when no face is detected client-side."
+            "MoveNet pose endpoint when no face is detected client-side. "
+            "Also `serverPhotoCopies` ('webkit' | 'all' | 'off'): which pages "
+            "upload each photo to the server as it is added, so a browser "
+            "that clears a frame's storage can show it again ('off' is the "
+            "kill switch)."
         ),
         responses={
             200: inline_serializer(
                 name="ConfigResponse",
                 fields={
                     "autoOrientationMode": drf_serializers.CharField(),
+                    "serverPhotoCopies": drf_serializers.ChoiceField(choices=["webkit", "all", "off"]),
                 },
             )
         },
@@ -278,6 +283,7 @@ class ConfigView(APIView):
         from django.conf import settings as _s
         response = Response({
             "autoOrientationMode": getattr(_s, "AUTO_ORIENTATION_MODE", "mediapipe"),
+            "serverPhotoCopies": getattr(_s, "SERVER_PHOTO_COPIES", "webkit"),
         })
         # Brief browser cache so the editor doesn't refetch every navigation;
         # operator restart of backend will still propagate within ~30 s.

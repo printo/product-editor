@@ -16,6 +16,8 @@ import { IMAGE_AND_PDF_ACCEPT_ATTR } from '@/lib/upload-utils';
 import { usePdfPageImport } from '@/components/use-pdf-page-import';
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { collectDuplicateFills } from '@/lib/submit-guards';
+import { getRuntimeConfig } from '@/lib/runtime-config';
+import { parseServerCopyMode, wantsServerCopies, type ServerCopyMode } from '@/lib/server-copy';
 import { DEFAULT_OVERLAY_FONT } from '@/lib/overlay-fonts';
 import type { FitMode, CanvasItem, SurfaceState } from './types';
 import { applyTemplateToCards, surfaceGeometry, type LayoutTemplate } from './layout-template';
@@ -50,6 +52,7 @@ import { useFileIntake } from './useFileIntake';
 import { useServerRender } from './useServerRender';
 import { useAutosaveAndRestore, usePhotoStore } from './useDesignPersistence';
 import { useParentRestore } from './useParentRestore';
+import { useServerPhotoCopies } from './useServerPhotoCopies';
 import { RestoreNotice } from './RestoreNotice';
 import { AutoFillPickerDialog } from './dialogs/AutoFillPickerDialog';
 import { BookOverflowDialog } from './dialogs/BookOverflowDialog';
@@ -265,7 +268,7 @@ export default function LayoutEditorPage() {
   // hook because that hook's restore calls into this one.
   const restoredFileIdsRef = useRef<WeakMap<File, string> | null>(null);
   const {
-    restoreFromParent, restoredPhotos, photoStatus: restoredPhotoStatus, retryRestoredPhotos,
+    restoreFromParent, restoreFromCopies, restoredPhotos, photoStatus: restoredPhotoStatus, retryRestoredPhotos,
     prepareOriginals, openingCard, getEditFileUrl, restoreNotice, dismissRestoreNotice, restoreProgress,
   } = useParentRestore({
     embedToken, parentOrigin, orderId, apiBase, getAuthHeaders, normalizedLayoutState,
@@ -276,7 +279,7 @@ export default function LayoutEditorPage() {
 
   const {
     restorePending, restoreSettled, restoreCount, isSaving, fileIdByFileRef, fileSaveInFlightRef, sessionFilesRef, deletedFileIdsRef,
-    buildEditorState,
+    buildEditorState, photoCopiesRef, scheduleAutosave,
   } = useAutosaveAndRestore({
     layout, layoutLoading, layoutName, orderId, apiBase, getAuthHeaders, normalizedLayoutState,
     canvases, setCanvases, setFiles, surfaceStatesRef, setSurfaceStates, activeSurfaceKey, activeSurfaceKeyRef, setActiveSurfaceKey,
@@ -284,13 +287,33 @@ export default function LayoutEditorPage() {
     setGlobalFitMode, setGlobalBlurFill, getFileUrl, skipNextGenerateRef,
     isCalendarProduct, calendarTheme, setCalendarTheme, calendarType, setCalendarType, genzPalette, setGenzPalette,
     calendarCells, setCalendarCells, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPagesRef, setBookHiddenPages,
-    activeTemplateRef, setActiveTemplate, activeTemplateId: activeTemplate?.id ?? null, restoreFromParent,
+    activeTemplateRef, setActiveTemplate, activeTemplateId: activeTemplate?.id ?? null, restoreFromParent, restoreFromCopies,
   });
   useEffect(() => { restoredFileIdsRef.current = fileIdByFileRef.current; }, [fileIdByFileRef]);
 
   usePhotoStore({
     orderId, surfaceStates, setSurfaceStates, fileIdByFileRef, fileSaveInFlightRef, sessionFilesRef, deletedFileIdsRef,
     setPersistDegraded, setStorageBlocked, restoredPhotos,
+  });
+
+  // A copy of each photo on our server, kept as it is added, where the browser
+  // clears a frame's saved photos when it closes (lib/server-copy.ts), and
+  // wherever the browser would not keep them at all.
+  // Who keeps them, and the off switch, come from the backend (SERVER_PHOTO_COPIES
+  // in /api/config); the narrow default stands until it has answered.
+  const [serverCopyMode, setServerCopyMode] = useState<ServerCopyMode>('webkit');
+  useEffect(() => {
+    let alive = true;
+    void getRuntimeConfig(apiBase, getAuthHeaders()).then(cfg => {
+      if (alive) setServerCopyMode(parseServerCopyMode(cfg?.serverPhotoCopies));
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBase]);
+  useServerPhotoCopies({
+    enabled: wantsServerCopies(serverCopyMode) || storageBlocked, off: serverCopyMode === 'off',
+    orderId, apiBase, getAuthHeaders, surfaceStates,
+    copiesRef: photoCopiesRef, restoredPhotos, onCopy: scheduleAutosave,
   });
 
   // Pre-submit guard (Phase 3): photos placed more than once (excluding

@@ -430,6 +430,26 @@ if _AUTO_ORIENTATION_MODE_RAW not in ("off", "mediapipe", "hybrid"):
     )
     _AUTO_ORIENTATION_MODE_RAW = "mediapipe"
 AUTO_ORIENTATION_MODE = _AUTO_ORIENTATION_MODE_RAW
+
+# Which editor pages keep a server copy of each photo as it is added, so a
+# phone that clears the page's browser storage (Safari does, inside another
+# site's page) can still show the photos. See frontend lib/server-copy.ts.
+# - "webkit": only pages shown inside another page in Safari or any iPhone
+#             browser, the one place the loss was seen (the default)
+# - "all":    every framed page, whatever the browser
+# - "off":    nobody (the kill switch); copies already made stay readable
+# Surfaced to the browser via GET /api/config, so a change needs a backend
+# restart (`docker compose up -d backend`), not a frontend rebuild.
+_SERVER_PHOTO_COPIES_RAW = os.getenv("SERVER_PHOTO_COPIES", "webkit").lower().strip()
+if _SERVER_PHOTO_COPIES_RAW not in ("webkit", "all", "off"):
+    import warnings
+    warnings.warn(
+        f"SERVER_PHOTO_COPIES={_SERVER_PHOTO_COPIES_RAW!r} not recognised; "
+        "falling back to 'webkit'. Valid: webkit|all|off.",
+        stacklevel=2,
+    )
+    _SERVER_PHOTO_COPIES_RAW = "webkit"
+SERVER_PHOTO_COPIES = _SERVER_PHOTO_COPIES_RAW
 # Django spools files to disk when they exceed FILE_UPLOAD_MAX_MEMORY_SIZE;
 # it does NOT reject uploads at this size (files just move from memory to disk).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB — non-file request body limit
