@@ -40,6 +40,7 @@ import {
   createGridLines,
   updateRelativeClipPath,
 } from '@/lib/fabric-utils';
+import { objectInHand } from '@/lib/fabric-gesture';
 import { makeCutAwayShade } from './frame-cut-shade';
 
 // ─── Handle type exposed to parent ──────────────────────────────────────────
@@ -700,13 +701,20 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         }
       });
 
+      // Whatever a hand is moving, sizing or turning keeps the place the hand
+      // has given it: the saved values are from before the gesture, and this
+      // update also runs in the middle of one (the first move sets
+      // isTransforming, the preview refresh follows every change by 80 ms).
+      // The release saves the object and runs this again. See objectInHand.
+      const inHand = objectInHand(fc);
+
       const overlayObjs = objs
         .filter((o: any) => typeof o.__overlayIdx === 'number')
         .sort((a: any, b: any) => a.__overlayIdx - b.__overlayIdx);
 
       editingCanvas.overlays.forEach((overlay, idx) => {
         const obj = overlayObjs.find((o: any) => o.__overlayIdx === idx);
-        if (obj) {
+        if (obj && obj !== inHand) {
           applyOverlayToObject(obj, overlay, canvasW, canvasH);
           obj.setCoords();
         }
@@ -750,12 +758,14 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
           });
         }
 
-        img.set({
-          left: imgX + (effW * scale) / 2,
-          top: imgY + (effH * scale) / 2,
-          scaleX: scale, scaleY: scale,
-          angle: frameState.rotation,
-        });
+        if (img !== inHand) {
+          img.set({
+            left: imgX + (effW * scale) / 2,
+            top: imgY + (effH * scale) / 2,
+            scaleX: scale, scaleY: scale,
+            angle: frameState.rotation,
+          });
+        }
         updateRelativeClipPath(img, clip.fx, clip.fy, clip.fw, clip.fh);
         img.setCoords();
 
