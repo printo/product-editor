@@ -107,7 +107,9 @@ const SAFE_KEY    = '__safeLayer';
 // legend swatches on the ops layout editor page (editor/layouts/page.tsx),
 // which have always advertised green and red. The strokes here were near-black
 // (#0f172a safe, #450a0a bleed), so the legend and the canvas disagreed.
-const SAFE_ZONE_COLOR  = '#10b981'; // emerald-500
+const SAFE_ZONE_COLOR  = '#10b981'; // emerald-500, kept bright; the line is thicker and more opaque instead
+const SAFE_GUIDE_OPACITY = 0.95;
+const SAFE_GUIDE_DRAG_OPACITY = 0.5;
 const BLEED_ZONE_COLOR = '#f43f5e'; // rose-500
 // The strip between the two lines: printed, but hidden under a frame, trimmed
 // off or wrapped round a side. While a photo is being moved it is tinted rose
@@ -476,8 +478,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   // zoomed to fit the viewport — so a large layout (more canvas px) shrinks
   // them on screen until the dashes read as a solid hairline. Scaling them
   // with the canvas keeps their on-screen size roughly constant at any layout
-  // size. GUIDE_REF_W is the canvas width the raw 2px / [4,3] values were
-  // originally tuned against.
+  // size. GUIDE_REF_W is the canvas width the raw stroke and dash values
+  // (rose bleed line 2px / [6,4], green safe line 5px / [6,6]) are tuned against.
   const GUIDE_REF_W = 1200;
   const guideScale = Math.min(6, Math.max(1, canvasW / GUIDE_REF_W));
 
@@ -867,7 +869,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
             : { visible: isTransforming, opacity: 0.8 });
         }
         if (o[SAFE_KEY]) {
-          const _safeOpacity = isTransforming ? 0.25 : 0.45;
+          const _safeOpacity = isTransforming ? SAFE_GUIDE_DRAG_OPACITY : SAFE_GUIDE_OPACITY;
           if (_DEV) log(`  [SafeZone update] Frame[${o.__frameIdx ?? '?'}] opacity=${_safeOpacity}`);
           o.set({ visible: true, opacity: _safeOpacity });
         }
@@ -1073,6 +1075,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     // wrapped round a side. Until 2026-12-01 green sat on the print edge and
     // rose a further bleed outside it, where nothing prints.
     const guideStroke = 2 * guideScale;
+    const safeStroke = 5 * guideScale;
     const guidesFor = (frameSpec: any) => windowGuidesPx(
       frameSpec, { width: canvasW, height: canvasH }, canvasW / (layout?.canvas?.widthMm || 1),
     );
@@ -1086,8 +1089,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // edge, so the line is drawn inside it like the rose one; centred on
       // that edge, its outer half would be under the paper overlay.
       const sr = guideOutline(
-        g.visible, g.visibleRadius, guideStroke, SAFE_ZONE_COLOR, [4 * guideScale, 3 * guideScale], g.bleedPx <= 0,
-        { opacity: isTransforming ? 0.4 : 0.7 },
+        g.visible, g.visibleRadius, safeStroke, SAFE_ZONE_COLOR, [6 * guideScale, 6 * guideScale], g.bleedPx <= 0,
+        { opacity: isTransforming ? SAFE_GUIDE_DRAG_OPACITY : SAFE_GUIDE_OPACITY },
       );
       sr.__safeLayer = true;
       sr.__frameIdx = frameIdx;
