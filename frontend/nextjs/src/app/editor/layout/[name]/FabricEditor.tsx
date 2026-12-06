@@ -478,8 +478,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   // zoomed to fit the viewport — so a large layout (more canvas px) shrinks
   // them on screen until the dashes read as a solid hairline. Scaling them
   // with the canvas keeps their on-screen size roughly constant at any layout
-  // size. GUIDE_REF_W is the canvas width the raw 2px / [4,3] values were
-  // originally tuned against.
+  // size. GUIDE_REF_W is the canvas width the raw stroke and dash values
+  // (rose bleed line 2px / [6,4], green safe line 5px / [6,6]) are tuned against.
   const GUIDE_REF_W = 1200;
   const guideScale = Math.min(6, Math.max(1, canvasW / GUIDE_REF_W));
 
