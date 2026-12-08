@@ -85,8 +85,14 @@ export function reportClientError(report: ClientErrorReport): void {
   }
 }
 
-function messageOf(value: unknown): { message: string; stack?: string } {
+export function messageOf(value: unknown): { message: string; stack?: string } {
   if (value instanceof Error) return { message: `${value.name}: ${value.message}`, stack: value.stack };
+  // A DOMException (an image or codec failure) is not an Error everywhere.
+  if (value && typeof value === 'object' && typeof (value as Error).name === 'string'
+      && typeof (value as Error).message === 'string') {
+    const err = value as Error;
+    return { message: `${err.name}: ${err.message}`, stack: typeof err.stack === 'string' ? err.stack : undefined };
+  }
   if (typeof value === 'string') return { message: value };
   try {
     return { message: JSON.stringify(value)?.slice(0, 300) ?? String(value) };
