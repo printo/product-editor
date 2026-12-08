@@ -66,6 +66,11 @@ class IconUnavailable(Exception):
     at the spending cap, or the cache could not answer. Try again later."""
 
 
+class BudgetSpent(IconUnavailable):
+    """Our own cap for the window is spent. Expected under a burst of new
+    searches; not an outage, so it is not an alert and is fetched later."""
+
+
 def valid_icon(prefix: str, name: str) -> bool:
     return bool(_PREFIX_RE.match(prefix or "") and _NAME_RE.match(name or ""))
 
@@ -110,25 +115,32 @@ def _budget() -> int:
 # ── Spending cap ────────────────────────────────────────────────────────────
 
 
-def _spend() -> None:
-    """Count one request to Iconify against the server-wide cap. Raises
-    IconUnavailable when the window is spent. A cache that can't count lets
-    the request through: an outage of ours must not look like one of theirs."""
-    key = f"icon-upstream:{int(time.time()) // BUDGET_WINDOW}"
+def _window() -> int:
+    return int(time.time()) // BUDGET_WINDOW
+
+
+def _spend(cap: Optional[int] = None) -> None:
+    """Count one request to Iconify against the server-wide cap (or the lower
+    `cap`, which the background re-fetch uses to leave room for customers).
+    Raises IconUnavailable when the window is spent. A cache that can't count
+    lets the request through: an outage of ours must not look like one of
+    theirs."""
+    key = f"icon-upstream:{_window()}"
+    limit = _budget() if cap is None else min(cap, _budget())
     try:
         cache = get_cache()
         if cache.add(key, 1, BUDGET_WINDOW * 2):
             return
-        if cache.incr(key) > _budget():
-            raise IconUnavailable("Icon fetch budget spent for this window")
+        if cache.incr(key) > limit:
+            raise BudgetSpent("Icon fetch budget spent for this window")
     except IconUnavailable:
         raise
     except Exception:  # noqa: BLE001
         logger.warning("Icon budget counter unavailable; fetching anyway", exc_info=True)
 
 
-def _fetch(url: str, max_bytes: int) -> tuple[int, bytes]:
-    _spend()
+def _fetch(url: str, max_bytes: int, cap: Optional[int] = None) -> tuple[int, bytes]:
+    _spend(cap)
     try:
         status, body = http_get(url, max_bytes)
     except IconUnavailable:
@@ -236,6 +248,14 @@ def search(query: str) -> list[str]:
     """Up to SEARCH_LIMIT icon names ("prefix:name") for `query`, and the
     icons themselves warmed into the cache. Raises ValueError for a query we
     won't send, IconUnavailable when Iconify can't be asked."""
+    names, fresh = _search_names(query)
+    if fresh:
+        warm(names)
+    return names
+
+
+def _search_names(query: str, cap: Optional[int] = None) -> tuple[list[str], bool]:
+    """search()'s names, and whether they were fetched just now (not cached)."""
     q = " ".join((query or "").lower().split())
     if not _QUERY_RE.match(q):
         raise ValueError("Search for two to fifty letters or numbers.")
@@ -246,9 +266,9 @@ def search(query: str) -> list[str]:
     except Exception:  # noqa: BLE001
         cached = None
     if cached is not None:
-        return list(cached)
+        return list(cached), False
 
-    status, body = _fetch(f"{API}/search?query={quote(q)}&limit={SEARCH_LIMIT}", MAX_JSON_BYTES)
+    status, body = _fetch(f"{API}/search?query={quote(q)}&limit={SEARCH_LIMIT}", MAX_JSON_BYTES, cap)
     if status != 200:
         raise IconUnavailable(f"Iconify search answered {status}")
     try:
@@ -260,8 +280,7 @@ def search(query: str) -> list[str]:
         cache.set(key, names, SEARCH_TTL)
     except Exception:  # noqa: BLE001
         pass
-    warm(names)
-    return names
+    return names, True
 
 
 def _split(full_name: str) -> tuple[str, str]:
@@ -273,6 +292,12 @@ def warm(names: Iterable[str]) -> int:
     """Fetch the icons that aren't cached yet, one request per icon set, and
     return how many were stored. Never raises: whatever is left is fetched one
     by one when its tile asks for it."""
+    return _warm(names)[0]
+
+
+def _warm(names: Iterable[str], cap: Optional[int] = None) -> tuple[int, list[str]]:
+    """warm(), also naming the icons left because Iconify could not be asked
+    just now (cap spent, unreachable)."""
     by_prefix: dict[str, list[str]] = {}
     for full in names:
         prefix, name = _split(full)
@@ -282,37 +307,129 @@ def warm(names: Iterable[str]) -> int:
             if _stored(_cache_name(prefix, name)) is None:
                 by_prefix.setdefault(prefix, []).append(name)
         except IconUnavailable:
-            return 0
+            return 0, [f"{p}:{n}" for p, n in map(_split, names) if valid_icon(p, n)]
     if not by_prefix:
-        return 0
+        return 0, []
 
-    def one_set(item: tuple[str, list[str]]) -> int:
+    def one_set(item: tuple[str, list[str]]) -> tuple[int, list[str]]:
         prefix, wanted = item
         try:
-            status, body = _fetch(f"{API}/{quote(prefix)}.json?icons={quote(','.join(wanted))}", MAX_JSON_BYTES)
+            status, body = _fetch(f"{API}/{quote(prefix)}.json?icons={quote(','.join(wanted))}", MAX_JSON_BYTES, cap)
         except IconUnavailable as exc:
             logger.info("Icon warm-up skipped %s: %s", prefix, exc)
-            return 0
+            return 0, [f"{prefix}:{n}" for n in wanted]
         if status != 200:
-            return 0
+            return 0, []
         try:
             data = json.loads(body)
         except ValueError:
-            return 0
+            return 0, []
         count = 0
         for name in wanted:
             svg = svg_from_set(data, name)
             if svg is not None and _safe(svg):
                 _store(_cache_name(prefix, name), svg)
                 count += 1
-        return count
+        return count, []
 
     # A search of sixty icons spans some forty sets; one after another that
     # took over five seconds, side by side about one.
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(max_workers=WARM_WORKERS) as pool:
-        return sum(pool.map(one_set, by_prefix.items()))
+        results = list(pool.map(one_set, by_prefix.items()))
+    return sum(r[0] for r in results), [n for r in results for n in r[1]]
+
+
+# ── Fetching later what was refused ─────────────────────────────────────────
+#
+# An icon or a search refused because the window was spent used to stay
+# unfetched until some customer happened to ask again (57 of 57 refused on
+# 2026-12-07 were still missing a day later). Now each refusal is noted for the
+# NEXT window and one background task per window fetches them all at its start,
+# grouped by icon set, using at most REFETCH_SHARE of that window's budget so
+# customers keep the rest. What is still refused goes on to the window after,
+# up to REFETCH_ATTEMPTS times. Notes live in the cache as numbered slots
+# (`incr` hands each its own number), so parallel refusals never overwrite
+# each other.
+
+REFETCH_SHARE = 0.5
+REFETCH_ATTEMPTS = 3
+REFETCH_DELAY_AFTER_WINDOW = 10
+# One window fetches at most about half the budget's worth of icon sets, so
+# more notes than this only cost the task cache reads (the icon address is
+# public: made-up names would otherwise pile up without limit).
+REFETCH_MAX_NOTES = 500
+
+
+def _schedule_task(window: int, countdown: int) -> None:
+    from api.tasks import refetch_icons_task
+    refetch_icons_task.apply_async(args=[window], countdown=countdown, queue="standard")
+
+
+schedule_task: Callable[[int, int], None] = _schedule_task
+
+
+def queue_refetch(item: str, attempt: int = 1) -> None:
+    """Note an icon ("i:prefix:name") or a search ("q:words") refused just now,
+    to be fetched in the next window. Never raises."""
+    if attempt > REFETCH_ATTEMPTS:
+        return
+    window = _window() + 1
+    ttl = BUDGET_WINDOW * 4
+    try:
+        cache = get_cache()
+        count_key = f"icon-refetch-count:{window}"
+        # Checked before the seen key is written, so a flood of made-up names
+        # adds no keys once the window is full (a few over the limit may slip
+        # through between the read and the write; they are refused below).
+        if int(cache.get(count_key) or 0) >= REFETCH_MAX_NOTES:
+            return
+        if not cache.add(f"icon-refetch-seen:{window}:{item}", 1, ttl):
+            return
+        n = 1 if cache.add(count_key, 1, ttl) else cache.incr(count_key)
+        if n > REFETCH_MAX_NOTES:
+            return
+        cache.set(f"icon-refetch:{window}:{n}", (item, attempt), ttl)
+        if cache.add(f"icon-refetch-task:{window}", 1, ttl):
+            countdown = window * BUDGET_WINDOW - int(time.time()) + REFETCH_DELAY_AFTER_WINDOW
+            schedule_task(window, max(countdown, 1))
+    except Exception:  # noqa: BLE001
+        logger.warning("Could not queue a later icon fetch for %s", item, exc_info=True)
+
+
+def refetch(window: int) -> dict:
+    """Fetch what was noted for `window`. Returns counts for the log."""
+    cache = get_cache()
+    try:
+        count = int(cache.get(f"icon-refetch-count:{window}") or 0)
+        notes = [cache.get(f"icon-refetch:{window}:{n}") for n in range(1, min(count, REFETCH_MAX_NOTES) + 1)]
+    except Exception:  # noqa: BLE001
+        logger.warning("Icon re-fetch notes unreadable for window %s", window, exc_info=True)
+        return {"queries": 0, "icons": 0, "stored": 0, "left": 0}
+    attempts = {item: attempt for item, attempt in filter(None, notes)}
+    cap = max(1, int(_budget() * REFETCH_SHARE))
+    left: list[str] = []
+    stored = 0
+    icons: list[str] = []
+    for item in attempts:
+        kind, _, value = item.partition(":")
+        if kind == "i":
+            icons.append(value)
+        elif kind == "q":
+            try:
+                icons.extend(_search_names(value, cap)[0])
+            except IconUnavailable:
+                left.append(item)
+            except ValueError:
+                pass
+    done, still = _warm(icons, cap)
+    stored += done
+    left.extend(f"i:{n}" for n in still)
+    for item in left:
+        queue_refetch(item, attempts.get(item, 1) + 1)
+    queries = sum(1 for i in attempts if i.startswith("q:"))
+    return {"queries": queries, "icons": len(attempts) - queries, "stored": stored, "left": len(left)}
 
 
 def svg_from_set(data: dict, name: str) -> Optional[bytes]:

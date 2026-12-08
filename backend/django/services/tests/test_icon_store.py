@@ -105,6 +105,9 @@ class Env:
         self.root = tempfile.mkdtemp(prefix="icon-store-")
         self._saved = (settings.STORAGE_ROOT, storage_mod._storage_instance, store.http_get, store.get_cache,
                        getattr(settings, "ICON_UPSTREAM_BUDGET", store.DEFAULT_BUDGET))
+        self._saved_refetch = (store.schedule_task, store._window)
+        self.scheduled: list[tuple[int, int]] = []
+        store.schedule_task = lambda window, countdown: self.scheduled.append((window, countdown))
         settings.STORAGE_ROOT = self.root
         storage_mod._storage_instance = storage_mod.LocalStorage()
         self.iconify = FakeIconify()
@@ -117,6 +120,7 @@ class Env:
     def __exit__(self, *exc):
         (settings.STORAGE_ROOT, storage_mod._storage_instance, store.http_get, store.get_cache,
          settings.ICON_UPSTREAM_BUDGET) = self._saved
+        store.schedule_task, store._window = self._saved_refetch
         store.clear_memory()
         shutil.rmtree(self.root, ignore_errors=True)
         return False
@@ -290,6 +294,121 @@ def test_the_s3_backend_keeps_icons_under_icon_cache_as_svg():
         finally:
             store.http_get, store.get_cache = saved
             store.clear_memory()
+
+
+def _spent_window(env, budget=2):
+    """Window 100, its budget used up by unrelated icons."""
+    settings.ICON_UPSTREAM_BUDGET = budget
+    store._window = lambda: 100
+    env.cache.data["icon-upstream:100"] = budget
+
+
+def test_a_refused_icon_is_fetched_in_the_next_window_grouped_by_set():
+    with Env() as env:
+        _spent_window(env)
+        for name in ("heart", "star"):
+            assert _raises(store.IconUnavailable, store.icon_svg, "mdi", name)
+            store.queue_refetch(f"i:mdi:{name}")
+        store.queue_refetch("i:mdi:heart")            # asked again: noted once
+        assert [w for w, _ in env.scheduled] == [101]   # one task for the window
+        assert env.iconify.calls == []
+        settings.ICON_UPSTREAM_BUDGET = 100
+        store._window = lambda: 101
+        assert store.refetch(101) == {"queries": 0, "icons": 2, "stored": 2, "left": 0}
+        assert env.iconify.calls == [f"{store.API}/mdi.json?icons=heart%2Cstar"]
+        assert store.icon_svg("mdi", "star") and len(env.iconify.calls) == 1
+
+
+def test_a_refused_search_is_searched_and_warmed_in_the_next_window():
+    with Env() as env:
+        _spent_window(env)
+        assert _raises(store.IconUnavailable, store.search, "love")
+        store.queue_refetch("q:love")
+        settings.ICON_UPSTREAM_BUDGET = 100
+        store._window = lambda: 101
+        assert store.refetch(101)["stored"] == 3        # heart, star, banner (a rotated icon is left to its tile)
+        before = len(env.iconify.calls)
+        assert store.search("love") and store.icon_svg("wide", "banner")
+        assert len(env.iconify.calls) == before
+
+
+def test_the_refetch_leaves_half_the_window_to_customers_and_tries_again_later():
+    with Env() as env:
+        _spent_window(env)
+        store.queue_refetch("i:mdi:heart")
+        store.queue_refetch("i:wide:banner")
+        settings.ICON_UPSTREAM_BUDGET = 2               # half of it: one request
+        store._window = lambda: 101
+        result = store.refetch(101)
+        assert result["stored"] == 1 and result["left"] == 1
+        assert len(env.iconify.calls) == 1
+        assert [w for w, _ in env.scheduled] == [101, 102]
+        settings.ICON_UPSTREAM_BUDGET = 100
+        store._window = lambda: 102
+        assert store.refetch(102)["stored"] == 1
+
+
+def test_an_icon_still_refused_is_given_up_after_a_few_windows():
+    with Env() as env:
+        env.iconify.status = 429
+        store._window = lambda: 100
+        store.queue_refetch("i:mdi:heart")
+        for window in range(101, 101 + store.REFETCH_ATTEMPTS):
+            store._window = lambda w=window: w
+            assert store.refetch(window)["left"] == 1
+        assert len(env.scheduled) == store.REFETCH_ATTEMPTS
+        assert env.cache.get(f"icon-refetch-count:{101 + store.REFETCH_ATTEMPTS}") is None
+
+
+def test_the_cap_being_spent_is_its_own_kind_of_refusal():
+    with Env() as env:
+        _spent_window(env)
+        assert _raises(store.BudgetSpent, store.icon_svg, "mdi", "heart")
+        store._window = lambda: 101
+        env.iconify.status = 429                        # Iconify refusing us is an outage, not our cap
+        try:
+            store.icon_svg("mdi", "heart")
+        except store.IconUnavailable as exc:
+            assert not isinstance(exc, store.BudgetSpent)
+        else:
+            raise AssertionError("a 429 from Iconify must be refused")
+
+
+def test_an_item_asked_for_again_is_noted_once():
+    with Env() as env:
+        store._window = lambda: 100
+        for _ in range(5):
+            store.queue_refetch("i:mdi:heart")
+        store.queue_refetch("i:mdi:star")
+        assert env.cache.get("icon-refetch-count:101") == 2
+
+
+def test_a_window_holds_a_bounded_number_of_notes():
+    with Env() as env:
+        store._window = lambda: 100
+        for n in range(store.REFETCH_MAX_NOTES + 50):
+            store.queue_refetch(f"i:made-up:icon-{n}")
+        notes = [k for k in env.cache.data if k.startswith("icon-refetch:101:")]
+        assert len(notes) == store.REFETCH_MAX_NOTES
+        seen = [k for k in env.cache.data if k.startswith("icon-refetch-seen:101:")]
+        assert len(seen) == store.REFETCH_MAX_NOTES      # nothing written once the window is full
+        env.cache.data["icon-refetch-count:101"] = 5000  # parallel requests raced past the limit
+        reads = []
+        get = env.cache.get
+        env.cache.get = lambda key, default=None: (reads.append(key), get(key, default))[1]
+        store.refetch(101)
+        assert len([k for k in reads if k.startswith("icon-refetch:101:")]) == store.REFETCH_MAX_NOTES
+
+
+def test_a_queued_search_also_keeps_to_half_the_window():
+    with Env() as env:
+        _spent_window(env)
+        store.queue_refetch("q:love")
+        settings.ICON_UPSTREAM_BUDGET = 2               # half of it: one request
+        store._window = lambda: 101
+        env.cache.data["icon-upstream:101"] = 1         # a customer already spent that one
+        assert store.refetch(101)["left"] == 1
+        assert env.iconify.calls == []
 
 
 if __name__ == "__main__":
