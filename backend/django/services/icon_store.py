@@ -66,6 +66,11 @@ class IconUnavailable(Exception):
     at the spending cap, or the cache could not answer. Try again later."""
 
 
+class BudgetSpent(IconUnavailable):
+    """Our own cap for the window is spent. Expected under a burst of new
+    searches; not an outage, so it is not an alert and is fetched later."""
+
+
 def valid_icon(prefix: str, name: str) -> bool:
     return bool(_PREFIX_RE.match(prefix or "") and _NAME_RE.match(name or ""))
 
@@ -127,7 +132,7 @@ def _spend(cap: Optional[int] = None) -> None:
         if cache.add(key, 1, BUDGET_WINDOW * 2):
             return
         if cache.incr(key) > limit:
-            raise IconUnavailable("Icon fetch budget spent for this window")
+            raise BudgetSpent("Icon fetch budget spent for this window")
     except IconUnavailable:
         raise
     except Exception:  # noqa: BLE001
@@ -351,6 +356,10 @@ def _warm(names: Iterable[str], cap: Optional[int] = None) -> tuple[int, list[st
 REFETCH_SHARE = 0.5
 REFETCH_ATTEMPTS = 3
 REFETCH_DELAY_AFTER_WINDOW = 10
+# One window fetches at most about half the budget's worth of icon sets, so
+# more notes than this only cost the task cache reads (the icon address is
+# public: made-up names would otherwise pile up without limit).
+REFETCH_MAX_NOTES = 500
 
 
 def _schedule_task(window: int, countdown: int) -> None:
@@ -374,6 +383,8 @@ def queue_refetch(item: str, attempt: int = 1) -> None:
             return
         count_key = f"icon-refetch-count:{window}"
         n = 1 if cache.add(count_key, 1, ttl) else cache.incr(count_key)
+        if n > REFETCH_MAX_NOTES:
+            return
         cache.set(f"icon-refetch:{window}:{n}", (item, attempt), ttl)
         if cache.add(f"icon-refetch-task:{window}", 1, ttl):
             countdown = window * BUDGET_WINDOW - int(time.time()) + REFETCH_DELAY_AFTER_WINDOW

@@ -360,6 +360,47 @@ def test_an_icon_still_refused_is_given_up_after_a_few_windows():
         assert env.cache.get(f"icon-refetch-count:{101 + store.REFETCH_ATTEMPTS}") is None
 
 
+def test_the_cap_being_spent_is_its_own_kind_of_refusal():
+    with Env() as env:
+        _spent_window(env)
+        assert _raises(store.BudgetSpent, store.icon_svg, "mdi", "heart")
+        store._window = lambda: 101
+        env.iconify.status = 429                        # Iconify refusing us is an outage, not our cap
+        try:
+            store.icon_svg("mdi", "heart")
+        except store.IconUnavailable as exc:
+            assert not isinstance(exc, store.BudgetSpent)
+
+
+def test_an_item_asked_for_again_is_noted_once():
+    with Env() as env:
+        store._window = lambda: 100
+        for _ in range(5):
+            store.queue_refetch("i:mdi:heart")
+        store.queue_refetch("i:mdi:star")
+        assert env.cache.get("icon-refetch-count:101") == 2
+
+
+def test_a_window_holds_a_bounded_number_of_notes():
+    with Env() as env:
+        store._window = lambda: 100
+        for n in range(store.REFETCH_MAX_NOTES + 50):
+            store.queue_refetch(f"i:made-up:icon-{n}")
+        notes = [k for k in env.cache.data if k.startswith("icon-refetch:101:")]
+        assert len(notes) == store.REFETCH_MAX_NOTES
+
+
+def test_a_queued_search_also_keeps_to_half_the_window():
+    with Env() as env:
+        _spent_window(env)
+        store.queue_refetch("q:love")
+        settings.ICON_UPSTREAM_BUDGET = 2               # half of it: one request
+        store._window = lambda: 101
+        env.cache.data["icon-upstream:101"] = 1         # a customer already spent that one
+        assert store.refetch(101)["left"] == 1
+        assert env.iconify.calls == []
+
+
 if __name__ == "__main__":
     import sys
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
