@@ -105,6 +105,9 @@ class Env:
         self.root = tempfile.mkdtemp(prefix="icon-store-")
         self._saved = (settings.STORAGE_ROOT, storage_mod._storage_instance, store.http_get, store.get_cache,
                        getattr(settings, "ICON_UPSTREAM_BUDGET", store.DEFAULT_BUDGET))
+        self._saved_refetch = (store.schedule_task, store._window)
+        self.scheduled: list[tuple[int, int]] = []
+        store.schedule_task = lambda window, countdown: self.scheduled.append((window, countdown))
         settings.STORAGE_ROOT = self.root
         storage_mod._storage_instance = storage_mod.LocalStorage()
         self.iconify = FakeIconify()
@@ -117,6 +120,7 @@ class Env:
     def __exit__(self, *exc):
         (settings.STORAGE_ROOT, storage_mod._storage_instance, store.http_get, store.get_cache,
          settings.ICON_UPSTREAM_BUDGET) = self._saved
+        store.schedule_task, store._window = self._saved_refetch
         store.clear_memory()
         shutil.rmtree(self.root, ignore_errors=True)
         return False
@@ -290,6 +294,70 @@ def test_the_s3_backend_keeps_icons_under_icon_cache_as_svg():
         finally:
             store.http_get, store.get_cache = saved
             store.clear_memory()
+
+
+def _spent_window(env, budget=2):
+    """Window 100, its budget used up by unrelated icons."""
+    settings.ICON_UPSTREAM_BUDGET = budget
+    store._window = lambda: 100
+    env.cache.data["icon-upstream:100"] = budget
+
+
+def test_a_refused_icon_is_fetched_in_the_next_window_grouped_by_set():
+    with Env() as env:
+        _spent_window(env)
+        for name in ("heart", "star"):
+            assert _raises(store.IconUnavailable, store.icon_svg, "mdi", name)
+            store.queue_refetch(f"i:mdi:{name}")
+        store.queue_refetch("i:mdi:heart")            # asked again: noted once
+        assert [w for w, _ in env.scheduled] == [101]   # one task for the window
+        assert env.iconify.calls == []
+        settings.ICON_UPSTREAM_BUDGET = 100
+        store._window = lambda: 101
+        assert store.refetch(101) == {"queries": 0, "icons": 2, "stored": 2, "left": 0}
+        assert env.iconify.calls == [f"{store.API}/mdi.json?icons=heart%2Cstar"]
+        assert store.icon_svg("mdi", "star") and len(env.iconify.calls) == 1
+
+
+def test_a_refused_search_is_searched_and_warmed_in_the_next_window():
+    with Env() as env:
+        _spent_window(env)
+        assert _raises(store.IconUnavailable, store.search, "love")
+        store.queue_refetch("q:love")
+        settings.ICON_UPSTREAM_BUDGET = 100
+        store._window = lambda: 101
+        assert store.refetch(101)["stored"] == 3        # heart, star, banner (a rotated icon is left to its tile)
+        before = len(env.iconify.calls)
+        assert store.search("love") and store.icon_svg("wide", "banner")
+        assert len(env.iconify.calls) == before
+
+
+def test_the_refetch_leaves_half_the_window_to_customers_and_tries_again_later():
+    with Env() as env:
+        _spent_window(env)
+        store.queue_refetch("i:mdi:heart")
+        store.queue_refetch("i:wide:banner")
+        settings.ICON_UPSTREAM_BUDGET = 2               # half of it: one request
+        store._window = lambda: 101
+        result = store.refetch(101)
+        assert result["stored"] == 1 and result["left"] == 1
+        assert len(env.iconify.calls) == 1
+        assert [w for w, _ in env.scheduled] == [101, 102]
+        settings.ICON_UPSTREAM_BUDGET = 100
+        store._window = lambda: 102
+        assert store.refetch(102)["stored"] == 1
+
+
+def test_an_icon_still_refused_is_given_up_after_a_few_windows():
+    with Env() as env:
+        env.iconify.status = 429
+        store._window = lambda: 100
+        store.queue_refetch("i:mdi:heart")
+        for window in range(101, 101 + store.REFETCH_ATTEMPTS):
+            store._window = lambda w=window: w
+            assert store.refetch(window)["left"] == 1
+        assert len(env.scheduled) == store.REFETCH_ATTEMPTS
+        assert env.cache.get(f"icon-refetch-count:{101 + store.REFETCH_ATTEMPTS}") is None
 
 
 if __name__ == "__main__":

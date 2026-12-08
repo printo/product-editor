@@ -1277,3 +1277,18 @@ def _record_garbage_collector_failure(exception=None, **_kwargs):
         record_gc_failure(exception or "unknown error")
     except Exception as exc:  # never let the reporter mask the real failure
         logger.warning("Could not record GC failure status: %s", exc)
+
+
+@shared_task(ignore_result=True)
+def refetch_icons_task(window: int):
+    """Fetch the icons and searches refused for being over the Iconify budget,
+    once the next spending window has started (services/icon_store.py,
+    queue_refetch). Never raises: what is still refused is queued again."""
+    from services import icon_store
+
+    try:
+        result = icon_store.refetch(window)
+    except Exception:  # noqa: BLE001
+        logger.warning("Icon re-fetch failed for window %s", window, exc_info=True)
+        return
+    logger.info("Icon re-fetch for window %s: %s", window, result)

@@ -26,6 +26,7 @@ app.conf.task_routes = {
     'api.tasks.render_canvas_task': {'queue': 'standard'},
     'api.tasks.notify_caller_webhook_task': {'queue': 'standard'},
     'api.tasks.garbage_collector_task': {'queue': 'standard'},
+    'api.tasks.refetch_icons_task': {'queue': 'standard'},
 }
 
 # ── Worker behaviour ─────────────────────────────────────────────────────────

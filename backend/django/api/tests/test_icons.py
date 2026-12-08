@@ -54,6 +54,15 @@ class IconEndpointsTest(TestCase):
         self.assertEqual(res.status_code, 503)
         self.assertEqual(res['Retry-After'], '60')
 
+    def test_a_busy_answer_is_not_logged_as_an_error_and_is_fetched_later(self):
+        self.env.iconify.status = 429
+        with self.assertNoLogs('django.request', level='ERROR'):
+            self.assertEqual(self.client.get('/api/icons/mdi/heart.svg').status_code, 503)
+            self.assertEqual(self.client.get('/api/icon-search?q=Love', **self.auth).status_code, 503)
+        self.assertEqual(len(self.env.scheduled), 1)
+        notes = sorted(v[0] for k, v in self.env.cache.data.items() if k.startswith('icon-refetch:'))
+        self.assertEqual(notes, ['i:mdi:heart', 'q:love'])
+
     def test_icons_only_answer_get(self):
         for method in (self.client.post, self.client.put, self.client.delete):
             self.assertEqual(method('/api/icons/mdi/heart.svg', **self.auth).status_code, 405)

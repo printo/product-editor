@@ -23,6 +23,11 @@ RETRY_AFTER_SECONDS = 60
 def _try_later(detail: str) -> Response:
     response = Response({'detail': detail}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     response['Retry-After'] = str(RETRY_AFTER_SECONDS)
+    # Django logs every 5xx as an error, and every error is a red card in the
+    # team's Chat. "Busy, try shortly" is the spending cap working, and each
+    # refused icon has its own address, so one busy search posted dozens of
+    # cards (2026-12-07). The warning the caller logs records it.
+    response._has_been_logged = True
     return response
 
 
@@ -66,6 +71,7 @@ class IconSvgView(APIView):
             return Response({'detail': 'No such icon.'}, status=status.HTTP_404_NOT_FOUND)
         except icon_store.IconUnavailable as exc:
             logger.warning("Icon %s:%s unavailable: %s", prefix, name, exc)
+            icon_store.queue_refetch(f"i:{prefix}:{name}")
             return _try_later('Icon unavailable, try again shortly.')
         response = HttpResponse(data, content_type='image/svg+xml')
         response['Cache-Control'] = 'public, max-age=31536000, immutable'
@@ -108,6 +114,7 @@ class IconSearchView(APIView):
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except icon_store.IconUnavailable as exc:
             logger.warning("Icon search unavailable: %s", exc)
+            icon_store.queue_refetch(f"q:{' '.join(request.query_params.get('q', '').lower().split())}")
             return _try_later('Icon search unavailable, try again shortly.')
         icons = [{'prefix': p, 'name': n} for p, n in (full.split(':', 1) for full in names)]
         return Response({'icons': icons})
