@@ -379,9 +379,14 @@ def queue_refetch(item: str, attempt: int = 1) -> None:
     ttl = BUDGET_WINDOW * 4
     try:
         cache = get_cache()
+        count_key = f"icon-refetch-count:{window}"
+        # Checked before the seen key is written, so a flood of made-up names
+        # adds no keys once the window is full (a few over the limit may slip
+        # through between the read and the write; they are refused below).
+        if int(cache.get(count_key) or 0) >= REFETCH_MAX_NOTES:
+            return
         if not cache.add(f"icon-refetch-seen:{window}:{item}", 1, ttl):
             return
-        count_key = f"icon-refetch-count:{window}"
         n = 1 if cache.add(count_key, 1, ttl) else cache.incr(count_key)
         if n > REFETCH_MAX_NOTES:
             return
@@ -398,7 +403,7 @@ def refetch(window: int) -> dict:
     cache = get_cache()
     try:
         count = int(cache.get(f"icon-refetch-count:{window}") or 0)
-        notes = [cache.get(f"icon-refetch:{window}:{n}") for n in range(1, count + 1)]
+        notes = [cache.get(f"icon-refetch:{window}:{n}") for n in range(1, min(count, REFETCH_MAX_NOTES) + 1)]
     except Exception:  # noqa: BLE001
         logger.warning("Icon re-fetch notes unreadable for window %s", window, exc_info=True)
         return {"queries": 0, "icons": 0, "stored": 0, "left": 0}

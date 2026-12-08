@@ -370,6 +370,8 @@ def test_the_cap_being_spent_is_its_own_kind_of_refusal():
             store.icon_svg("mdi", "heart")
         except store.IconUnavailable as exc:
             assert not isinstance(exc, store.BudgetSpent)
+        else:
+            raise AssertionError("a 429 from Iconify must be refused")
 
 
 def test_an_item_asked_for_again_is_noted_once():
@@ -388,6 +390,14 @@ def test_a_window_holds_a_bounded_number_of_notes():
             store.queue_refetch(f"i:made-up:icon-{n}")
         notes = [k for k in env.cache.data if k.startswith("icon-refetch:101:")]
         assert len(notes) == store.REFETCH_MAX_NOTES
+        seen = [k for k in env.cache.data if k.startswith("icon-refetch-seen:101:")]
+        assert len(seen) == store.REFETCH_MAX_NOTES      # nothing written once the window is full
+        env.cache.data["icon-refetch-count:101"] = 5000  # parallel requests raced past the limit
+        reads = []
+        get = env.cache.get
+        env.cache.get = lambda key, default=None: (reads.append(key), get(key, default))[1]
+        store.refetch(101)
+        assert len([k for k in reads if k.startswith("icon-refetch:101:")]) == store.REFETCH_MAX_NOTES
 
 
 def test_a_queued_search_also_keeps_to_half_the_window():
