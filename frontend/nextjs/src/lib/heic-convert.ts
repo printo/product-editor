@@ -1,6 +1,6 @@
 import { fileExtension } from '@/lib/file-identity';
 import { partitionByAllowedType, unsupportedFilesMessage } from '@/lib/upload-utils';
-import { reportClientError } from '@/lib/client-error-report';
+import { messageOf, reportClientError } from '@/lib/client-error-report';
 
 /**
  * Client-side HEIC/HEIF (iPhone photo format) to JPEG conversion.
@@ -50,8 +50,27 @@ export class HeicConversionError extends Error {
  */
 export type HeicFailureStage = 'load' | 'decode';
 
-function reportHeicFailure(stage: HeicFailureStage, file: File, cause: unknown): void {
-  const detail = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+/** What each decoder said, for the report. heic2any rejects with a plain
+ * `{code, message}` object, which `String()` turned into "[object Object]",
+ * and the server step's reason used to reach only the customer's console, so
+ * a dropped upload, an expired session and a bad photo all read the same. */
+export interface HeicAttempts {
+  heic2any: unknown;
+  browser?: unknown;
+  /** Absent: the server step was not available to this caller. */
+  server?: unknown;
+}
+
+export function describeHeicAttempts(attempts: HeicAttempts): string {
+  const part = (label: string, err: unknown) => `${label}: ${messageOf(err).message.slice(0, 160)}`;
+  const parts = [part('heic2any', attempts.heic2any)];
+  if (attempts.browser !== undefined) parts.push(part('browser', attempts.browser));
+  parts.push(attempts.server === undefined ? 'server: not tried' : part('server', attempts.server));
+  return parts.join('; ');
+}
+
+function reportHeicFailure(stage: HeicFailureStage, file: File, cause: unknown, attempts: HeicAttempts): void {
+  const detail = describeHeicAttempts(attempts);
   console.error(
     `[heic-convert] ${stage} failed for "${file.name}" ` +
       `(${file.type || 'no mime'}, ${file.size} bytes): ${detail}`,
@@ -180,11 +199,14 @@ export async function convertHeicFileIfNeeded(
       : 'decode';
   }
 
+  const attempts: HeicAttempts = { heic2any: primaryError };
+
   // 2. The browser's own codec — Safari/iOS only.
   if (result === null) {
     try {
       result = await decodeHeicViaBrowser(file);
     } catch (err) {
+      attempts.browser = err;
       console.error('[heic-convert] browser codec unavailable or failed:', err);
     }
   }
@@ -194,12 +216,13 @@ export async function convertHeicFileIfNeeded(
     try {
       return await serverConvert(file);
     } catch (err) {
+      attempts.server = err;
       console.error('[heic-convert] server conversion failed:', err);
     }
   }
 
   if (result === null) {
-    reportHeicFailure(stage, file, primaryError);
+    reportHeicFailure(stage, file, primaryError, attempts);
     throw new HeicConversionError(
       `"${file.name}" is an iPhone photo (HEIC) that couldn't be converted. ` +
         `Please re-export it as JPEG from Photos and add it again.`,
