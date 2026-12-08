@@ -69,6 +69,27 @@ export function describeHeicAttempts(attempts: HeicAttempts): string {
   return parts.join('; ');
 }
 
+/**
+ * What the customer is told. "Re-export it as JPEG" is right only when the
+ * photo itself could not be read; when our server was never reached (the
+ * upload dropped) or refused the page (its session had run out) the photo is
+ * fine and the customer only needs to try again (2026-12-08: of three such
+ * failures, none was the photo).
+ */
+export function heicFailureMessage(fileName: string, serverError: unknown): string {
+  const status = (serverError as { status?: unknown } | undefined)?.status;
+  if (status === 401 || status === 403) {
+    return `"${fileName}" couldn't be added because this page has been open too long. ` +
+      `Please reload the page and add it again.`;
+  }
+  if (serverError instanceof TypeError) {
+    return `"${fileName}" couldn't be uploaded because the connection dropped. ` +
+      `Please check your internet connection and add it again.`;
+  }
+  return `"${fileName}" is an iPhone photo (HEIC) that couldn't be converted. ` +
+    `Please re-export it as JPEG from Photos and add it again.`;
+}
+
 function reportHeicFailure(stage: HeicFailureStage, file: File, cause: unknown, attempts: HeicAttempts): void {
   const detail = describeHeicAttempts(attempts);
   console.error(
@@ -127,7 +148,7 @@ export function createServerHeicConverter(
       body,
     });
     if (!res.ok) {
-      throw new Error(`server HEIC convert failed: ${res.status}`);
+      throw Object.assign(new Error(`server HEIC convert failed: ${res.status}`), { status: res.status });
     }
     const blob = await res.blob();
     if (blob.size === 0) throw new Error('server returned an empty image');
@@ -224,8 +245,7 @@ export async function convertHeicFileIfNeeded(
   if (result === null) {
     reportHeicFailure(stage, file, primaryError, attempts);
     throw new HeicConversionError(
-      `"${file.name}" is an iPhone photo (HEIC) that couldn't be converted. ` +
-        `Please re-export it as JPEG from Photos and add it again.`,
+      heicFailureMessage(file.name, attempts.server),
       stage,
       { cause: primaryError },
     );

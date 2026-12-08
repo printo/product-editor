@@ -4,7 +4,13 @@
  * the server step's reason, so a dropped upload, an expired session and a bad
  * photo all looked the same in the team's Chat (2026-12-06 to 08).
  */
-import { convertHeicFileIfNeeded, describeHeicAttempts, HeicConversionError } from '@/lib/heic-convert';
+import {
+  convertHeicFileIfNeeded,
+  createServerHeicConverter,
+  describeHeicAttempts,
+  HeicConversionError,
+  type ServerHeicConverter,
+} from '@/lib/heic-convert';
 import { reportClientError } from '@/lib/client-error-report';
 
 jest.mock('heic2any', () => ({
@@ -52,5 +58,42 @@ describe('the HEIC failure report', () => {
     const jpeg = new File([new Uint8Array(10)], 'IMG_0001.jpg', { type: 'image/jpeg' });
     await expect(convertHeicFileIfNeeded(heicFile(), jest.fn(() => Promise.resolve(jpeg)))).resolves.toBe(jpeg);
     expect(reportClientError).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the customer is told', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    global.createImageBitmap = jest.fn(() => Promise.reject(new Error('no codec'))) as never;
+  });
+
+  const messageFor = async (server: ServerHeicConverter) => {
+    try {
+      await convertHeicFileIfNeeded(heicFile(), server);
+    } catch (err) {
+      return (err as Error).message;
+    }
+    throw new Error('expected the conversion to fail');
+  };
+
+  it('asks for a reload when the page has been open too long', async () => {
+    global.fetch = jest.fn(() => Promise.resolve(new Response('', { status: 401 }))) as never;
+    const message = await messageFor(createServerHeicConverter('/api/embed/proxy', () => ({})));
+    expect(message).toContain('open too long');
+    expect(message).toContain('reload the page');
+    expect(message).not.toContain('JPEG');
+  });
+
+  it('asks to check the connection when the upload dropped', async () => {
+    global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) as never;
+    const message = await messageFor(createServerHeicConverter('/api/embed/proxy', () => ({})));
+    expect(message).toContain('connection dropped');
+    expect(message).not.toContain('JPEG');
+  });
+
+  it('still asks for a JPEG when the server could not read the photo', async () => {
+    global.fetch = jest.fn(() => Promise.resolve(new Response('', { status: 400 }))) as never;
+    const message = await messageFor(createServerHeicConverter('/api/embed/proxy', () => ({})));
+    expect(message).toContain('re-export it as JPEG');
   });
 });
