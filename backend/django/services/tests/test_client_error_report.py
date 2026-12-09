@@ -56,6 +56,20 @@ def test_a_browser_error_from_our_page_is_sent():
     assert log.warning.called
 
 
+def test_the_page_context_reaches_the_card_and_the_log_but_not_the_grouping():
+    context = "translated: yes (chrome; lang hi) · extensions: grammarly · editor: no dialog open; last pressed: icon plus"
+    body = {"kind": "error", "message": "NotFoundError: insertBefore", "page": "/editor/layout/a1_posters",
+            "context": context + "\n\x00"}
+    _, send, log = _post(body)
+    details = send.call_args.kwargs["details"]
+    assert details.startswith("Page: translated: yes (chrome; lang hi)")
+    assert "\x00" not in details
+    assert context in log.warning.call_args.args[-1]
+    _, send_without, _ = _post({k: v for k, v in body.items() if k != "context"})
+    assert send.call_args.kwargs["signature"] == send_without.call_args.kwargs["signature"]
+    assert "Page:" not in send_without.call_args.kwargs["details"]
+
+
 def test_a_report_without_our_origin_is_ignored():
     for origin in ("", "https://evil.example.com"):
         response, send, _ = _post({"message": "spam"}, origin=origin)
