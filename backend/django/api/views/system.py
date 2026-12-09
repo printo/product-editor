@@ -182,6 +182,10 @@ class ClientErrorReportView(APIView):
                 "page": drf_serializers.CharField(required=False),
                 "embed": drf_serializers.BooleanField(required=False),
                 "userAgent": drf_serializers.CharField(required=False),
+                "context": drf_serializers.CharField(
+                    required=False,
+                    help_text="One line about the page when it failed: translated, extensions seen, the editor's state.",
+                ),
             },
         ),
         responses={204: None},
@@ -228,9 +232,16 @@ class ClientErrorReportView(APIView):
             "Browser (embed)" if report.get("embed") is True else "Browser"
         )
 
-        logger.warning("Frontend %s from %s: %s (%s)", kind, who, message, _log_safe(where))
+        # Whether the page was translated, which extensions had marked it and
+        # what the editor was doing (lib/page-context.ts). In the log as well
+        # as the card, since the Chat space is not the only place it is read.
+        context = text("context", 600)
+        logger.warning("Frontend %s from %s: %s (%s)%s", kind, who, message, _log_safe(where),
+                       f" [{context}]" if context else "")
 
         details = stack[:3000]
+        if context:
+            details = f"Page: {context}\n\n{details}" if details else f"Page: {context}"
         user_agent = text("userAgent", 200)
         if user_agent:
             details = f"{details}\n\nBrowser: {user_agent}" if details else f"Browser: {user_agent}"

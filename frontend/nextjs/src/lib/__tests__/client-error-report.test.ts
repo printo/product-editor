@@ -36,6 +36,7 @@ describe('client error reports', () => {
     const body = sentBodies()[0];
     expect(body.page).toBe('/editor/layout/circle_48mm');
     expect(body.embed).toBe(true);
+    expect(body.context).toMatch(/^translated: no \(lang [^)]*\) · extensions: .* · editor: /);
     expect(JSON.stringify(body)).not.toContain('secret-token');
     expect(body.source).toBe('https://product-editor.printo.in/_next/static/chunks/a.js');
   });

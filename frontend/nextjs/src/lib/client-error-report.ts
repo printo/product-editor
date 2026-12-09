@@ -9,6 +9,8 @@
  * what the customer is doing.
  */
 
+import { pageContext } from '@/lib/page-context';
+
 export type ClientErrorKind = 'error' | 'unhandledrejection' | 'heic' | 'photos-missing' | 'photo-save' | 'photo-list-gap';
 
 export interface ClientErrorReport {
@@ -70,6 +72,7 @@ export function reportClientError(report: ClientErrorReport): void {
       page: window.location.pathname,
       embed: new URLSearchParams(window.location.search).has('token'),
       userAgent: navigator.userAgent.slice(0, 200),
+      context: pageContext(),
     });
     void fetch(CLIENT_ERROR_ENDPOINT, {
       method: 'POST',

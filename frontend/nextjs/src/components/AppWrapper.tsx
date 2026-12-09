@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { HeaderProvider, useHeader } from '@/context/HeaderContext';
 import { reportUnhandledRejection, reportWindowError } from '@/lib/client-error-report';
+import { noteClick } from '@/lib/page-context';
 import { Header } from '@/components/Header';
 
 // Must be a child of HeaderProvider (not a sibling) so it can read the
@@ -40,7 +41,10 @@ export const AppWrapper = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     window.addEventListener('error', reportWindowError);
     window.addEventListener('unhandledrejection', reportUnhandledRejection);
+    // Capture phase, passive: remembers the last buttons pressed for a report.
+    document.addEventListener('click', noteClick, { capture: true, passive: true });
     return () => {
+      document.removeEventListener('click', noteClick, { capture: true });
       window.removeEventListener('error', reportWindowError);
       window.removeEventListener('unhandledrejection', reportUnhandledRejection);
     };
