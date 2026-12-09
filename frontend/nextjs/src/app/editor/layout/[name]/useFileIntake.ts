@@ -1,5 +1,6 @@
 'use client';
 
+import { hasGap, reportPhotoListGap, withoutGaps } from './photo-list-gaps';
 import { sideCount } from '@/lib/calendar-covers';
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
 import type React from 'react';
@@ -148,7 +149,10 @@ export function useFileIntake({
     // physical side, not an extendable page run, so the new pick alone is
     // handed on. A product of separate sides puts it into the free print
     // areas only (addToOpenSides), a book into its empty pages (addToBookPages).
-    const allFiles = sideCount(surfaceStates) > 1 ? newlyPicked : [...files, ...newlyPicked];
+    // A slot with no photo in it is left out (photo-list-gaps.ts): it used to
+    // throw while the picked photos were checked, and the pick was lost.
+    if (hasGap(files)) reportPhotoListGap('add photos', files);
+    const allFiles = sideCount(surfaceStates) > 1 ? newlyPicked : [...withoutGaps(files), ...newlyPicked];
 
     // Catch truncated / incomplete photos up-front. A file cut off during
     // transfer (common with phone & WhatsApp images) still decodes leniently in

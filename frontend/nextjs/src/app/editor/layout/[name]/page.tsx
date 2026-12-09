@@ -5,6 +5,7 @@
  */
 
 import { CalendarCoverCard } from './CalendarCoverCard';
+import { hasGap, reportPhotoListGap } from './photo-list-gaps';
 import { useCalendarCovers } from './useCalendarCovers';
 import { isCoverKey, nonCoverSurfaces, sideCount } from '@/lib/calendar-covers';
 import React, {
@@ -71,7 +72,19 @@ export default function LayoutEditorPage() {
 
   const [layout, setLayout] = useState<any | null>(null);
   const [layoutLoading, setLayoutLoading] = useState(true);
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFilesInState] = useState<File[]>([]);
+  // Every write to the photo list passes here, so the first one that leaves
+  // an empty slot in it is reported with the stack of the write
+  // (photo-list-gaps.ts). The list is handed on as it came: a list marked as
+  // already on the cards (files-on-cards.ts) is recognised by its identity.
+  const setFiles = useCallback<React.Dispatch<React.SetStateAction<File[]>>>(next => {
+    const stack = new Error('photo list write').stack;
+    setFilesInState(prev => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      if (hasGap(value)) reportPhotoListGap('written', value, stack);
+      return value;
+    });
+  }, []);
   const [isProcessing, setIsProcessing] = useState(false);
   // Separate from isProcessing (which is coupled to the renderProgress bar) —
   // true only while an iPhone HEIC photo is being decoded to JPEG client-side.

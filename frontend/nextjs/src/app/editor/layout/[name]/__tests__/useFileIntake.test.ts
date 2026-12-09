@@ -119,6 +119,15 @@ describe('useFileIntake — Add Photos', () => {
     expect(names(result.current.files)).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
   });
 
+  it('leaves out an empty slot in the photo list instead of losing the pick (production, 2026-12-08)', async () => {
+    const withGap = [photo('a.jpg')];
+    withGap[2] = photo('c.jpg');                    // position 1 was never set
+    const { result } = setup({ files: withGap });
+    await run(() => result.current.handleFileChange(pick(photo('d.jpg'))));
+    expect(names(result.current.files)).toEqual(['a.jpg', 'c.jpg', 'd.jpg']);
+    expect(result.current.error).toBeNull();
+  });
+
   it('starts every pick clean: previous preview URLs are revoked', async () => {
     const revoke = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const { result } = setup();
