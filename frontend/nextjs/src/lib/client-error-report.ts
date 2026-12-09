@@ -9,7 +9,7 @@
  * what the customer is doing.
  */
 
-export type ClientErrorKind = 'error' | 'unhandledrejection' | 'heic' | 'photos-missing' | 'photo-save';
+export type ClientErrorKind = 'error' | 'unhandledrejection' | 'heic' | 'photos-missing' | 'photo-save' | 'photo-list-gap';
 
 export interface ClientErrorReport {
   kind: ClientErrorKind;
