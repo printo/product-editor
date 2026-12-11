@@ -924,7 +924,11 @@ class LayoutEngine:
             #      circle/rounded products (e.g. circle_48mm magnets) print in
             #      shape instead of as a white-cornered square.
             layer = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
-            if frame_fit == "contain":
+            # Cover zoomed out below 1 leaves the frame uncovered: place it like
+            # a contained photo (centred, fill behind), as the editor draws it.
+            # shortcut: an odd-angle Cover photo takes its fill from the turned photo, so its corners are thinner than the editor's; fix if reported.
+            zoomed_out = extra_scale < 1.0 and (new_w < target_w or new_h < target_h)
+            if frame_fit == "contain" or zoomed_out:
                 rel_x = (target_w - new_w) // 2 + int(pan_x)
                 rel_y = (target_h - new_h) // 2 + int(pan_y)
                 # Fill: a contained photo leaves the frame showing wherever it

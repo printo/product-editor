@@ -92,6 +92,45 @@ def test_a_photo_covering_the_frame_prints_the_same_with_or_without_the_fill():
     assert plain.tobytes() == filled.tobytes()
 
 
+def test_a_cover_photo_zoomed_out_is_centred_and_filled_like_the_editor():
+    plain = _render((200, 300), fit_mode="cover", scale=0.5)
+    assert _reddish(plain.getpixel((W // 2, H // 2)))
+    for xy in CORNERS:  # centred: all four corners empty, not just the far two
+        assert not _reddish(plain.getpixel(xy)), (xy, plain.getpixel(xy))
+    filled = _render((200, 300), fit_mode="cover", scale=0.5, fill_style="blur")
+    for xy in CORNERS:
+        assert _reddish(filled.getpixel(xy)), (xy, filled.getpixel(xy))
+
+
+def test_a_cover_photo_not_zoomed_out_is_unchanged():
+    plain = _render((200, 300), fit_mode="cover")
+    assert plain.tobytes() == _render((200, 300), fit_mode="cover", fill_style="blur").tobytes()
+
+
+def test_a_square_cover_photo_zoomed_out_is_centred_top_and_bottom():
+    # The reported badge: a square photo at 0.81 in a taller frame.
+    plain = _render((300, 300), fit_mode="cover", scale=0.81)
+    assert _reddish(plain.getpixel((W // 2, H // 2)))
+    for xy in [(W // 2, 3), (W // 2, H - 4)]:
+        assert not _reddish(plain.getpixel(xy)), (xy, plain.getpixel(xy))
+
+
+def test_a_zoomed_out_cover_photo_on_a_see_through_sheet_is_centred_and_unfilled():
+    work = tempfile.mkdtemp(prefix="pe-fill-")
+    exports = os.path.join(work, "exports", "job")
+    os.makedirs(exports, exist_ok=True)
+    photo = os.path.join(work, "red.png")
+    Image.new("RGB", (200, 300), RED).save(photo)
+    layout = {**_layout(), "printSheet": {"mode": "canvas", "background": "transparent"}}
+    engine = LayoutEngine(os.path.join(work, "layouts"), exports, layout_definition=layout)
+    out = engine.generate("fill_test", [photo], frame_transforms=[
+        {"fit_mode": "cover", "scale": 0.5, "fill_style": "blur"}])
+    img = Image.open(out[0]).convert("RGBA")
+    assert img.getpixel((W // 2, H // 2))[3] == 255
+    for xy in CORNERS:
+        assert img.getpixel(xy)[3] == 0, (xy, img.getpixel(xy))
+
+
 def test_the_nearest_quarter_turn_rounds_a_tie_up():
     q = LayoutEngine._nearest_quarter_turn
     assert [q(a) for a in (0, 44, 45, 89, 135, 160, 314, 315, 359, 360, -30, -46)] == \
