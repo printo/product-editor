@@ -12,6 +12,7 @@ from .views import (
     TemplatesListView, TemplateDetailView, TemplateManagementView, TemplateCandidatesView, DesignImportArtworkView, DesignImportFontView,
     TemplateAssetUploadView, TemplateAssetDownloadView,
     LayoutTagsView, LayoutTagManagementView,
+    UserRoleResolveView,
 )
 
 # For public aliases of views whose write handlers are mounted again under
@@ -76,6 +77,8 @@ urlpatterns = [
 
     # Layout tags (Ops tier via the internal proxy's ops/ gate). No delete:
     # a tag is switched off with PATCH isActive=false.
+    # Called by the Next.js server at sign-in; roles themselves are edited in the Django admin.
+    path("ops/user-roles/resolve", UserRoleResolveView.as_view(http_method_names=["post", "options"]), name="ops-user-roles-resolve"),
     path("ops/layout-tags", LayoutTagManagementView.as_view(http_method_names=["post", "options"]), name="ops-layout-tags-list"),
     path("ops/layout-tags/<str:key>", LayoutTagManagementView.as_view(http_method_names=["patch", "options"]), name="ops-layout-tags-detail"),
 

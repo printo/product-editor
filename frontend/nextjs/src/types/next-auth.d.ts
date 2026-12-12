@@ -4,12 +4,8 @@ declare module "next-auth" {
   interface Session {
     accessToken?: string
     is_ops_team?: boolean
-    /** PIA's "may administer" flag — the Django-admin gate. See lib/roles.ts. */
+    /** Admin role (from this app's UserRole table) — the Django-admin gate. See lib/roles.ts and lib/app-role.ts. */
     is_staff?: boolean
-    /** Other PIA products' access flags. Nothing in this app gates on them —
-     *  see lib/roles.ts — they are carried so the login log can report them. */
-    is_deliveryq?: boolean
-    pia_access?: boolean
     /** PIA employee registration state, e.g. "ACTIVE". */
     registration_status?: string
     /** Set to 'RefreshAccessTokenError' when the PIA refresh token has expired.
@@ -28,12 +24,8 @@ declare module "next-auth" {
     refreshToken?: string
     accessTokenExpires?: number
     is_ops_team?: boolean
-    /** PIA's "may administer" flag — the Django-admin gate. See lib/roles.ts. */
+    /** Admin role (from this app's UserRole table) — the Django-admin gate. See lib/roles.ts and lib/app-role.ts. */
     is_staff?: boolean
-    /** Other PIA products' access flags. Nothing in this app gates on them —
-     *  see lib/roles.ts — they are carried so the login log can report them. */
-    is_deliveryq?: boolean
-    pia_access?: boolean
     /** PIA employee registration state, e.g. "ACTIVE". */
     registration_status?: string
   }
@@ -47,12 +39,8 @@ declare module "next-auth/jwt" {
     refreshToken?: string
     accessTokenExpires?: number
     is_ops_team?: boolean
-    /** PIA's "may administer" flag — the Django-admin gate. See lib/roles.ts. */
+    /** Admin role (from this app's UserRole table) — the Django-admin gate. See lib/roles.ts and lib/app-role.ts. */
     is_staff?: boolean
-    /** Other PIA products' access flags. Nothing in this app gates on them —
-     *  see lib/roles.ts — they are carried so the login log can report them. */
-    is_deliveryq?: boolean
-    pia_access?: boolean
     /** PIA employee registration state, e.g. "ACTIVE". */
     registration_status?: string
     /** Propagated from the token refresh failure to the session callback. */

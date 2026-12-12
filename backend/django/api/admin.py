@@ -1,5 +1,6 @@
 from django.contrib import admin
-from django.core.exceptions import PermissionDenied
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -7,7 +8,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from .models import APIKey, APIRequest, UploadedFile, ExportedResult
+from .models import APIKey, APIRequest, UploadedFile, ExportedResult, UserRole
 
 
 @admin.register(APIKey)
@@ -181,3 +182,22 @@ class ExportedResultAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         """Exports are tracked automatically."""
         return False
+
+
+@admin.register(UserRole)
+class UserRoleAdmin(admin.ModelAdmin):
+    """Who is an Admin or Ops here. No row means Editor. Keyed by PIA user id."""
+    list_display = ('pia_user_id', 'name', 'email', 'employee_id', 'role', 'updated_at')
+    list_filter = ('role',)
+    search_fields = ('pia_user_id', 'name', 'email', 'employee_id')
+
+    def delete_model(self, request, obj):
+        try:
+            obj.delete()
+        except ValidationError as exc:
+            self.message_user(request, exc.messages[0], messages.ERROR)
+
+    def delete_queryset(self, request, queryset):
+        # QuerySet.delete() skips the last-admin check; delete one by one.
+        for obj in queryset:
+            self.delete_model(request, obj)

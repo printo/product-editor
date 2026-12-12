@@ -1,6 +1,8 @@
 import NextAuth, { CredentialsSignin } from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import { decodeJwt } from "jose"
+import type { JWT } from "next-auth/jwt"
+import { type AppRoleResult, resolveAppRole, roleFlags } from "@/lib/app-role"
 import { isRegistrationActive } from "@/lib/roles"
 
 interface DecodedToken {
@@ -116,9 +118,28 @@ function logPiaLogin(
   console.info(
     `[pia-login] provider=${provider} employee_id=${String(data.employee_id ?? '(none)')} ` +
       `email=${email || '(none)'} ${flags} ` +
-      `role=${data.is_staff || data.is_ops_team ? 'admin' : 'user'} ` +
       `pia_keys=[${keys}]`,
   );
+}
+
+// The only place the app shows a PIA user id, which an admin needs to give a
+// new person a role (Django admin > User roles).
+function logAppRole(appRole: AppRoleResult, name: string): void {
+  console.info(
+    `[pia-login] pia_id=${appRole.piaUserId ?? '(unknown)'} name=${JSON.stringify(name)} ` +
+      `app_role=${appRole.role}${appRole.unavailable ? ' (role lookup unavailable)' : ''}`,
+  );
+}
+
+// Re-reads the person's role (cached a minute), so a role given or removed in
+// the admin, or an account PIA switched off, takes effect without a new sign-in.
+// An outage of PIA or the backend keeps the role the session already has.
+async function withCurrentRole(token: JWT): Promise<JWT> {
+  if (typeof token.accessToken !== 'string') return token
+  const r = await resolveAppRole(token.accessToken)
+  if (r.unavailable) return token
+  if (!r.active) return { ...token, error: 'RefreshAccessTokenError' }
+  return { ...token, ...(r.piaUserId ? { id: r.piaUserId } : {}), ...roleFlags(r.role) }
 }
 
 const nextAuth = NextAuth({
@@ -175,7 +196,6 @@ const nextAuth = NextAuth({
         // Legacy field: one flag per tier lives in lib/roles.ts now. Kept
         // coherent rather than derived from `is_super_user`, which PIA never
         // sends — that made an is_staff-only admin come out as role:'user'.
-        const isAdmin = data.is_staff || data.is_ops_team
         logPiaLogin('password', data, credentials.username as string)
         if (!isRegistrationActive(data)) {
           console.warn(
@@ -185,21 +205,21 @@ const nextAuth = NextAuth({
           throw new AccountInactiveError()
         }
 
+        // Roles are this app's own (UserRole), keyed by PIA's user id; PIA's
+        // ticks are not read. A person PIA now refuses is not signed in.
+        const appRole = await resolveAppRole(data.access)
+        if (!appRole.active) throw new AccountInactiveError()
+        logAppRole(appRole, String(data.full_name || ''))
+
         return {
-          id: data.employee_id ? String(data.employee_id) : "unknown",
+          id: appRole.piaUserId ?? (data.id ? String(data.id) : data.employee_id ? String(data.employee_id) : "unknown"),
           name: data.full_name || (credentials.username as string),
           email: credentials.username as string,
-          role: isAdmin ? 'admin' : 'user',
+          role: appRole.role === 'editor' ? 'user' : 'admin',
           accessToken: data.access,
           refreshToken: data.refresh,
           accessTokenExpires: decoded.exp * 1000,
-          is_ops_team: data.is_ops_team || false,
-          // is_staff is the admin flag (lib/roles.ts). The other two grant
-          // access to different PIA products and gate nothing here; they are
-          // carried so the login log can report them.
-          is_staff: data.is_staff || false,
-          is_deliveryq: data.is_deliveryq || false,
-          pia_access: data.pia_access || false,
+          ...roleFlags(appRole.role),
           registration_status: typeof data.registration_status === 'string' ? data.registration_status : undefined,
         }
       },
@@ -275,7 +295,6 @@ const nextAuth = NextAuth({
         // Legacy field: one flag per tier lives in lib/roles.ts now. Kept
         // coherent rather than derived from `is_super_user`, which PIA never
         // sends — that made an is_staff-only admin come out as role:'user'.
-        const isAdmin = data.is_staff || data.is_ops_team
         logPiaLogin('google', data, email)
         if (!isRegistrationActive(data)) {
           console.warn(
@@ -285,21 +304,21 @@ const nextAuth = NextAuth({
           throw new AccountInactiveError()
         }
 
+        // Roles are this app's own (UserRole), keyed by PIA's user id; PIA's
+        // ticks are not read. A person PIA now refuses is not signed in.
+        const appRole = await resolveAppRole(data.access)
+        if (!appRole.active) throw new AccountInactiveError()
+        logAppRole(appRole, String(data.full_name || ''))
+
         return {
-          id: data.employee_id ? String(data.employee_id) : "unknown",
+          id: appRole.piaUserId ?? (data.id ? String(data.id) : data.employee_id ? String(data.employee_id) : "unknown"),
           name: data.full_name || claims.name || email,
           email: email,
-          role: isAdmin ? 'admin' : 'user',
+          role: appRole.role === 'editor' ? 'user' : 'admin',
           accessToken: data.access,
           refreshToken: data.refresh,
           accessTokenExpires: decoded.exp * 1000,
-          is_ops_team: data.is_ops_team || false,
-          // is_staff is the admin flag (lib/roles.ts). The other two grant
-          // access to different PIA products and gate nothing here; they are
-          // carried so the login log can report them.
-          is_staff: data.is_staff || false,
-          is_deliveryq: data.is_deliveryq || false,
-          pia_access: data.pia_access || false,
+          ...roleFlags(appRole.role),
           registration_status: typeof data.registration_status === 'string' ? data.registration_status : undefined,
         }
       },
@@ -318,8 +337,6 @@ const nextAuth = NextAuth({
           accessTokenExpires: user.accessTokenExpires,
           is_ops_team: user.is_ops_team,
           is_staff: user.is_staff,
-          is_deliveryq: user.is_deliveryq,
-          pia_access: user.pia_access,
           registration_status: user.registration_status,
         }
       }
@@ -331,7 +348,7 @@ const nextAuth = NextAuth({
       // the upstream call entirely.
       const expiresAt = token.accessTokenExpires as number;
       if (Date.now() < expiresAt - ACCESS_TOKEN_REFRESH_BUFFER_MS) {
-        return token
+        return withCurrentRole(token)
       }
 
       // Refresh window open — singleflight on (current refresh token).
@@ -381,13 +398,13 @@ const nextAuth = NextAuth({
       if (result.error) {
         return { ...token, error: result.error }
       }
-      return {
+      return withCurrentRole({
         ...token,
         accessToken: result.accessToken,
         accessTokenExpires: result.accessTokenExpires,
         ...(result.refreshToken ? { refreshToken: result.refreshToken } : {}),
         error: undefined, // clear any previous refresh error
-      }
+      })
     },
     async session({ session, token }) {
         if (token) {
@@ -398,8 +415,6 @@ const nextAuth = NextAuth({
             session.accessToken = token.accessToken as string | undefined
             session.is_ops_team = token.is_ops_team as boolean | undefined
             session.is_staff = token.is_staff as boolean | undefined
-            session.is_deliveryq = token.is_deliveryq as boolean | undefined
-            session.pia_access = token.pia_access as boolean | undefined
             session.registration_status = token.registration_status as string | undefined
             // Surface refresh errors to the client so the app can prompt re-login
             if (token.error) {
