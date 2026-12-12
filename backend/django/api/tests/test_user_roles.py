@@ -52,9 +52,12 @@ class VerifyTokenTest(TestCase):
             self.assertIsNone(verify_pia_token('t'))
 
     def test_outage_is_not_a_refusal(self):
-        with mock.patch('services.user_roles.requests.post', return_value=_resp(502)):
-            with self.assertRaises(PiaUnavailable):
-                verify_pia_token('t')
+        block_page = _resp(403)
+        block_page.json.side_effect = ValueError  # a firewall's HTML, not PIA
+        for reply in (_resp(502), _resp(429), block_page):
+            with mock.patch('services.user_roles.requests.post', return_value=reply):
+                with self.assertRaises(PiaUnavailable):
+                    verify_pia_token('t')
 
 
 class ResolveViewTest(TestCase):

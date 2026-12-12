@@ -27,17 +27,20 @@ def verify_pia_token(token: str):
     """
     base = os.getenv('PIA_API_BASE_URL', 'https://pia.printo.in/api/v1')
     try:
-        resp = requests.post(f"{base}/auth/token-verify/", json={'token': token}, timeout=_PIA_TIMEOUT)
+        # Named client: PIA's firewall answered 403 to a default library User-Agent.
+        resp = requests.post(f"{base}/auth/token-verify/", json={'token': token}, timeout=_PIA_TIMEOUT,
+                             headers={'User-Agent': 'product-editor'})
     except requests.RequestException as exc:
         raise PiaUnavailable(type(exc).__name__) from exc
-    if resp.status_code >= 500:
-        raise PiaUnavailable(f"status {resp.status_code}")
-    if resp.status_code != 200:
-        return None
     try:
         data = resp.json()
     except ValueError as exc:
-        raise PiaUnavailable('unreadable reply') from exc
+        # A firewall's HTML block page lands here: not PIA refusing the person.
+        raise PiaUnavailable(f"status {resp.status_code}, not JSON") from exc
+    if resp.status_code in (400, 401, 403):
+        return None
+    if resp.status_code != 200:
+        raise PiaUnavailable(f"status {resp.status_code}")
     status = data.get('registration_status')
     if status and str(status).strip().upper() != 'ACTIVE':
         return None
