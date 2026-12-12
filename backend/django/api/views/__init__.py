@@ -86,3 +86,4 @@ from .layout_tags import (  # noqa: F401
     tag_lookup,
     with_layout_tag_names,
 )
+from .user_roles import UserRoleResolveView  # noqa: F401

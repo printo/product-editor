@@ -4,10 +4,11 @@ import uuid
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import models
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
 from django.utils import timezone
 from django.contrib.auth.models import User
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db.models import Q
 
 
@@ -801,3 +802,63 @@ class LayoutTag(models.Model):
 
     def __str__(self):
         return f"LayoutTag({self.key}: {self.name})"
+
+
+class UserRole(models.Model):
+    """
+    Who may do more than an Editor in this app, one row per person.
+
+    Keyed by PIA's user `id`, the only value PIA guarantees unique (`employee_id`
+    can be blank, so it is kept for display only). PIA still signs people in and
+    says whether they are active; the role comes from here. A person with no row
+    is an Editor. Admins give and remove roles in the Django admin.
+    """
+
+    ADMIN = 'admin'
+    OPS = 'ops'
+    ROLE_CHOICES = [(ADMIN, 'Admin'), (OPS, 'Ops')]
+
+    pia_user_id = models.CharField(
+        max_length=40, unique=True,
+        validators=[RegexValidator(r'^[0-9]{1,40}$', 'PIA user id: digits only.')],
+        help_text="PIA's user id (not the employee id).",
+    )
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES, default=OPS)
+    employee_id = models.CharField(max_length=40, blank=True, default='', db_default='')
+    name = models.CharField(max_length=120, blank=True, default='', db_default='')
+    email = models.CharField(max_length=254, blank=True, default='', db_default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'user_roles'
+        ordering = ['role', 'name', 'pia_user_id']
+
+    def __str__(self):
+        return f"{self.name or self.pia_user_id} ({self.role})"
+
+    @classmethod
+    def _other_admins(cls, pk):
+        return cls.objects.select_for_update().filter(role=cls.ADMIN).exclude(pk=pk).exists()
+
+    def clean(self):
+        # Shown on the admin form; save() and delete() enforce it again.
+        if self.pk and self.role != self.ADMIN:
+            was = UserRole.objects.filter(pk=self.pk, role=self.ADMIN).exists()
+            if was and not UserRole.objects.filter(role=self.ADMIN).exclude(pk=self.pk).exists():
+                raise ValidationError('At least one Admin must remain.')
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            if self.pk and self.role != self.ADMIN:
+                was = UserRole.objects.filter(pk=self.pk, role=self.ADMIN).exists()
+                if was and not self._other_admins(self.pk):
+                    raise ValidationError('At least one Admin must remain.')
+            super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        with transaction.atomic():
+            is_admin_now = UserRole.objects.filter(pk=self.pk, role=self.ADMIN).exists()
+            if is_admin_now and not self._other_admins(self.pk):
+                raise ValidationError('At least one Admin must remain.')
+            return super().delete(*args, **kwargs)

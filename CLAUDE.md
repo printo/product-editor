@@ -604,10 +604,9 @@ The dashboard side is auth-gated; the embed iframe is not (embed token, not sess
 session.user.id / name / email
 session.user.role            // "admin" | "user" — legacy; expresses none of the tiers. Use lib/roles.ts.
 session.accessToken          // PIA JWT, forwarded by /api/internal/proxy as Bearer
-session.is_staff             // ADMIN tier — /django-admin/. Read via lib/roles.ts.
-session.is_ops_team          // OPS tier — template / calendar / holiday writes. Admin implies ops.
+session.is_staff             // ADMIN tier — /django-admin/. Set from this app's UserRole, not PIA (lib/app-role.ts). Read via lib/roles.ts.
+session.is_ops_team          // OPS tier — template / calendar / holiday writes. Same source. Admin implies ops.
 session.registration_status  // checked at login AND per request; ABSENT counts as active on purpose
-session.is_deliveryq, session.pia_access   // other PIA products; nothing gates on them
 session.error                // "RefreshAccessTokenError" → redirect to /login
 ```
 `is_super_user` never existed in PIA; `is_superuser` there is disputed and nothing reads it — never gate on it. **PIA flags are captured only at sign-in**; a flag granted later needs a sign-out/in. `[pia-login]` in the frontend logs prints what PIA sent. `session.error === 'RefreshAccessTokenError'` is checked by `proxy.ts`, the internal proxy and every protected page — keep them in sync.
@@ -622,7 +621,7 @@ Rules live in **`src/lib/roles.ts`**; the gate and the header badge both import 
 | **Ops** | `is_ops_team` | template / calendar / holiday **writes** |
 | **Editor** | authenticated | upload, generate, download |
 
-`is_staff` is held by two people, granted by PIA's tech team; if it ever widens to most of engineering, revisit the table rather than quietly widening the gate.
+**Roles are this app's own, not PIA's ticks (since 2026-12-12).** PIA stays the place for sign-in, the name and whether an account is active; it will not hold other apps' roles. The `UserRole` table (`api/models.py`, one row per person, keyed by PIA's user `id`; `employee_id` can be blank so it is display only) holds Admin and Ops; **no row means Editor**. Admins give and remove roles in the Django admin (`/django-admin/` > User roles), and the model refuses to demote or delete the last Admin. At sign-in, and again at most once a minute per session (`withCurrentRole` in `pia-auth.ts`), the Next.js server posts the PIA access token to `POST /api/ops/user-roles/resolve` (`services/user_roles.py`), which asks PIA's `token-verify` who it is and whether the account is active, and answers with the role for the id PIA returned (never an id the caller names). Active false ends the session; a PIA or backend outage keeps the role the session already has and gives a new sign-in Editor. The result is written into the same two session flags `lib/roles.ts` reads, so the gates did not change. **Nothing reads `is_staff`, `is_ops_team`, `is_deliveryq`, `is_superuser` or `pia_access` from PIA to decide a role any more** (the login log still prints them). The session's user id is now PIA's `id`, so the Django admin account name changes from the old employee id. **Seeded once** with `manage.py seed_user_roles <csv> --admins <ids> [--apply]` (preview by default) from the list of tick holders PIA gave on 2026-12-12; 51 people, 6 Admin and 45 Ops. Pinned by `api/tests/test_user_roles.py` and `lib/__tests__/app-role.test.ts`.
 
 **Why the gate has to be in the internal proxy:** everything through it presents the shared ops-flagged `INTERNAL_API_KEY`, so Django's `IsOpsTeam` sees one privileged identity whoever is signed in. **A Django-side permission class cannot substitute.** `requiresOpsTier()` is method-aware (reads stay open; POST/PUT/PATCH/DELETE under `ops/` and on `OPS_OWNED_PATHS` — `fonts`, `calendar-styles`, `holidays` — need Ops). **Views mounted on a second, non-`ops/` path must be gated on both sides**: `OPS_OWNED_PATHS` in the proxy and `http_method_names=READ_ONLY` in `api/urls.py` (pinned by `lib/__tests__/ops-guard.test.ts`, `ops-tier-gate.test.ts`, `services/tests/test_ops_write_routes.py`). `isDestructiveOpsPath()` keeps the DPDP purge gated regardless of method. Deactivated employees are rejected per request (`isRegistrationActive` in the proxy and `verify-django-admin`). `ops/*` is absent from the embed allowlist.
 
@@ -875,7 +874,7 @@ Smoke: `scripts/smoke-test-calendar.sh`. Benchmark: a 12-surface render was ~1.8
 
 ## Migrations
 
-Run only via the `backend` container. Current latest: `0031_rollback_safe_older_columns`.
+Run only via the `backend` container. Current latest: `0032_user_roles`.
 
 **A new column must be nullable or carry a database default (`db_default=`).** `deploy.sh` migrates before it swaps containers, and a rollback runs older code on the newer schema; either way code that predates the column INSERTs without it, and a NOT NULL column whose default lives only in Django makes Postgres refuse the row. `api/tests/test_rollback_safe_columns.py` fails on such a column; don't add to its grandfathered list.
 
@@ -911,6 +910,7 @@ Run only via the `backend` container. Current latest: `0031_rollback_safe_older_
 | 0028 | `UploadedFile.source_key` (hash of the link a photo was fetched from; blank on ordinary uploads): a repeat fetch for the same order returns the copy held |
 | 0031 | Database defaults (`db_default=''`) for the three older NOT NULL columns whose default lived only in Django: `embed_sessions.orientation` (0023), `layout_catalogue.display_name` (0020), `layout_templates.orientation` (0025). A rollback to an image older than those would have refused a new embed session, a layout save and a template create. No data change; the test no longer grandfathers them (proved: without 0031 an older-style INSERT is refused, with it the row gets `''`) |
 | 0030 | `RenderJob.render_state` (nullable JSON, no backfill): the render contract as submitted with that job, so a later submit for the same order cannot change what an earlier queued job prints or what its webhook says |
+| 0032 | `UserRole` (`user_roles`): this app's own Admin / Ops list, one row per person, keyed by PIA's user `id` (see Role model) |
 | 0022 | `APIKey.max_requests_per_day` → `PositiveIntegerField`, default blank (no cap), every existing unchosen value blanked; the field is enforced from here on |
 
 **Ownership contract:** `editor_state` is frontend-owned — written only by `CanvasStateView` (autosave), read by the restore path. `render_state` is pipeline-owned — written only by `EditorRenderView` at submit (on the order's `CanvasData` and, since 2026-11-18, on that submit's own `RenderJob`), read only by `render_canvas_task` and the two webhook tasks, **from the job's copy** (`_use_job_snapshot`, in memory, never saved back; a job with none, or a direct-API job, reads the order's). The webhook tasks take the job id (`render_job_id`) and fall back to the order's latest job only for a task queued before that existed. Never cross the streams.
