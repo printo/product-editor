@@ -19,7 +19,7 @@ const ROLE_TTL_MS = 60_000;
 const UNAVAILABLE_TTL_MS = 10_000;
 const MAX_CACHED = 500;
 
-const cache = new Map<string, { at: number; ttl: number; value: AppRoleResult }>();
+const cache = new Map<string, { until: number; value: Promise<AppRoleResult> }>();
 
 const UNAVAILABLE: AppRoleResult = { role: 'editor', piaUserId: null, active: true, unavailable: true };
 
@@ -62,14 +62,18 @@ async function ask(accessToken: string): Promise<AppRoleResult> {
 }
 
 /** Cached for a minute, so a removed role takes effect within a minute without
- *  one backend call per request. Failures are cached only briefly. */
-export async function resolveAppRole(accessToken: string): Promise<AppRoleResult> {
+ *  one backend call per request. Parallel requests share the one call in flight.
+ *  Failures are cached only briefly. */
+export function resolveAppRole(accessToken: string): Promise<AppRoleResult> {
   const hit = cache.get(accessToken);
-  if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
-  const value = await ask(accessToken);
+  if (hit && Date.now() < hit.until) return hit.value;
+  const entry = { until: Infinity, value: ask(accessToken) };
   if (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value as string);
-  cache.set(accessToken, { at: Date.now(), ttl: value.unavailable ? UNAVAILABLE_TTL_MS : ROLE_TTL_MS, value });
-  return value;
+  cache.set(accessToken, entry);
+  void entry.value.then((v) => {
+    entry.until = Date.now() + (v.unavailable ? UNAVAILABLE_TTL_MS : ROLE_TTL_MS);
+  });
+  return entry.value;
 }
 
 export function clearAppRoleCache(): void {

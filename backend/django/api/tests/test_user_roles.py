@@ -4,6 +4,7 @@ import os
 import tempfile
 from unittest import mock
 
+from django.contrib.admin import site
 from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
 from django.test import TestCase
@@ -34,6 +35,20 @@ class LastAdminTest(TestCase):
         a.role = UserRole.OPS
         a.save()
         self.assertEqual(role_for('1'), 'ops')
+
+    def test_form_validation_refuses_demoting_the_last_admin(self):
+        a = UserRole.objects.create(pia_user_id='1', role=UserRole.ADMIN)
+        a.role = UserRole.OPS
+        with self.assertRaises(ValidationError):
+            a.full_clean()
+
+    def test_admin_bulk_delete_keeps_one_admin(self):
+        UserRole.objects.create(pia_user_id='1', role=UserRole.ADMIN)
+        UserRole.objects.create(pia_user_id='2', role=UserRole.ADMIN)
+        model_admin = site._registry[UserRole]
+        with mock.patch.object(model_admin, 'message_user'):
+            model_admin.delete_queryset(None, UserRole.objects.all())
+        self.assertEqual(UserRole.objects.filter(role=UserRole.ADMIN).count(), 1)
 
     def test_no_row_is_editor(self):
         self.assertEqual(role_for('999'), 'editor')
@@ -74,6 +89,11 @@ class ResolveViewTest(TestCase):
         with mock.patch('services.user_roles.requests.post', return_value=_resp(200, {'id': 7})):
             r = self._post(token='abc')
         self.assertEqual((r.status_code, r.json()['role'], r.json()['active']), (200, 'admin', True))
+
+    def test_an_id_named_by_the_caller_is_ignored(self):
+        with mock.patch('services.user_roles.requests.post', return_value=_resp(200, {'id': 8})):
+            r = self._post(token='abc', pia_user_id='7', id='7')
+        self.assertEqual((r.json()['pia_user_id'], r.json()['role']), ('8', 'editor'))
 
     def test_unknown_person_is_editor_and_inactive_is_flagged(self):
         with mock.patch('services.user_roles.requests.post', return_value=_resp(200, {'id': 8})):

@@ -25,6 +25,14 @@ describe('app-role', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
+  it('shares one call between requests that arrive together', async () => {
+    const f = jest.fn(() => reply(200, { active: true, pia_user_id: '7', role: 'ops' }));
+    global.fetch = f as unknown as typeof fetch;
+    const all = await Promise.all([resolveAppRole('tok'), resolveAppRole('tok'), resolveAppRole('tok')]);
+    expect(all.map((r) => r.role)).toEqual(['ops', 'ops', 'ops']);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it('reports a refused account as inactive editor', async () => {
     global.fetch = jest.fn(() => reply(200, { active: false, pia_user_id: null, role: 'editor' })) as unknown as typeof fetch;
     expect(await resolveAppRole('tok')).toMatchObject({ active: false, role: 'editor' });

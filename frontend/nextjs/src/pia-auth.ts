@@ -2,7 +2,7 @@ import NextAuth, { CredentialsSignin } from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import { decodeJwt } from "jose"
 import type { JWT } from "next-auth/jwt"
-import { resolveAppRole, roleFlags } from "@/lib/app-role"
+import { type AppRoleResult, resolveAppRole, roleFlags } from "@/lib/app-role"
 import { isRegistrationActive } from "@/lib/roles"
 
 interface DecodedToken {
@@ -118,8 +118,16 @@ function logPiaLogin(
   console.info(
     `[pia-login] provider=${provider} employee_id=${String(data.employee_id ?? '(none)')} ` +
       `email=${email || '(none)'} ${flags} ` +
-      `role=${data.is_staff || data.is_ops_team ? 'admin' : 'user'} ` +
       `pia_keys=[${keys}]`,
+  );
+}
+
+// The only place the app shows a PIA user id, which an admin needs to give a
+// new person a role (Django admin > User roles).
+function logAppRole(appRole: AppRoleResult, name: string): void {
+  console.info(
+    `[pia-login] pia_id=${appRole.piaUserId ?? '(unknown)'} name=${JSON.stringify(name)} ` +
+      `app_role=${appRole.role}${appRole.unavailable ? ' (role lookup unavailable)' : ''}`,
   );
 }
 
@@ -201,6 +209,7 @@ const nextAuth = NextAuth({
         // ticks are not read. A person PIA now refuses is not signed in.
         const appRole = await resolveAppRole(data.access)
         if (!appRole.active) throw new AccountInactiveError()
+        logAppRole(appRole, String(data.full_name || ''))
 
         return {
           id: appRole.piaUserId ?? (data.id ? String(data.id) : data.employee_id ? String(data.employee_id) : "unknown"),
@@ -299,6 +308,7 @@ const nextAuth = NextAuth({
         // ticks are not read. A person PIA now refuses is not signed in.
         const appRole = await resolveAppRole(data.access)
         if (!appRole.active) throw new AccountInactiveError()
+        logAppRole(appRole, String(data.full_name || ''))
 
         return {
           id: appRole.piaUserId ?? (data.id ? String(data.id) : data.employee_id ? String(data.employee_id) : "unknown"),
