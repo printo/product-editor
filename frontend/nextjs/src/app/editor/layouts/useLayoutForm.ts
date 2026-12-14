@@ -48,6 +48,8 @@ export function useLayoutForm() {
   // embedding site asks for one. On unless ops switch it off; captions,
   // overlays and SVG masks keep a layout as authored regardless.
   const [orientationRotatable, setOrientationRotatable] = useState(true);
+  // Print a vector PDF instead of an image.
+  const [vectorOutput, setVectorOutput] = useState<boolean>();
 
   // Custom frames
   const [rawFrames, setFrames] = useState<LayoutFrame[]>([]);
@@ -170,6 +172,7 @@ export function useLayoutForm() {
     setTagKeys(layoutTagKeys(data));
     setFrameCaptionsEnabled(Boolean(data.frameCaptionsEnabled));
     setOrientationRotatable(data.orientationRotatable !== false);
+    setVectorOutput(data.vectorOutput === true || undefined);
     setMaskWarning(undefined);
 
     // Multi-surface product layout
@@ -291,6 +294,7 @@ export function useLayoutForm() {
     setPrintSheet(printSheetStateFrom(data.printSheet));
     setFrameCaptionsEnabled(Boolean(data.frameCaptionsEnabled));
     setOrientationRotatable(data.orientationRotatable !== false);
+    setVectorOutput(data.vectorOutput === true || undefined);
     setIsEditMode(false); // Treat as new creation so it won't conflict
   };
 
@@ -316,6 +320,7 @@ export function useLayoutForm() {
     setActiveSurfaceIdx(0);
     setFrameCaptionsEnabled(false);
     setOrientationRotatable(true);
+    setVectorOutput(undefined);
   };
 
   // Warn (never block) if a freshly-picked mask PNG has no transparent
@@ -408,7 +413,8 @@ export function useLayoutForm() {
     frameCaptionsEnabled,
     setFrameCaptionsEnabled,
     orientationRotatable,
-    setOrientationRotatable,
+    vectorOutput,
+    setOrientationRotatable, setVectorOutput,
     frames,
     setFrames,
     canvasCornerMm,

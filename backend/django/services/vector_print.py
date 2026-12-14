@@ -1,0 +1,545 @@
+"""
+The vector print file of a layout with `vectorOutput`: a one-page PDF at the
+canvas's real size, for CorelDRAW / Illustrator. `render_vector_pdf` is the one
+way in, for every product that wants a vector file.
+
+What goes in:
+  * text     -> glyph outlines, shaped by HarfBuzz (no fonts needed to open it)
+  * shapes   -> paths
+  * icons    -> paths when the icon is a single-colour, fill-only SVG
+  * art in one dark ink on light paper (a logo, a scanned stamp) -> black paths
+  * anything else (other icons, stickers, coloured images) -> the picture as
+    it is, unconverted
+
+Ink: a colour rule says what each colour drawn as paths prints as. The one
+there is, `black_ink` (rubber stamps), prints everything black except white.
+Art in one dark ink on light paper is traced into black paths; others keep their own colours
+unless `VECTOR_SOLID_BLACK` is on (`_artwork`). The background and paper colours are preview only and
+are never written.
+
+A product limited to N solid colours (screen printing, T-shirts) is a new
+colour rule for the paths, plus colour tracing in `_artwork` (vtracer takes a
+colour limit or a palette) for uploaded artwork and gradients. Neither is built.
+
+Unlike the raster print, nothing is skipped: an overlay that cannot be drawn
+raises, so a stamp is never made with part of the design missing.
+"""
+from __future__ import annotations
+
+import io
+import math
+import os
+import re
+import zlib
+from itertools import groupby
+from xml.etree import ElementTree
+
+import uharfbuzz as hb
+import vtracer
+from fontTools.misc.transform import Transform
+from fontTools.pens.basePen import BasePen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.svgLib.path import SVGPath, parse_path
+from fontTools.ttLib import TTFont
+from PIL import Image, ImageChops, ImageFilter
+
+from services import icon_store
+from services.google_fonts import print_font_data
+from services.image_loader import open_source_rgba
+from services.overlay_renderer import (
+    DEFAULT_TEXT_BOX_WIDTH_PCT, _MAX_FONT_FACTOR, _MAX_SIDE_FACTOR, _MAX_STROKE_FACTOR,
+    _cap, _fit_box, _parse_color, _resolve_image_path, layout_text, shape_geometry, wrap_text,
+)
+from services.text_coverage import printable_text
+
+_ICON_SRC = re.compile(
+    r"^https://api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)/([a-z0-9-]+)/([a-z0-9-]+)\.svg(?:\?.*)?$", re.I,
+)
+_KAPPA = 0.5522847498  # control-point distance of a quarter circle as a Bezier
+_WHITE_FROM = 250
+_TRACE_PX = (1500, 2500)  # long side a picture is traced at: enough for smooth edges, not endless paths
+_OFF_PAPER = 90  # how far (any channel) a pixel must be from the paper to be ink
+_PAPER_NOISE = 40  # closer than this to the paper is scan noise, not a mark
+_OFF_INK = 50  # how far a mark may stray from the ink-to-paper blend
+_PALE_FROM = 150  # an ink lighter than this is pale: kept as a picture
+_JOINERS = "‌‍।॥"  # belong to whichever script surrounds them
+
+
+def is_vector_layout(definition) -> bool:
+    """A generic layout ops set to print a vector file. Never a calendar or book."""
+    if not isinstance(definition, dict) or definition.get("productType") in ("calendar", "book"):
+        return False
+    return definition.get("vectorOutput") is True
+
+
+def solid_black_pictures() -> bool:
+    """The switch for the pictures the print cannot turn into paths
+    (multi-coloured or pale icons, stickers, uploaded images). OFF: they are
+    embedded in their own colours. ON (`VECTOR_SOLID_BLACK=1`, restart the
+    worker): every visible, non-white pixel of them prints solid black."""
+    return os.environ.get("VECTOR_SOLID_BLACK", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _is_white(rgba: tuple) -> bool:
+    return min(rgba[:3]) >= _WHITE_FROM
+
+
+def black_ink(rgba: tuple) -> tuple[int, int, int]:
+    """One ink: white stays white, every other colour prints black."""
+    return (255, 255, 255) if _is_white(rgba) else (0, 0, 0)
+
+
+class _Page:
+    """The content stream, in canvas pixels (y down), and its pictures."""
+
+    def __init__(self, colour_rule):
+        self.colour_rule = colour_rule
+        self.ops: list[str] = []
+        self.images: list[tuple[int, int, str, bytes, bytes]] = []
+        self.inked = False
+
+    def ink(self, rgba: tuple, stroke: bool = False) -> None:
+        """Set the fill (or stroke) colour to what `rgba` prints as."""
+        rgb = self.colour_rule(rgba)
+        self.inked = self.inked or not _is_white(rgb)
+        grey = rgb[0] == rgb[1] == rgb[2]
+        values = rgb[:1] if grey else rgb
+        operator = "g" if grey else "rg"
+        self.ops.append(" ".join(f"{v / 255:.3g}" for v in values) + " " + (operator.upper() if stroke else operator))
+
+    def image(self, image, matrix: Transform) -> None:
+        colour = image.convert("RGB")
+        alpha = image.getchannel("A")
+        self.images.append((
+            image.width, image.height, "DeviceRGB",
+            zlib.compress(colour.tobytes()), zlib.compress(alpha.tobytes()),
+        ))
+        # A PDF picture fills the unit square with its first row at y = 1.
+        place = " ".join(f"{v:.4f}" for v in matrix)
+        self.ops.append(f"q {place} cm /Im{len(self.images) - 1} Do Q")
+        self.inked = True
+
+
+class _PdfPen(BasePen):
+    """fontTools pen -> PDF path operators (quadratics arrive as cubics)."""
+
+    def __init__(self, ops: list[str], glyph_set=None):
+        super().__init__(glyph_set)
+        self.ops = ops
+
+    def _moveTo(self, p):
+        self.ops.append("%.3f %.3f m" % p)
+
+    def _lineTo(self, p):
+        self.ops.append("%.3f %.3f l" % p)
+
+    def _curveToOne(self, a, b, c):
+        self.ops.append("%.3f %.3f %.3f %.3f %.3f %.3f c" % (*a, *b, *c))
+
+    def _closePath(self):
+        self.ops.append("h")
+
+
+def _turned(x: float, y: float, degrees: float) -> Transform:
+    """Clockwise (on a y-down canvas) turn about (x, y), as Fabric does."""
+    if not degrees:
+        return Transform()
+    return Transform().translate(x, y).rotate(math.radians(degrees)).translate(-x, -y)
+
+
+# -- Text ---------------------------------------------------------------------
+
+def _script(ch: str) -> str:
+    """Which shaping run a character belongs to; '' joins its neighbours."""
+    code = ord(ch)
+    if ch in _JOINERS:
+        return ""
+    if 0x0900 <= code <= 0x0D7F:
+        return str((code - 0x0900) // 0x80)  # one Indian script per 128-point block
+    if 0xA8E0 <= code <= 0xA8FF:
+        return "0"  # Devanagari Extended
+    return "latin" if ch.isalpha() else ""
+
+
+def _runs(line: str) -> list[str]:
+    """A line cut where the script changes: HarfBuzz shapes one script at a
+    time, and takes it from the first letter, so "Dr. " + Hindi shaped as one
+    run comes out broken."""
+    scripts = [_script(c) for c in line]
+    last = next((s for s in scripts if s), "latin")
+    for i, script in enumerate(scripts):
+        last = scripts[i] = script or last
+    return ["".join(c for c, _ in group) for _, group in groupby(zip(line, scripts), key=lambda p: p[1])]
+
+
+class _Font:
+    def __init__(self, family: str | None, weight: int):
+        data = print_font_data(family, weight)
+        self.tt = TTFont(io.BytesIO(data))
+        # The bundled Inter is variable; the previews pin its optical size to 14.
+        wanted = {"wght": weight, "opsz": 14}
+        axes = [a.axisTag for a in self.tt["fvar"].axes] if "fvar" in self.tt else []
+        location = {tag: wanted[tag] for tag in axes if tag in wanted}
+        self.hb = hb.Font(hb.Face(data))
+        if location:
+            self.hb.set_variations(location)
+        self.glyphs = self.tt.getGlyphSet(location=location or None)
+        self.upem = self.tt["head"].unitsPerEm
+
+    def shape(self, line: str) -> tuple[list[tuple[str, float, float]], float]:
+        """[(glyph name, x, y)] in font units, and the line's advance."""
+        order = self.tt.getGlyphOrder()
+        placed, x = [], 0.0
+        for run in _runs(line):
+            buf = hb.Buffer()
+            buf.add_str(run)
+            buf.guess_segment_properties()
+            hb.shape(self.hb, buf)
+            for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+                placed.append((order[info.codepoint], x + pos.x_offset, float(pos.y_offset)))
+                x += pos.x_advance
+        return placed, x
+
+
+def _text(page: _Page, o: dict, cw: int, ch: int) -> None:
+    family, weight = o.get("fontFamily"), int(o.get("fontWeight") or 400)
+    text = printable_text(family, str(o.get("text") or ""), weight)
+    colour = _parse_color(o.get("color") or "#000000")
+    if not text.strip() or colour[3] == 0:
+        return
+    size = max(1, int(round(_cap(float(o.get("fontSize") or 14), cw, ch, _MAX_FONT_FACTOR))))
+    font = _Font(family, weight)
+    scale = size / font.upem
+    measure = lambda s: font.shape(s)[1] * scale  # noqa: E731
+
+    x = float(o.get("x") or 0) * cw / 100.0
+    y = float(o.get("y") or 0) * ch / 100.0
+    width = o.get("width")
+    box = float(width if width is not None else DEFAULT_TEXT_BOX_WIDTH_PCT) * cw / 100.0
+    lines, box = wrap_text(text, measure, _cap(box, cw, ch, _MAX_SIDE_FACTOR))
+    turn = _turned(x, y, float(o.get("rotation") or 0.0))
+
+    page.ink(colour)
+    drawn = len(page.ops)
+    for line, dx, dy in layout_text(lines, size, box, str(o.get("textAlign") or "center").lower(), measure):
+        for name, gx, gy in font.shape(line)[0]:
+            to_canvas = turn.translate(x + dx + gx * scale, y + dy - gy * scale).scale(scale, -scale)
+            font.glyphs[name].draw(TransformPen(_PdfPen(page.ops, font.glyphs), to_canvas))
+    if len(page.ops) > drawn:
+        page.ops.append("f")
+
+
+# -- Shapes -------------------------------------------------------------------
+
+def _rounded_rect(pen, box: tuple, radius: float) -> None:
+    l, t, r, b = box
+    radius = min(radius, (r - l) / 2, (b - t) / 2)
+    k = radius * (1 - _KAPPA)
+    pen.moveTo((l + radius, t))
+    pen.lineTo((r - radius, t))
+    if radius:
+        pen.curveTo((r - k, t), (r, t + k), (r, t + radius))
+    pen.lineTo((r, b - radius))
+    if radius:
+        pen.curveTo((r, b - k), (r - k, b), (r - radius, b))
+    pen.lineTo((l + radius, b))
+    if radius:
+        pen.curveTo((l + k, b), (l, b - k), (l, b - radius))
+    pen.lineTo((l, t + radius))
+    if radius:
+        pen.curveTo((l, t + k), (l + k, t), (l + radius, t))
+    pen.closePath()
+
+
+def _ellipse(pen, box: tuple) -> None:
+    l, t, r, b = box
+    cx, cy, rx, ry = (l + r) / 2, (t + b) / 2, (r - l) / 2, (b - t) / 2
+    ox, oy = rx * _KAPPA, ry * _KAPPA
+    pen.moveTo((cx + rx, cy))
+    pen.curveTo((cx + rx, cy + oy), (cx + ox, cy + ry), (cx, cy + ry))
+    pen.curveTo((cx - ox, cy + ry), (cx - rx, cy + oy), (cx - rx, cy))
+    pen.curveTo((cx - rx, cy - oy), (cx - ox, cy - ry), (cx, cy - ry))
+    pen.curveTo((cx + ox, cy - ry), (cx + rx, cy - oy), (cx + rx, cy))
+    pen.closePath()
+
+
+def _shape(page: _Page, o: dict, cw: int, ch: int) -> None:
+    sx, sy = float(o.get("x") or 0) * cw / 100.0, float(o.get("y") or 0) * ch / 100.0
+    sw, sh = float(o.get("width") or 0) * cw / 100.0, float(o.get("height") or 0) * ch / 100.0
+    if sw <= 0 or sh <= 0:
+        return
+    sw, sh = _fit_box(sw, sh, cw, ch)
+    opacity = o.get("opacity")
+    fill = _parse_color(o.get("fill") or "transparent", opacity)
+    width = _cap(float(o.get("strokeWidth") or 0), cw, ch, _MAX_STROKE_FACTOR)
+    stroke = _parse_color(o.get("stroke") or "#000000", opacity) if width > 0 else None
+    if stroke is not None and stroke[3] == 0:
+        stroke = None
+    if not fill[3] and stroke is None:
+        return
+    geom = shape_geometry(str(o.get("shapeType") or "rect"), o.get("svgPath"), sx, sy, sw, sh, width if stroke else 0.0)
+
+    if fill[3]:
+        page.ink(fill)
+    if stroke is not None:
+        page.ink(stroke, stroke=True)
+        page.ops.append(f"{geom['stroke_w']:.3f} w")
+    # Circles and ellipses turn about their centre, other shapes about their corner.
+    pivot = (sx + sw / 2.0, sy + sh / 2.0) if geom["kind"] == "ellipse" else (sx, sy)
+    pen = TransformPen(_PdfPen(page.ops), _turned(*pivot, float(o.get("rotation") or 0.0)))
+    if geom["kind"] == "rect":
+        _rounded_rect(pen, geom["box"], geom["radius"])
+    elif geom["kind"] == "ellipse":
+        _ellipse(pen, geom["box"])
+    else:
+        for poly in geom["polys"]:
+            pen.moveTo(poly[0])
+            for point in poly[1:]:
+                pen.lineTo(point)
+            pen.closePath()
+    page.ops.append("B" if fill[3] and stroke is not None else "f" if fill[3] else "S")
+
+
+# -- Icons and pictures -------------------------------------------------------
+
+_SHAPE_TAGS = {"path", "rect", "circle", "ellipse", "polygon", "polyline"}
+_UNCONVERTIBLE = ("transform", "opacity", "fill-opacity", "style", "mask", "clip-path", "filter", "class")
+
+
+def icon_paths(svg: bytes) -> tuple[tuple[float, ...], str, list[tuple[bytes, bool]]] | None:
+    """(viewBox, colour, [(one-shape SVG, even-odd)]) for an icon the print can
+    draw as paths: filled shapes of one non-white colour and nothing else. None
+    for any other icon, which is printed as the picture it is."""
+    root = ElementTree.fromstring(svg)
+    view = [float(v) for v in re.split(r"[\s,]+", (root.get("viewBox") or "").strip()) if v]
+    if len(view) != 4 or view[2] <= 0 or view[3] <= 0:
+        return None
+    shapes, colours = [], set()
+
+    def walk(el, fill: str, rule: str) -> bool:
+        tag = el.tag.rsplit("}", 1)[-1]
+        if tag not in _SHAPE_TAGS and tag not in ("svg", "g", "title", "desc"):
+            return False
+        if any(el.get(a) is not None for a in _UNCONVERTIBLE) or el.get("stroke", "none") != "none":
+            return False
+        fill, rule = el.get("fill", fill).lower(), el.get("fill-rule", rule)
+        if tag in _SHAPE_TAGS and fill != "none":
+            colours.add("#000000" if fill == "currentcolor" else fill)
+            one = ElementTree.Element("svg")
+            ElementTree.SubElement(one, tag, {k: v for k, v in el.attrib.items()})
+            shapes.append((ElementTree.tostring(one), rule == "evenodd"))
+        return all(walk(child, fill, rule) for child in el)
+
+    if not walk(root, "#000000", "nonzero") or not shapes or len(colours) != 1:
+        return None
+    colour = colours.pop()
+    if not (colour.startswith("#") or colour == "black") or (colour != "black" and _is_white(_parse_color(colour))):
+        return None
+    return tuple(view), colour, shapes
+
+
+def _image(page: _Page, o: dict, cw: int, ch: int, uploaded_files: dict) -> None:
+    opacity = float(o.get("opacity") if o.get("opacity") is not None else 1.0)
+    w, h = _fit_box(float(o.get("width") or 0) * cw / 100.0, float(o.get("height") or 0) * ch / 100.0, cw, ch)
+    if opacity <= 0 or w <= 0 or h <= 0:
+        return
+    x, y = float(o.get("x") or 0) * cw / 100.0, float(o.get("y") or 0) * ch / 100.0
+    turn = _turned(x, y, float(o.get("rotation") or 0.0))
+
+    icon = _ICON_SRC.match(str(o.get("src") or "")) if o.get("source") != "local" else None
+    converted = icon_paths(icon_store.icon_svg(icon[1].lower(), icon[2].lower())) if icon else None
+    if converted:
+        (vx, vy, vw, vh), colour, shapes = converted
+        to_canvas = turn.translate(x, y).scale(w / vw, h / vh).translate(-vx, -vy)
+        page.ink(_parse_color(colour))
+        for svg, even_odd in shapes:
+            SVGPath.fromstring(svg).draw(TransformPen(_PdfPen(page.ops), to_canvas))
+            page.ops.append("f*" if even_odd else "f")
+        return
+
+    path = _resolve_image_path(o, uploaded_files)
+    if not path:
+        raise ValueError(f"A picture in this design has no file to print (label {o.get('label')!r}).")
+    picture = open_source_rgba(path)
+    if opacity < 1.0:
+        picture.putalpha(picture.getchannel("A").point(lambda v: int(v * opacity)))
+    _artwork(page, picture, turn.translate(x, y), w, h)
+
+
+def _artwork(page: _Page, picture, origin: Transform, w: float, h: float) -> None:
+    """An uploaded picture or sticker, `w` x `h` canvas px with its corner at
+    `origin`. The one place a picture is converted: one-ink art on light paper (a
+    logo with its lettering) is traced into paths, anything else goes in as it
+    is. `VECTOR_SOLID_BLACK` traces the rest too, as a solid black shape."""
+    paper = _paper(picture)
+    if solid_black_pictures() or _is_one_ink(picture, paper):
+        width, height, paths = _trace(picture, paper)
+        if paths:
+            page.ink((0, 0, 0, 255))
+            to_canvas = origin.scale(w / width, h / height)
+            for d, dx, dy in paths:
+                parse_path(d, TransformPen(_PdfPen(page.ops), to_canvas.translate(dx, dy)))
+                page.ops.append("f")
+            return
+        if solid_black_pictures():
+            return  # nothing but paper: prints as nothing
+    page.image(picture, origin.translate(0, h).scale(w, -h))
+
+
+def _paper(picture) -> tuple[int, int, int]:
+    """The background colour of a picture: the typical colour round its edge
+    when that is light (a scan on cream paper), else white (also when the edge
+    is see-through)."""
+    small = picture.copy()
+    small.thumbnail((200, 200))
+    w, h = small.size
+    edge = [small.getpixel((x, y)) for x in range(w) for y in (0, h - 1)]
+    edge += [small.getpixel((x, y)) for y in range(h) for x in (0, w - 1)]
+    opaque = [p for p in edge if p[3] >= 128]
+    if len(opaque) < len(edge) / 2:
+        return 255, 255, 255
+    colour = tuple(sorted(p[i] for p in opaque)[len(opaque) // 2] for i in range(3))
+    return colour if sum(colour) / 3 >= 170 else (255, 255, 255)
+
+
+def _is_one_ink(picture, paper: tuple) -> bool:
+    """One dark ink of any colour on paper (black, a blue stamp scan), so
+    tracing it black loses nothing. Every marked pixel must be that ink or a
+    soft edge between it and the paper, and most must be the full ink. Two or
+    more colours, pale inks, greys and photos are not."""
+    small = picture.copy()
+    small.thumbnail((600, 600))
+    marked = []
+    for r, g, b, a in small.getdata():
+        step = (r - paper[0], g - paper[1], b - paper[2])
+        if a >= 128 and max(map(abs, step)) > _PAPER_NOISE:
+            marked.append(step)
+    if not marked:
+        return False
+    # The ink: the typical colour of the half that stands out most.
+    strong = sorted(marked, key=lambda s: max(map(abs, s)), reverse=True)[: len(marked) // 2 + 1]
+    ink = tuple(sorted(s[i] for s in strong)[len(strong) // 2] for i in range(3))
+    colour = tuple(p + d for p, d in zip(paper, ink))
+    if 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2] >= _PALE_FROM:
+        return False
+    length = sum(d * d for d in ink)
+    blends = 0
+    for step in marked:
+        t = sum(p * d for p, d in zip(step, ink)) / length
+        blends += max(abs(p - t * d) for p, d in zip(step, ink)) <= _OFF_INK
+    if blends < 0.9 * len(marked):
+        return False
+    # Line art has half-tones only as the soft edge beside solid ink. A shade
+    # or gradient has them far from any.
+    off = _off_paper(small, paper)
+    solid = off.point(lambda v: 255 if v >= 0.7 * max(map(abs, ink)) else 0)
+    loose = ImageChops.subtract(
+        off.point(lambda v: 255 if v > _PAPER_NOISE else 0), solid.filter(ImageFilter.MaxFilter(5)))
+    return loose.histogram()[255] <= 0.15 * len(marked)
+
+
+def _off_paper(picture, paper: tuple):
+    """Per pixel, how far it is from the paper colour (its furthest channel);
+    see-through pixels count as paper."""
+    rgb = picture.convert("RGB")
+    r, g, b = ImageChops.difference(rgb, Image.new("RGB", rgb.size, paper)).split()
+    off = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    seen = picture.getchannel("A").point(lambda v: 255 if v >= 128 else 0)
+    return ImageChops.multiply(off, seen)
+
+
+def _trace(picture, paper: tuple) -> tuple[int, int, list[tuple[str, float, float]]]:
+    """(width, height, [(path data, x, y)]) of the picture's ink: every
+    visible pixel that is clearly not the paper colour."""
+    low, high = _TRACE_PX
+    long_side = max(picture.size)
+    scale = min(high, max(low, long_side)) / long_side
+    size = (max(1, round(picture.width * scale)), max(1, round(picture.height * scale)))
+    big = picture.resize(size, Image.Resampling.LANCZOS)
+    # A slight blur before the cut takes the stair steps off hard-edged art.
+    soft = big.filter(ImageFilter.GaussianBlur(max(0.6, scale * 0.45)))
+    soft.putalpha(big.getchannel("A"))
+    ink = _off_paper(soft, paper).point(lambda v: 255 if v > _OFF_PAPER else 0)
+    if not ink.getbbox():
+        return size[0], size[1], []
+    flat = ImageChops.invert(ink).convert("RGBA")
+    svg = vtracer.convert_pixels(flat.tobytes(), size[0], size[1], vtracer.Config(clustering="bw"))
+    paths = []
+    for el in ElementTree.fromstring(svg.encode()).iter():
+        if el.tag.rsplit("}", 1)[-1] != "path":
+            continue
+        moved = re.match(r"translate\(([-\d.]+)[ ,]+([-\d.]+)\)", el.get("transform") or "")
+        paths.append((el.get("d") or "", float(moved[1]) if moved else 0.0, float(moved[2]) if moved else 0.0))
+    return size[0], size[1], paths
+
+
+# -- The file -----------------------------------------------------------------
+
+def _points_per_px(canvas: dict) -> float:
+    """PDF points per canvas pixel, from the layout's millimetres when it has them."""
+    if canvas.get("widthMm"):
+        return float(canvas["widthMm"]) / float(canvas["width"]) * 72.0 / 25.4
+    return 72.0 / float(canvas.get("dpi") or 300)
+
+
+def _pdf(page: _Page, width: float, height: float, to_page: str) -> bytes:
+    content = zlib.compress("\n".join([f"q {to_page} cm", *page.ops, "Q"]).encode("ascii"))
+    objects: list[bytes] = []
+
+    def stream(head: str, data: bytes) -> bytes:
+        return f"<< {head} /Filter /FlateDecode /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream"
+
+    # 1 catalog, 2 pages, 3 page, 4 content, then each picture and its alpha.
+    names = " ".join(f"/Im{i} {5 + 2 * i} 0 R" for i in range(len(page.images)))
+    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
+    objects.append(b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+    objects.append((
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width:.3f} {height:.3f}] "
+        f"/Contents 4 0 R /Resources << /XObject << {names} >> >> >>"
+    ).encode())
+    objects.append(stream("", content))
+    for i, (w, h, space, colour, alpha) in enumerate(page.images):
+        head = f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /BitsPerComponent 8"
+        objects.append(stream(f"{head} /ColorSpace /{space} /SMask {6 + 2 * i} 0 R", colour))
+        objects.append(stream(f"{head} /ColorSpace /DeviceGray", alpha))
+
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(out.tell())
+        out.write(f"{number} 0 obj\n".encode() + body + b"\nendobj\n")
+    xref = out.tell()
+    out.write(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
+    out.write("".join(f"{o:010d} 00000 n \n" for o in offsets).encode())
+    out.write(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return out.getvalue()
+
+
+def render_vector_pdf(
+    canvas: dict, overlays: list | None, uploaded_files: dict | None = None, print_box: tuple | None = None,
+    colour_rule=black_ink,
+) -> bytes:
+    """One canvas's print file. `print_box` (l, t, r, b in canvas px) is the
+    layout's bleed area when it prints only that; None prints the whole canvas.
+    `colour_rule` maps a design colour (r, g, b, a) to the (r, g, b) it prints."""
+    cw, ch = canvas["width"], canvas["height"]
+    page = _Page(colour_rule)
+    for o in overlays or []:
+        kind = o.get("type")
+        if kind == "text":
+            _text(page, o, cw, ch)
+        elif kind == "shape":
+            _shape(page, o, cw, ch)
+        elif kind == "image":
+            _image(page, o, cw, ch, uploaded_files or {})
+        else:
+            raise ValueError(f"Unknown item in this design: {kind!r}.")
+    if not page.inked:
+        raise ValueError("This design has nothing to print.")
+
+    scale = _points_per_px(canvas)
+    left, top, right, bottom = print_box or (0, 0, cw, ch)
+    height = (bottom - top) * scale
+    to_page = f"{scale:.6f} 0 0 {-scale:.6f} {-left * scale:.3f} {top * scale + height:.3f}"
+    return _pdf(page, (right - left) * scale, height, to_page)

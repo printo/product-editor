@@ -66,6 +66,7 @@ export interface LayoutConfig {
   printSheet?: PrintSheet;
   frameCaptionsEnabled?: boolean;
   orientationRotatable?: boolean;
+  vectorOutput?: boolean;
 }
 
 /** The "Print file" choice as the form holds it. */
@@ -254,6 +255,8 @@ export interface LayoutFormState {
   tagKeys: string[];
   frameCaptionsEnabled: boolean;
   orientationRotatable: boolean;
+  /** Undefined until a layout has it or ops tick it, so other saves are unchanged. */
+  vectorOutput?: boolean;
   surfaces: SurfaceEditorState[];
   widthMm: number;
   heightMm: number;
@@ -291,6 +294,7 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
       tagKeys: s.tagKeys,
       frameCaptionsEnabled: s.frameCaptionsEnabled,
       orientationRotatable: s.orientationRotatable,
+      vectorOutput: s.vectorOutput,
       surfaces: surfacesData,
     };
 
@@ -318,6 +322,7 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
       printSheet: printSheetJson(s.printSheet),
       frameCaptionsEnabled: s.frameCaptionsEnabled,
       orientationRotatable: s.orientationRotatable,
+      vectorOutput: s.vectorOutput,
     };
 
     if (s.frameMask.file) formData.append('frame_mask', s.frameMask.file);

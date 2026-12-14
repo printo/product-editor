@@ -86,6 +86,7 @@ export default function LayoutCreatorPage() {
     heightMm,
     frameCaptionsEnabled,
     orientationRotatable,
+    vectorOutput,
     frames,
     frameMask,
     printSheet,
@@ -176,7 +177,7 @@ export default function LayoutCreatorPage() {
     }
 
     const formData = buildLayoutFormData({
-      layoutId, layoutName, layoutType, tagKeys, frameCaptionsEnabled, orientationRotatable,
+      layoutId, layoutName, layoutType, tagKeys, frameCaptionsEnabled, orientationRotatable, vectorOutput,
       surfaces, widthMm, heightMm, dpi, frames, frameMask, printSheet,
     });
 

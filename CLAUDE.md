@@ -754,6 +754,18 @@ What a generic layout prints is its **print sheet** (`services/print_sheet.py`; 
 - Deferred, by decision 2026-10-26: multi-print areas / split canvas (several files per surface, one photo across windows), tilted frames, more than two slots, calendar/book sheets. The blurred wrap of ONE print area is built (above); a set of panels cut from one photo is not. Don't say "windows + bleed" in UI text or docs: say "bleed area". The layout cards draw the bleed area as one rose dashed rectangle only when the layout prints it (a second, green rectangle for the visible area was tried and found confusing).
 - Pinned by `services/tests/test_print_sheet.py` (real engine, pixel-checked), `test_layout_orientation.py`, `test_mask_uploads.py`, `lib/__tests__/print-sheet.test.ts`, `mask-slots.test.ts`, `components/__tests__/LayoutSVG.test.tsx`.
 
+## Vector print layouts
+
+A generic layout with top-level `vectorOutput: true` (ticked in the Print file box) prints a **vector PDF** (`services/vector_print.py`; `render_vector_pdf` is the one way in). The first use is rubber stamps; it is not meant to be stamp-only. No photo is needed: the editor starts every side on a blank card (`useVectorCards.ts`), hides Fit / Cover, Blur, the card's photo actions, the BG tab and the main photo, and the server forces `export_format='pdf'`, snapshots `render_state['vector']`, skips the quantity rules and refuses an empty design. `GenerateLayoutView` refuses such a layout.
+
+- **In the file:** text as outlines (uharfbuzz + fontTools, one shaping run per script, so "Dr. " + Hindi comes out right), shapes as paths, single-colour fill-only icons as paths. All black, except white. Background and paper colours are not written. The mock is the ordinary raster preview in the customer's colours.
+- **Art in one dark ink on light paper** (black, or a blue stamp scan; white or cream paper, its colour read round the edge) prints black, traced into paths with `vtracer`: shapes, not editable text, only as sharp as the upload.
+- **Everything else** (multi-coloured, pale or stroked icons, pictures with two or more colours or a pale one, photos) is embedded as the picture it is. **`VECTOR_SOLID_BLACK=1`** (worker env, default off; Kannan wants it on about a week after release) traces their visible non-white pixels as solid black.
+- **Nothing is skipped:** an item the file cannot draw fails the job, unlike the raster print.
+- A save that does not send `vectorOutput` keeps the stored value.
+- **Future colour work (screen printing, T-shirts; not built).** Keep one generator: a `colour_rule` for paths, colour tracing in `_artwork` (vtracer has `max_colors` / `palette`) for uploads and gradients, and a per-layout colour limit beside `vectorOutput` (absent = one black ink, as now). The editor and mock must then show the converted colours, not the customer's. Embroidery machines need stitch files, which this does not produce.
+- Not done: SVG output, mirroring (the operator does it), a font with letters of two Indian scripts (as in the raster print). Not checked: CorelDRAW, Illustrator or a real stamp; overlapping glyph outlines (Inter's "ft") may matter to an engraver. Pinned by `services/tests/test_vector_print.py` and `api/tests/test_vector_layout.py`.
+
 ## Storage
 
 | Resource | Location | Endpoint | Editable by |
@@ -992,6 +1004,7 @@ Replaced Sentry on 2026-11-21 (the browser half had never been switched on; the 
 | `MAX_IMAGE_DIMENSION_PX` | `16384` | Max image side at upload; total pixels capped by the 500 MP ceiling |
 | `MAX_PHOTO_MEGAPIXELS` | `200` | Max total pixels of a customer JPEG at upload; covers 200 MP phone modes. A JPEG over 60 MP is decoded at reduced size at render time (`open_source_rgba(fit_to=…)`, never below the 2× zoomed frame the smart downscale keeps; peak memory for 200 MP measured 1.7 GB → 0.5 GB), so the print for such a photo differs from a full decode by well under one level on average |
 | `MAX_NON_JPEG_MEGAPIXELS` | `100` | Same for any other format (PNG, TIFF, WebP, GIF), which is decoded whole at render time |
+| `VECTOR_SOLID_BLACK` | `0` | Vector layouts: `1` also prints embedded pictures solid black (see Vector print layouts) |
 | `MAX_LAYOUT_MEGAPIXELS` | `70` | Largest canvas a layout may be saved with (width x height in print pixels, in millions); over it the layout save answers 400. Raise it only together with the worker's memory; `0` switches the check off, and an empty or unreadable value means 70 |
 | `API_RATE_LIMIT_PER_MINUTE` | `200` | Requests one client address may make to the API in a minute before it is answered 429 (`RateLimitMiddleware`; uploads, photo previews, render-status polls, downloads, health, icons and the `orientation/` photo checks are not counted; the checks have their own cap, `ORIENTATION_DETECT_PER_MINUTE`, per key and order). **Prod runs the default: leave it unset there.** It can only be raised, to 10,000 at most; a stack the browser suite runs against needs `2000` (see Editor smoke suite). Anything but a whole number from 200 to 10,000 means 200, and a value that is not the default is logged as a warning at start-up |
 | `DB_CONN_MAX_AGE` | `600` | `0` if PgBouncer is in front |

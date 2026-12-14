@@ -75,6 +75,7 @@ export function LayoutEditorModal({
     lengthStep,
     maskWarning,
     orientationRotatable,
+    vectorOutput,
     padding,
     printSheet,
     readLength,
@@ -93,6 +94,7 @@ export function LayoutEditorModal({
     changeLayoutName,
     setLayoutType,
     setOrientationRotatable,
+    setVectorOutput,
     setPadding,
     setPrintSheet,
     setRows,
@@ -664,6 +666,22 @@ export function LayoutEditorModal({
                         No print area on this side has a Bleed yet, so there is nothing to blur.
                       </span>
                     )}
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    checked={!!vectorOutput}
+                    onChange={e => setVectorOutput(e.target.checked)}
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-slate-700">Vector file (PDF)</span>
+                    <span className="block text-[10px] text-slate-500">
+                      The print file is a PDF of outlines in one ink: text and shapes print solid black, white stays
+                      white, and the background colour does not print. For rubber stamps and other one-colour work. Customers start on a blank design and need no photo. The
+                      preview keeps their colours. Applies to every side.
+                    </span>
                   </span>
                 </label>
               </div>

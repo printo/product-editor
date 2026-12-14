@@ -259,7 +259,7 @@ export function useServerRender({
         }
       }
 
-      if (allFiles.length === 0) {
+      if (allFiles.length === 0 && !layout?.vectorOutput) {
         setError('No files to upload for server render.');
         return;
       }

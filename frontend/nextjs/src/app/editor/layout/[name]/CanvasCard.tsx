@@ -40,6 +40,8 @@ const QUICK_ROW_CLASS = 'flex flex-wrap justify-end gap-1.5 px-2 py-2 [--touch-h
 
 /** What every card needs from the page: drag and pan, the quick actions, tap-to-swap. */
 export type CardProps = {
+  /** A vector layout: its cards hold no photo, so they have no photo actions. */
+  vector?: boolean;
   layout: { canvas?: { width?: number; height?: number }; frames?: unknown[]; printSheet?: unknown };
   dragOverIdx: CardTarget;
   setDragOverIdx: Dispatch<SetStateAction<CardTarget>>;
@@ -137,7 +139,7 @@ export function SurfaceCard({
   surface, sideCount, dragOverIdx, setDragOverIdx, repositionMode, handleDragStart, handleDragOver, handleDrop, openEditor,
   handleCardClick, handlePanStart, handlePanMove, handlePanEnd, requestReplacePhoto, lowDpiByCard, unprintableByCard,
   handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur, swapSource, setSwapSource, handleQuickDelete,
-  restoredPhotoStatus, retryRestoredPhotos, openingCard,
+  restoredPhotoStatus, retryRestoredPhotos, openingCard, vector,
 }: CardProps & { surface: SurfaceState; sideCount: number }) {
     const restoreProps = { restoredPhotoStatus, retryRestoredPhotos, openingCard };
     const [previewRef, railBelow] = useQuickRailBelow();
@@ -329,9 +331,9 @@ export function SurfaceCard({
               </div>
             ))}
 
-            {!railBelow && !isEmpty && rail}
+            {!railBelow && !isEmpty && !vector && rail}
           </div>
-          {railBelow && !isEmpty && rail}
+          {railBelow && !isEmpty && !vector && rail}
           <div className="px-3 py-2 flex items-center justify-between bg-white border-t border-slate-50">
             <span className="text-[10px] font-bold text-slate-500">{surface.def.canvas?.widthMm}×{surface.def.canvas?.heightMm}mm</span>
           </div>
@@ -345,7 +347,7 @@ export function CanvasCard({
   canvas, idx, cardCount, layout, dragOverIdx, setDragOverIdx, repositionMode, handleDragStart, handleDragOver, handleDrop,
   openEditor, handleCardClick, handlePanStart, handlePanMove, handlePanEnd, requestReplacePhoto, lowDpiByCard, unprintableByCard,
   handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur, swapSource, setSwapSource, handleQuickDelete,
-  restoredPhotoStatus, retryRestoredPhotos, openingCard,
+  restoredPhotoStatus, retryRestoredPhotos, openingCard, vector,
   title, subtitle, children,
 }: CardProps & {
   canvas: CanvasItem;
@@ -567,9 +569,9 @@ export function CanvasCard({
           </div>
         ))}
 
-        {!railBelow && rail}
+        {!railBelow && !vector && rail}
       </div>
-      {railBelow && rail}
+      {railBelow && !vector && rail}
     </div>
   </div>
   );
