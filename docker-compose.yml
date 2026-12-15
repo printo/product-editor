@@ -269,9 +269,10 @@ services:
   #
   # Scale horizontally under load:
   #   docker compose up --scale celery-worker-standard=4
-  # Concurrency: auto-detected from CPU count per replica — 2 render slots on
-  # the 2-core prod box. Set CELERY_CONCURRENCY in .env to cap it.
-  # Memory: 2 GB per replica — safe for large multi-image Pillow compositing.
+  # Concurrency: auto-detected from CPU count per replica (4 render slots on
+  # the 4-core prod box). Set CELERY_CONCURRENCY in .env to cap it.
+  # Memory: CELERY_MEM_LIMIT, set at each deploy from the host's RAM by
+  # scripts/compute-mem-limits.sh (4.2 GiB on the 11.7 GB prod box); 2G is the floor.
   celery-worker-standard:
     build:
       context: .
