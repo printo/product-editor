@@ -635,7 +635,7 @@ export default function LayoutEditorPage() {
         sidesNotice={sidesNotice} onDismissSidesNotice={dismissSidesNotice}
         colorWarning={colorWarning} setColorWarning={setColorWarning}
         unsupportedWarning={unsupportedWarning} setUnsupportedWarning={setUnsupportedWarning}
-        qtyUnder={qtyUnder} setQtyUnder={setQtyUnder} headerHeight={headerHeight} toolbarHeight={toolbarHeight}
+        qtyUnder={showEmbedDisclaimer || showDownloadModal || showImpositionModal || showTemplatePicker ? null : qtyUnder} setQtyUnder={setQtyUnder} headerHeight={headerHeight} toolbarHeight={toolbarHeight}
         setShowAutoFillPicker={setShowAutoFillPicker} setPickerSelected={setPickerSelected} uploadInputRef={uploadInputRef}
       />
 
