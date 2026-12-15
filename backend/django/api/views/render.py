@@ -34,14 +34,28 @@ def _refuse_vector_design(canvases):
     in the preview and leave it out of the print."""
     try:
         if any(f.get('upload_id') for c in canvases for f in c.get('frames', [])):
-            return 'This product takes no main photo. Add the picture from Uploads instead.'
+            return 'This design holds a photo in its main photo area, which this product cannot print. Start a new design and add any picture from Uploads.'
         sides = [c.get('overlays') or [] for c in canvases]
         for overlays in sides:
             check_overlays(overlays)
         if not any(inks_something(overlays) for overlays in sides):
             return 'There is nothing to print yet. Add text or a shape that is not white.'
-    except (AttributeError, TypeError, ValueError):
+    except (AttributeError, TypeError, ValueError, ArithmeticError):
         return 'This design could not be read.'
+    return None
+
+
+def _refuse_missing_pictures(canvases, api_key):
+    """A picture in a vector design must still be on our server, as a late
+    failure in the worker would reach the customer only after they submitted."""
+    wanted = {o['fileId'] for c in canvases for o in (c.get('overlays') or []) if o.get('type') == 'image'}
+    if not wanted:
+        return None
+    held = set(UploadedFile.objects.filter(
+        api_key=api_key, upload_session_id__in=wanted, is_deleted=False,
+    ).values_list('upload_session_id', flat=True))
+    if wanted - {str(h) for h in held}:
+        return 'A picture in your design is no longer available. Please add it again.'
     return None
 
 
@@ -730,7 +744,7 @@ class EditorRenderView(APIView):
         if vector:
             export_format = 'pdf'
             order_qty = None
-            refusal = _refuse_vector_design(canvases_payload)
+            refusal = _refuse_vector_design(canvases_payload) or _refuse_missing_pictures(canvases_payload, request.user.api_key)
             if refusal:
                 return Response({'detail': refusal}, status=status.HTTP_400_BAD_REQUEST)
         refused = (

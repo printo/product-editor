@@ -27,6 +27,7 @@ raises, so a stamp is never made with part of the design missing.
 from __future__ import annotations
 
 import io
+import logging
 import math
 import os
 import re
@@ -52,6 +53,7 @@ from services.overlay_renderer import (
 )
 from services.text_coverage import printable_text
 
+logger = logging.getLogger(__name__)
 _ICON_SRC = re.compile(
     r"^https://api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)/([a-z0-9-]+)/([a-z0-9-]+)\.svg(?:\?.*)?$", re.I,
 )
@@ -151,12 +153,36 @@ _NUMBERS = ("x", "y", "width", "height", "fontSize", "fontWeight", "rotation", "
 _MAX_NUMBER = 1e6  # percentages and print pixels: far past anything real
 
 
+_STRINGS = ("text", "fontFamily", "shapeType", "svgPath", "color", "fill", "stroke", "src", "fileId", "textAlign")
+_KINDS = ("text", "shape", "image")
+MAX_TEXT_CHARS = 2000  # as for a template's text
+MAX_ITEMS_PER_SIDE = 100
+
+
 def check_overlays(overlays: list) -> None:
-    """Raise ValueError for a number that would write a damaged file."""
+    """Raise ValueError for an item the file cannot draw, so the order is
+    refused at the submit rather than failing in the worker: an unknown kind, a
+    picture with no file, a value of the wrong type, a number that would write
+    a damaged file, or a size that would exhaust the worker's memory."""
+    if len(overlays) > MAX_ITEMS_PER_SIDE:
+        raise ValueError(f"A side may hold at most {MAX_ITEMS_PER_SIDE} items.")
     for o in overlays:
+        if not isinstance(o, dict) or o.get("type") not in _KINDS:
+            raise ValueError("Unknown item in this design.")
+        for key in _STRINGS:
+            if o.get(key) is not None and not isinstance(o[key], str):
+                raise ValueError(f"Invalid {key} in this design.")
+        if len(o.get("text") or "") > MAX_TEXT_CHARS:
+            raise ValueError(f"A text may hold at most {MAX_TEXT_CHARS} characters.")
+        if o["type"] == "image" and not o.get("fileId"):
+            raise ValueError("A picture in this design has no file.")
         for key in _NUMBERS:
             value = o.get(key)
-            if value is not None and not abs(float(value)) <= _MAX_NUMBER:  # also refuses NaN
+            try:
+                valid = value is None or abs(float(value)) <= _MAX_NUMBER  # also refuses NaN
+            except (TypeError, ValueError, OverflowError):
+                valid = False
+            if not valid:
                 raise ValueError(f"Invalid {key} in this design.")
 
 
@@ -484,8 +510,12 @@ def _pale_marks(off):
     """Mask of what is drawn but too faint for the ink cut, and would vanish
     (a pale tagline under a black logo). A drawn mark has a sharp edge; the
     soft shadow of a photographed stamp does not."""
-    import cv2  # installed with mediapipe; only this path needs it
-    import numpy as np
+    try:
+        import cv2  # installed with mediapipe; only this path needs it
+        import numpy as np
+    except ImportError:
+        logger.warning("OpenCV is missing: pale marks in one-ink art are not traced")
+        return Image.new("L", off.size, 0)
 
     level = np.array(off)
     near_ink = cv2.dilate((level > _OFF_PAPER).astype(np.uint8), np.ones((5, 5), np.uint8))

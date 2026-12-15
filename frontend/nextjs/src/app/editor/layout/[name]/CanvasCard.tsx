@@ -454,7 +454,7 @@ export function CanvasCard({
           repeated per card. */}
       <div className="px-1 py-1.5 flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight truncate">
-          {title ?? `Image ${idx + 1}`}
+          {title ?? (vector ? (cardCount === 1 ? 'Your design' : `Design ${idx + 1}`) : `Image ${idx + 1}`)}
         </h3>
         {subtitle && (
           <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-slate-500">{subtitle}</span>

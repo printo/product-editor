@@ -18,6 +18,12 @@ from PIL import Image, ImageDraw, ImageFilter
 from services import icon_store
 from services.vector_print import _Font, _runs, icon_paths, inks_something, render_vector_pdf
 
+try:
+    import cv2  # noqa: F401
+    HAS_CV2 = True
+except ImportError:  # the CI image has no mediapipe, and with it no OpenCV
+    HAS_CV2 = False
+
 CANVAS = {"width": 600, "height": 300, "widthMm": 50.8, "heightMm": 25.4}
 
 
@@ -58,6 +64,23 @@ def test_what_inks_a_page():
         render_vector_pdf(CANVAS, overlays)  # a blank side is a blank page, not a failure
 
 
+def test_items_the_file_cannot_draw_are_refused_up_front():
+    from services.vector_print import MAX_ITEMS_PER_SIDE, MAX_TEXT_CHARS, check_overlays
+
+    picture = {"type": "image", "fileId": "u"}
+    bad = [
+        [{"type": "sticker"}], [{"type": "image"}], [{**_text("A"), "text": ["A"]}], [{**_text("A"), "svgPath": 5}],
+        [{**_text("A"), "fontSize": 10 ** 400}], [_text("x" * (MAX_TEXT_CHARS + 1))], [_text("A")] * (MAX_ITEMS_PER_SIDE + 1),
+    ]
+    for overlays in bad:
+        try:
+            check_overlays(overlays)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {str(overlays)[:60]}")
+    check_overlays([_text("x" * MAX_TEXT_CHARS), picture, {"type": "shape"}])
+
+
 def test_impossible_numbers_are_refused():
     for bad in ({"x": 1e308}, {"rotation": "nan"}, {"fontSize": float("inf")}):
         try:
@@ -68,6 +91,8 @@ def test_impossible_numbers_are_refused():
 
 
 def test_a_pale_mark_is_traced_but_a_soft_shadow_is_not():
+    if not HAS_CV2:
+        return print('skipped: OpenCV is not installed')
     from services.vector_print import _OFF_PAPER, _trace
 
     def lowest(image) -> float:

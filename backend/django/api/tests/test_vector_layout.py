@@ -88,6 +88,15 @@ class VectorLayoutTest(APITestCase):
         for overlay in ({"type": "text", "text": "a", "color": "#ffffff"}, {"type": "text", "text": "a", "x": "nan"}):
             self.assertEqual(self._submit([overlay]).status_code, 400, overlay)
 
+    def test_bad_items_are_refused_at_the_submit_not_in_the_worker(self):
+        self._save(vectorOutput=True)
+        text = {"type": "text", "text": "a"}
+        for bad in (
+            {"type": "sticker"}, {"type": "image", "fileId": "0f8fad5b-d9cb-469f-a165-70867728950e"},
+            {**text, "fontSize": 10 ** 400}, {**text, "text": "word " * 100_000}, {"type": "shape", "svgPath": 5},
+        ):
+            self.assertEqual(self._submit([text, bad]).status_code, 400, str(bad)[:50])
+
     def test_one_blank_side_still_prints(self):
         self._save(vectorOutput=True)
         side = {"surface_key": "canvas", "frames": [{"frame_index": 0, "upload_id": None}]}
