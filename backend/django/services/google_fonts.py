@@ -90,7 +90,7 @@ def get_overlay_font(
     """
     name = _fetched_family(family)
     if name is None:
-        return get_font(size_px, weight=weight)
+        return get_font(size_px, weight=weight, shaped=shaped)
     weight = _snap_weight(weight)
     size_px = max(1, int(size_px))
 

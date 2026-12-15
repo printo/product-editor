@@ -42,7 +42,7 @@ type Props = {
   embedToken: string | null;
   orderId: string;
   parentOrigin: string;
-  layout: { name?: string; displayName?: string; printSheet?: unknown } | null;
+  layout: { name?: string; displayName?: string; printSheet?: unknown; vectorOutput?: boolean } | null;
   layoutName: string;
   files: File[];
   surfaceStates: SurfaceState[];
@@ -247,18 +247,19 @@ export function EditorToolbar({
         )}
         </div>
         <div className="flex items-center justify-center flex-nowrap gap-1 md:gap-3 w-full md:w-auto md:shrink-0 md:ml-auto">
-          <div className="flex items-center bg-slate-100/80 p-1 rounded-lg border border-slate-200/50 shrink-0">
+          {/* Fit / Cover and Blur are about photos; a vector layout takes none. */}
+          {!layout?.vectorOutput && <div className="flex items-center bg-slate-100/80 p-1 rounded-lg border border-slate-200/50 shrink-0">
             {(['contain', 'cover'] as FitMode[]).map(mode => (
               <button key={mode} disabled={isProcessing} onClick={() => { if (mode !== globalFitMode) { fitModeUserToggledRef.current = true; setGlobalFitMode(mode); } }} className={clsx('touch-hit [--touch-hit:-9px_0px] px-2 md:px-3 py-1.5 text-[9px] md:text-[10px] font-black rounded-lg transition-all uppercase disabled:opacity-50 disabled:cursor-not-allowed', globalFitMode === mode ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500')}>{mode === 'contain' ? 'Fit' : 'Cover'}</button>
             ))}
-          </div>
+          </div>}
           {/* Both whole-design toggles rewrite every card, so they wait while
               photos are still being processed: a click mid-processing raced
               the card builder and left some cards blurred and some not. */}
           {/* No Blur Effect on a product printed on a transparent background:
               nothing is filled in behind a photo there. On a front/back
               product it stays while any side still prints on white. */}
-          {!everySideSeeThrough(layout, surfaceStates) && (
+          {!layout?.vectorOutput && !everySideSeeThrough(layout, surfaceStates) && (
           <button
             disabled={isProcessing}
             onClick={() => { blurFillUserToggledRef.current = true; setGlobalBlurFill(v => !v); }}
@@ -314,11 +315,11 @@ export function EditorToolbar({
           </button>
           */}
           {embedToken ? (
-            <button onClick={() => { setDisclaimerChecked(false); setShowEmbedDisclaimer(true); }} disabled={isDownloading || (files.length === 0 && !surfaceStates.some(s => s.files.length > 0))} aria-label="Save and continue" className="flex items-center justify-center gap-2 text-[11px] font-black text-white bg-indigo-600 p-2.5 md:px-5 md:py-2.5 rounded-lg hover:bg-indigo-700 transition-all uppercase tracking-widest shrink-0 whitespace-nowrap">
+            <button onClick={() => { setDisclaimerChecked(false); setShowEmbedDisclaimer(true); }} disabled={isDownloading || (!layout?.vectorOutput && files.length === 0 && !surfaceStates.some(s => s.files.length > 0))} aria-label="Save and continue" className="flex items-center justify-center gap-2 text-[11px] font-black text-white bg-indigo-600 p-2.5 md:px-5 md:py-2.5 rounded-lg hover:bg-indigo-700 transition-all uppercase tracking-widest shrink-0 whitespace-nowrap">
               {isDownloading ? <Loader2 className="w-4 h-4 md:w-3.5 md:h-3.5 animate-spin" /> : <SendHorizonal className="w-4 h-4 md:w-3.5 md:h-3.5" />} <span className="hidden md:inline">Save &amp; Continue</span>
             </button>
           ) : (
-            <button onClick={() => { setDisclaimerChecked(false); setShowDownloadModal(true); }} disabled={files.length === 0 && !surfaceStates.some(s => s.files.length > 0)} aria-label="Download" className="flex items-center justify-center gap-1 md:gap-2 text-[9px] md:text-[11px] font-black text-white bg-slate-900 px-2.5 md:px-5 py-2.5 rounded-lg hover:bg-slate-800 transition-all uppercase tracking-tight md:tracking-widest shrink-0">
+            <button onClick={() => { setDisclaimerChecked(false); setShowDownloadModal(true); }} disabled={!layout?.vectorOutput && files.length === 0 && !surfaceStates.some(s => s.files.length > 0)} aria-label="Download" className="flex items-center justify-center gap-1 md:gap-2 text-[9px] md:text-[11px] font-black text-white bg-slate-900 px-2.5 md:px-5 py-2.5 rounded-lg hover:bg-slate-800 transition-all uppercase tracking-tight md:tracking-widest shrink-0">
               <Download className="w-3.5 h-3.5 md:w-3.5 md:h-3.5 shrink-0" /> <span className="whitespace-nowrap">Download</span>
             </button>
           )}

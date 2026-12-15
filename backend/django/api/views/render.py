@@ -16,6 +16,7 @@ from services.layout_orientation import apply_orientation
 from services.print_sheet import any_transparent_background
 from services.order_qty import calendar_qty_summary, count_placed_photos, qty_summary, qty_violation
 from services.restore_manifest import normalise_restore_payload
+from services.vector_print import check_overlays, inks_something, is_vector_layout
 from ..permissions import IsAuthenticatedWithAPIKey, CanGenerateLayouts
 from ..authentication import APIKeyUser
 from ..validators import validate_image_files
@@ -25,6 +26,40 @@ from .layouts import _read_layout_def
 from ._common import is_safe_layout_name
 
 logger = logging.getLogger(__name__)
+
+
+def _refuse_vector_design(canvases):
+    """Why a vector design cannot be taken, or None. Its print file holds the
+    items typed and added, never a print area's photo: taking one would show it
+    in the preview and leave it out of the print."""
+    try:
+        if any(f.get('upload_id') for c in canvases for f in c.get('frames', [])):
+            return 'This design holds a photo in its main photo area, which this product cannot print. Start a new design and add any picture from Uploads.'
+        sides = [c.get('overlays') or [] for c in canvases]
+        for overlays in sides:
+            try:
+                check_overlays(overlays)
+            except ValueError as exc:
+                return str(exc)  # written for the customer to read
+        if not any(inks_something(overlays) for overlays in sides):
+            return 'There is nothing to print yet. Add text or a shape that is not white.'
+    except (AttributeError, TypeError, ValueError, ArithmeticError):
+        return 'This design could not be read.'
+    return None
+
+
+def _refuse_missing_pictures(canvases, api_key):
+    """A picture in a vector design must still be on our server, as a late
+    failure in the worker would reach the customer only after they submitted."""
+    wanted = {o['fileId'] for c in canvases for o in (c.get('overlays') or []) if o.get('type') == 'image'}
+    if not wanted:
+        return None
+    held = set(UploadedFile.objects.filter(
+        api_key=api_key, upload_session_id__in=wanted, is_deleted=False,
+    ).values_list('upload_session_id', flat=True))
+    if wanted - {str(h) for h in held}:
+        return 'A picture in your design is no longer available. Please add it again.'
+    return None
 
 
 def _refuse_unprintable_layout(layout_name, layout_def, order_id):
@@ -206,6 +241,11 @@ class GenerateLayoutView(APIView):
             )
             if refused is not None:
                 return refused
+            if is_vector_layout(direct_layout_def):
+                return Response(
+                    {"detail": "This layout prints a vector file and is designed in the editor; it takes no photos."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
             api_key = None
             if isinstance(request.user, APIKeyUser):
@@ -701,9 +741,18 @@ class EditorRenderView(APIView):
         # so the webhook carries the same qty_summary shape for them too.
         placed = count_placed_photos(canvases_payload)
         layout_def = _read_layout_def(layout_name)
+        # A vector layout prints what the customer typed and drew; it needs
+        # no photo, has no photo quantity, and its print file is always a PDF.
+        vector = is_vector_layout(layout_def)
+        if vector:
+            export_format = 'pdf'
+            order_qty = None
+            refusal = _refuse_vector_design(canvases_payload) or _refuse_missing_pictures(canvases_payload, request.user.api_key)
+            if refusal:
+                return Response({'detail': refusal}, status=status.HTTP_400_BAD_REQUEST)
         refused = (
             _refuse_unprintable_layout(layout_name, layout_def, order_id)
-            or _refuse_pdf_on_transparent(layout_def, export_format)
+            or (None if vector else _refuse_pdf_on_transparent(layout_def, export_format))
         )
         if refused is not None:
             return refused
@@ -751,7 +800,7 @@ class EditorRenderView(APIView):
                 if uid:
                     all_upload_ids.append(uid)
 
-        if not all_upload_ids:
+        if not all_upload_ids and not vector:
             return Response({'detail': 'No upload_id values found in canvases[].frames.'}, status=status.HTTP_400_BAD_REQUEST)
 
         uploaded_qs = UploadedFile.objects.filter(
@@ -800,6 +849,9 @@ class EditorRenderView(APIView):
             'qty_summary': order_qty_summary,
             'orientation': orientation_report,
         }
+        if vector:
+            # Snapshotted so a later change to the layout cannot alter this job.
+            render_state['vector'] = True
         # What a later restore needs: the design as the editor holds it right
         # now, and which browser file id each upload goes by in it. It rides
         # the uploads archive, so it is kept only when that archive is wanted.

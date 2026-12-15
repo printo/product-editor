@@ -40,6 +40,8 @@ const QUICK_ROW_CLASS = 'flex flex-wrap justify-end gap-1.5 px-2 py-2 [--touch-h
 
 /** What every card needs from the page: drag and pan, the quick actions, tap-to-swap. */
 export type CardProps = {
+  /** A vector layout: its cards hold no photo, so they have no photo actions. */
+  vector?: boolean;
   layout: { canvas?: { width?: number; height?: number }; frames?: unknown[]; printSheet?: unknown };
   dragOverIdx: CardTarget;
   setDragOverIdx: Dispatch<SetStateAction<CardTarget>>;
@@ -137,7 +139,7 @@ export function SurfaceCard({
   surface, sideCount, dragOverIdx, setDragOverIdx, repositionMode, handleDragStart, handleDragOver, handleDrop, openEditor,
   handleCardClick, handlePanStart, handlePanMove, handlePanEnd, requestReplacePhoto, lowDpiByCard, unprintableByCard,
   handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur, swapSource, setSwapSource, handleQuickDelete,
-  restoredPhotoStatus, retryRestoredPhotos, openingCard,
+  restoredPhotoStatus, retryRestoredPhotos, openingCard, vector,
 }: CardProps & { surface: SurfaceState; sideCount: number }) {
     const restoreProps = { restoredPhotoStatus, retryRestoredPhotos, openingCard };
     const [previewRef, railBelow] = useQuickRailBelow();
@@ -329,9 +331,9 @@ export function SurfaceCard({
               </div>
             ))}
 
-            {!railBelow && !isEmpty && rail}
+            {!railBelow && !isEmpty && !vector && rail}
           </div>
-          {railBelow && !isEmpty && rail}
+          {railBelow && !isEmpty && !vector && rail}
           <div className="px-3 py-2 flex items-center justify-between bg-white border-t border-slate-50">
             <span className="text-[10px] font-bold text-slate-500">{surface.def.canvas?.widthMm}×{surface.def.canvas?.heightMm}mm</span>
           </div>
@@ -340,12 +342,19 @@ export function SurfaceCard({
     );
 }
 
+/** The heading over a card: the caller's own, else "Image N", or for a vector design (no photo) "Your design". */
+function cardTitle(title: string | undefined, vector: boolean | undefined, idx: number, cardCount: number): string {
+  if (title) return title;
+  if (!vector) return `Image ${idx + 1}`;
+  return cardCount === 1 ? 'Your design' : `Design ${idx + 1}`;
+}
+
 /** One card of a single-surface product's grid: the print preview and its quick-action rail. */
 export function CanvasCard({
   canvas, idx, cardCount, layout, dragOverIdx, setDragOverIdx, repositionMode, handleDragStart, handleDragOver, handleDrop,
   openEditor, handleCardClick, handlePanStart, handlePanMove, handlePanEnd, requestReplacePhoto, lowDpiByCard, unprintableByCard,
   handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur, swapSource, setSwapSource, handleQuickDelete,
-  restoredPhotoStatus, retryRestoredPhotos, openingCard,
+  restoredPhotoStatus, retryRestoredPhotos, openingCard, vector,
   title, subtitle, children,
 }: CardProps & {
   canvas: CanvasItem;
@@ -452,7 +461,7 @@ export function CanvasCard({
           repeated per card. */}
       <div className="px-1 py-1.5 flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight truncate">
-          {title ?? `Image ${idx + 1}`}
+          {cardTitle(title, vector, idx, cardCount)}
         </h3>
         {subtitle && (
           <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-slate-500">{subtitle}</span>
@@ -567,9 +576,9 @@ export function CanvasCard({
           </div>
         ))}
 
-        {!railBelow && rail}
+        {!railBelow && !vector && rail}
       </div>
-      {railBelow && rail}
+      {railBelow && !vector && rail}
     </div>
   </div>
   );

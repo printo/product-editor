@@ -349,8 +349,10 @@ export function CanvasEditorSidebar({
   // and no Blur Effect: where nothing is placed, nothing prints
   // (printSheet.background).
   const seeThrough = transparentBackground(layout?.printSheet);
-  const addTabs = seeThrough ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
-  const [phoneView, setPhoneView] = useState<PhoneView>(() => (tabForSelection(selectedLayer) ? 'add' : 'photo'));
+  // A vector print has no background and no main photo.
+  const vector = Boolean(layout?.vectorOutput);
+  const addTabs = seeThrough || vector ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
+  const [phoneView, setPhoneView] = useState<PhoneView>(() => (tabForSelection(selectedLayer) || layout?.vectorOutput ? 'add' : 'photo'));
 
   // ── Auto-switch tab when overlay is selected on canvas ───────────────────
   // React docs' "adjust state when a prop changes" pattern — guard a
@@ -581,7 +583,7 @@ export function CanvasEditorSidebar({
             pushUndo(editingCanvas, true);
             debouncedRender({ ...editingCanvas, overlays: newOverlays });
           }}
-          onMakeMainPhoto={editingCanvas.frames.length === 1 ? (oIdx => {
+          onMakeMainPhoto={!vector && editingCanvas.frames.length === 1 ? (oIdx => {
             const ov = editingCanvas.overlays[oIdx];
             if (ov?.type !== 'image' || !ov.originalFile || isLostLocalImage(ov)) return;
             void placeInFrame(0, ov.originalFile, ov.fileId, oIdx);
@@ -665,7 +667,7 @@ export function CanvasEditorSidebar({
         )}
 
         {/* ═══ Frame properties ════ */}
-        {showFrameProps && (() => {
+        {showFrameProps && !vector && (() => {
           const fIdx = selectedLayer.type === 'frame' ? selectedLayer.index : 0;
           const frame = editingCanvas.frames[fIdx];
           if (!frame) return null;
@@ -879,7 +881,7 @@ export function CanvasEditorSidebar({
                         </label>
                       </div>
                     )}
-                    {imgOverlay.originalFile && !isLostLocalImage(imgOverlay) && editingCanvas.frames.length > 0 && (
+                    {!vector && imgOverlay.originalFile && !isLostLocalImage(imgOverlay) && editingCanvas.frames.length > 0 && (
                       <div className="space-y-1.5">
                         {editingCanvas.frames.map((f, i) => (
                           <button key={i} type="button"
@@ -922,7 +924,7 @@ export function CanvasEditorSidebar({
           <div className="min-h-[80px] w-full">
 
             {/* ── Background tab ────────────────────────────────────────── */}
-            {activeAddTab === 'background' && !seeThrough && (
+            {activeAddTab === 'background' && !seeThrough && !vector && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-lg shadow-sm hover:border-indigo-100 transition-all group">
                   <div className="space-y-0.5">

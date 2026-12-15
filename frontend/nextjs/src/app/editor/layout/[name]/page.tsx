@@ -48,6 +48,7 @@ import { useUnprintableText } from './useUnprintableText';
 import { useCalendarDefaults, useCalendarEditor } from './useCalendarEditor';
 import { useBookPages } from './useBookPages';
 import { useCardActions } from './useCardActions';
+import { useVectorCards } from './useVectorCards';
 import { useCanvasGeneration, useObjectUrls, useRenderCanvas } from './useCanvasGeneration';
 import { useFileIntake } from './useFileIntake';
 import { useServerRender } from './useServerRender';
@@ -439,10 +440,16 @@ export default function LayoutEditorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askTemplateFirst, templatesLoaded, restoreSettled]);
 
+  useVectorCards({
+    layout, ready: restoreSettled, canvases, setCanvases, surfaceStates, setSurfaceStates, activeSurfaceKey,
+    template: activeTemplate, renderCanvas,
+  });
+
   // The photo count the "X of Y photos" banner, repeat picker and pre-submit
   // notice measure against: the order quantity, or for a calendar its own
   // pages × photo windows (the session's qty counts calendars bought).
-  const photoQty: number | null = isCalendarProduct ? (layout?.calendarPhotoSlots ?? null) : orderQty;
+  const photoQty: number | null = isCalendarProduct ? (layout?.calendarPhotoSlots ?? null)
+    : (layout?.vectorOutput ? null : orderQty);
 
   // useFileIntake comes after useCardActions; an empty side's card asks it for a photo.
   const requestReplacePhotoRef = useRef<((canvasIdx: number, frameIdx: number, surfaceKey?: string | null) => void) | null>(null);
@@ -782,12 +789,12 @@ export default function LayoutEditorPage() {
             setGenzPalette={setGenzPalette} calendarType={calendarType} setCalendarType={setCalendarType} calendarCells={calendarCells}
           />
 
-          <EmptyState
+          {!layout?.vectorOutput && <EmptyState
             isProcessing={isProcessing} canvases={pageCards} restorePending={restorePending} restoreCount={restoreCount}
             layout={layout} dragOverIdx={dragOverIdx} setDragOverIdx={setDragOverIdx}
             uploadInputRef={uploadInputRef} handleFileChange={handleFileChange}
             activeTemplateName={activeTemplate?.displayName ?? null}
-          />
+          />}
 
           <RestoreNotice notice={restoreNotice} progress={restoreProgress} onDismiss={dismissRestoreNotice} />
 
@@ -799,7 +806,7 @@ export default function LayoutEditorPage() {
           )}
 
           <CanvasGrid
-            canvases={pageCards} surfaceStates={surfaceStates} layout={layout}
+            canvases={pageCards} surfaceStates={surfaceStates} layout={layout} vector={Boolean(layout?.vectorOutput)}
             dragOverIdx={dragOverIdx} setDragOverIdx={setDragOverIdx} repositionMode={repositionMode}
             handleDragStart={handleDragStart} handleDragOver={handleDragOver} handleDrop={handleDrop}
             openEditor={openEditor} handleCardClick={handleCardClick}
@@ -810,6 +817,12 @@ export default function LayoutEditorPage() {
             restoredPhotoStatus={restoredPhotoStatus} retryRestoredPhotos={retryRestoredPhotos} openingCard={openingCard}
             calendar={calendarCardsConfig}
           />
+
+          {layout?.vectorOutput && canvases.length > 0 && (
+            <p className="text-center text-xs text-slate-500">
+              Colours are for preview only. Your print file is black, and white stays blank.
+            </p>
+          )}
 
           {calendarCovers.back && (
             <CalendarCoverCard

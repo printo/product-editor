@@ -11,6 +11,8 @@ from PIL import Image, ImageOps, ImageDraw, ImageChops, ImageFilter
 
 from services.google_fonts import FontUnavailable
 from services.layout_frames import LayoutHasNoFrames
+from services.text_coverage import shaping_available
+from services.vector_print import render_vector_pdf
 from services.image_loader import MAX_IMAGE_PIXELS, open_source_rgba, srgb_profile_bytes
 from services.print_sheet import (
     ARTWORK_MASK, FRAME_MASK, blurred_bleed, resolve_mask_slots, resolve_print_box, transparent_background,
@@ -171,6 +173,15 @@ class LayoutEngine:
             raise
 
     # ── Layout / mask helpers ────────────────────────────────────────────────
+
+    def _write_vector(self, canvas_def, overlays, uploaded_files, print_box, out_path, mock) -> None:
+        """The vector print and, beside it, the customer's preview as
+        `<stem>_preview.jpg` (the download's `2_mock/`)."""
+        data = render_vector_pdf(canvas_def, overlays, uploaded_files, print_box)
+        with open(f"{out_path}.tmp", "wb") as handle:
+            handle.write(data)
+        os.replace(f"{out_path}.tmp", out_path)
+        mock.convert("RGB").save(f"{os.path.splitext(out_path)[0]}_preview.jpg", "JPEG", quality=MOCK_QUALITY)
 
     def _load_layout(self, name: str):
         # Use pre-loaded layout from LayoutCatalogue (Postgres) if available
@@ -1175,6 +1186,8 @@ class LayoutEngine:
         export_format:
           "png" — RGB PNG at 300 DPI (default)
           "pdf" — RGB single-page PDF at 300 DPI
+          "vector" — PDF of paths (services/vector_print.py); the raster
+                     canvas is still drawn, for the mock only
 
         display_label (P7.1 — PRD §11.6):
           When provided, the per-surface filename is derived from this human-
@@ -1287,9 +1300,13 @@ class LayoutEngine:
             if backgrounds_per_canvas and batch_n < len(backgrounds_per_canvas):
                 batch_bg = backgrounds_per_canvas[batch_n] or None
 
+            drawn_overlays = merged_overlays
+            if export_format == "vector" and merged_overlays and shaping_available():
+                drawn_overlays = [{**o, "_shaped": True} for o in merged_overlays]
+
             canvas = self._composite_canvas(
                 surface_def, batch, fit_mode, mask_img, batch_transforms,
-                overlays=merged_overlays, uploaded_files=uploaded_files,
+                overlays=drawn_overlays, uploaded_files=uploaded_files,
                 background=(batch_bg or {}).get("bg"),
                 paper_color=(batch_bg or {}).get("paper"),
                 transparent=transparent,
@@ -1310,8 +1327,12 @@ class LayoutEngine:
             # The mock is the customer preview — the full canvas with the
             # frame picture on top — taken before the print is cropped.
             mock = self._mock_image(canvas, frame_mask_img, print_box)
-            canvas = self._crop_to_print_box(canvas, print_box)
-            self._write_output_atomic(canvas, out_path, mock_image=mock)
+            if export_format == "vector":
+                out_path = os.path.join(self.exports_dir, f"{stem}.pdf")
+                self._write_vector(surface_def["canvas"], merged_overlays, uploaded_files, print_box, out_path, mock)
+            else:
+                canvas = self._crop_to_print_box(canvas, print_box)
+                self._write_output_atomic(canvas, out_path, mock_image=mock)
             mock.close()
 
             outputs.append(out_path)

@@ -20,6 +20,15 @@ django-celery-beat==2.9.0
 django-celery-results==2.5.1
 django-csp==4.0
 
+# ── Vector (SVG) print files ────────────────────────────────────────────────
+# Text becomes outlines: uharfbuzz shapes it (Indian scripts need that) and
+# fontTools reads the glyph paths. fontTools also arrives with mediapipe
+# (matplotlib); pinned here because it is now used directly.
+uharfbuzz==0.57.0
+fonttools==4.69.1
+# Traces black-and-white artwork into paths (MIT OR Apache-2.0).
+vtracer==1.0.0
+
 # ── HEIC/HEIF decoding (iPhone photos) ──────────────────────────────────────
 # Bundles a current libheif (1.21.x) as a manylinux wheel — no system packages
 # needed. Used by services/heic.py behind POST /api/heic/convert.

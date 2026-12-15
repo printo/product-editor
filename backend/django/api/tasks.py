@@ -602,7 +602,8 @@ def render_canvas_task(self, canvas_data_id: str, job_id: str):
                 canvas.layout_name,
                 image_paths,
                 fit_mode=canvas.fit_mode,
-                export_format=canvas.export_format,
+                # 'vector': the print is a PDF of paths (services/vector_print.py).
+                export_format='vector' if (canvas.render_state or {}).get('vector') else canvas.export_format,
                 frame_transforms=frame_transforms,
                 overlays_per_canvas=overlays_per_canvas,
                 uploaded_files=uploaded_files,
@@ -931,7 +932,10 @@ def notify_caller_webhook_task(self, canvas_data_id: str, output_paths: list, re
     mock_download_url = _download_url('content=mock')
     # Null rather than a URL that would 404: the session opted out of shipping
     # the customer's originals, so there is nothing behind it.
-    uploads_download_url = _download_url('content=uploads') if include_uploads else None
+    # A vector design need not hold a single upload: there is then nothing
+    # behind the link either.
+    typed_only = bool((canvas.render_state or {}).get('vector')) and not (rjob and rjob.restore_manifest)
+    uploads_download_url = _download_url('content=uploads') if include_uploads and not typed_only else None
 
     # What we tell the caller here MUST match what garbage_collector_task
     # actually enforces — both derive from settings.EXPORT_RETENTION_DAYS.

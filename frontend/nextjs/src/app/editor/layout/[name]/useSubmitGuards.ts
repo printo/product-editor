@@ -11,7 +11,7 @@ import type { CanvasItem, SurfaceState } from './types';
  *  blank and photos below print resolution. Both warn; neither blocks. (The
  *  third, photos placed twice, is still in the page — see duplicateFills.) */
 export function useSubmitGuards({ layout, surfaceStates, canvases, isBookProduct }: {
-  layout: unknown;
+  layout: any;
   surfaceStates: SurfaceState[];
   canvases: CanvasItem[];
   isBookProduct: boolean;
@@ -28,8 +28,10 @@ export function useSubmitGuards({ layout, surfaceStates, canvases, isBookProduct
     const surfacesToCheck = isBookProduct
       ? surfaceStates.filter(s => !s.key.startsWith('page_'))
       : surfaceStates;
-    return collectEmptySurfaces(surfacesToCheck);
-  }, [surfaceStates, isBookProduct]);
+    // A vector design has no photos by nature; the server refuses one with
+    // nothing typed or drawn.
+    return layout?.vectorOutput ? [] : collectEmptySurfaces(surfacesToCheck);
+  }, [surfaceStates, isBookProduct, layout?.vectorOutput]);
 
   // Worst under-DPI frame per card, for the amber corner pill. Keyed by
   // `${surfaceKey ?? ''}:${canvasIdx}` to cover both grid variants.

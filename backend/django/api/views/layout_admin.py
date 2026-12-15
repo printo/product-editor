@@ -425,6 +425,17 @@ class LayoutManagementView(APIView):
             from .layout_tags import tag_lookup
             previous = LayoutCatalogue.objects.filter(name=layout_name).values_list('definition', flat=True).first()
             previous_keys = previous.get('tagKeys') if isinstance(previous, dict) else None
+            # The vector print setting (services/vector_print.py). An editor
+            # that does not send it (an old open tab) keeps the stored one.
+            if layout_data.get('vectorOutput') is None and isinstance(previous, dict):
+                layout_data['vectorOutput'] = previous.get('vectorOutput')
+            if layout_data.get('vectorOutput') is not True or product_type in ('calendar', 'book'):
+                layout_data.pop('vectorOutput', None)
+            if layout_data.get('vectorOutput') and layout_data.get('frameCaptionsEnabled'):
+                return Response(
+                    {"detail": "A vector file cannot carry captions. Untick Captions, or untick Vector file."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             lookup = tag_lookup()
             if previous_keys is None and isinstance(previous, dict) and isinstance(previous.get('tags'), list):
                 previous_keys = [lookup['key_by_name'][n.lower()] for n in previous['tags']
