@@ -276,7 +276,9 @@ def _draw_text(canvas: Image.Image, o: dict, cw: int, ch: int, keep_alpha: bool 
     if not text.strip():
         return
     font = get_overlay_font(
-        o.get("fontFamily"), font_size_px, weight=font_weight, shaped=text_needs_shaping(text),
+        o.get("fontFamily"), font_size_px, weight=font_weight, # `_shaped` is set by the engine for a vector layout's preview, so its
+        # lines kern and break as the vector file's do.
+        shaped=text_needs_shaping(text) or bool(o.get("_shaped")),
     )
 
     x_f = float(o.get("x") or 0) * cw / 100.0

@@ -33,4 +33,20 @@ describe('useVectorCards', () => {
     await Promise.resolve();
     calls.forEach(setCanvases => expect(setCanvases).not.toHaveBeenCalled());
   });
+
+  it('gives a blank back its card when only the front has one', async () => {
+    const setCanvases = jest.fn();
+    const setSurfaceStates = jest.fn();
+    const back = { ...side, key: 'back', def: { key: 'back', frames: [{}] } } as unknown as SurfaceState;
+    renderHook(() => useVectorCards({
+      layout: { vectorOutput: true }, ready: true, canvases: [{ id: 0 } as CanvasItem], setCanvases,
+      surfaceStates: [side, back], setSurfaceStates, activeSurfaceKey: 'default', template: null,
+      renderCanvas: async () => 'data:preview',
+    }));
+    await waitFor(() => expect(setSurfaceStates).toHaveBeenCalled());
+    const [front, seeded] = setSurfaceStates.mock.calls[0][0]([side, back]) as SurfaceState[];
+    expect(front.canvases).toHaveLength(0);
+    expect(seeded.canvases).toHaveLength(1);
+    expect(setCanvases).not.toHaveBeenCalled();
+  });
 });

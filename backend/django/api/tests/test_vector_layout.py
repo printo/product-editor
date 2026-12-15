@@ -5,12 +5,15 @@ import shutil
 import tempfile
 import zipfile
 import io
+from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from api.models import APIKey, LayoutCatalogue, RenderJob
-from api.tasks import render_canvas_task
+from api.models import APIKey, CanvasData, EmbedSession, LayoutCatalogue, RenderJob
+from api.tasks import notify_caller_webhook_task, render_canvas_task
 
 
 class VectorLayoutTest(APITestCase):
@@ -68,6 +71,57 @@ class VectorLayoutTest(APITestCase):
     def test_an_empty_design_is_refused_at_the_submit(self):
         self._save(vectorOutput=True)
         self.assertEqual(self._submit([]).status_code, 400)
+
+    def test_a_photo_in_a_print_area_is_refused_not_left_out(self):
+        self._save(vectorOutput=True)
+        response = self.client.post("/api/editor/render", {
+            "layout_name": "zz_stamp", "order_id": "STAMP-2",
+            "canvases": [{"canvas_index": 0, "surface_key": "canvas",
+                          "frames": [{"frame_index": 0, "upload_id": "0f8fad5b-d9cb-469f-a165-70867728950e"}],
+                          "overlays": [{"type": "text", "text": "a"}]}],
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("main photo", response.data["detail"])
+
+    def test_white_text_or_a_bad_number_is_refused_at_the_submit(self):
+        self._save(vectorOutput=True)
+        for overlay in ({"type": "text", "text": "a", "color": "#ffffff"}, {"type": "text", "text": "a", "x": "nan"}):
+            self.assertEqual(self._submit([overlay]).status_code, 400, overlay)
+
+    def test_one_blank_side_still_prints(self):
+        self._save(vectorOutput=True)
+        side = {"surface_key": "canvas", "frames": [{"frame_index": 0, "upload_id": None}]}
+        response = self.client.post("/api/editor/render", {
+            "layout_name": "zz_stamp", "order_id": "STAMP-3",
+            "canvases": [{**side, "canvas_index": 0, "overlays": [{"type": "text", "text": "a"}]},
+                         {**side, "canvas_index": 1, "overlays": []}],
+        }, format="json")
+        self.assertEqual(response.status_code, 202, response.data)
+        job = RenderJob.objects.get(id=response.data["job_id"])
+        render_canvas_task.run(str(job.canvas_data_id), str(job.id))
+        job.refresh_from_db()
+        self.assertEqual((job.status, len(job.output_paths)), ("completed", 2), job.error_message)
+
+    def test_an_order_quantity_does_not_apply(self):
+        self._save(vectorOutput=True)
+        EmbedSession.objects.create(order_id="STAMP-1", api_key=self.key, qty=5,
+                                    expires_at=timezone.now() + timedelta(hours=1))
+        response = self._submit([{"type": "text", "text": "a"}])
+        self.assertEqual(response.status_code, 202, response.data)
+        job = RenderJob.objects.get(id=response.data["job_id"])
+        self.assertIsNone(job.render_state["qty_summary"])
+
+    def test_the_webhook_offers_no_uploads_link_for_a_typed_design(self):
+        self._save(vectorOutput=True)
+        job = RenderJob.objects.get(id=self._submit([{"type": "text", "text": "a"}]).data["job_id"])
+        render_canvas_task.run(str(job.canvas_data_id), str(job.id))
+        CanvasData.objects.filter(id=job.canvas_data_id).update(callback_url="https://example.com/hook")
+        with patch("services.url_safety.post_webhook_safely") as post:
+            post.return_value.status_code = 200
+            notify_caller_webhook_task.run(str(job.canvas_data_id), str(job.id))
+        sent = json.loads(post.call_args.kwargs.get("data") or post.call_args.args[1])
+        self.assertIsNone(sent["uploads_download_url"])
+        self.assertEqual(sent["export_format"], "pdf")
 
     def test_an_ordinary_layout_still_needs_a_photo(self):
         self._save()

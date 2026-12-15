@@ -44,7 +44,7 @@ from fontTools.ttLib import TTFont
 from PIL import Image, ImageChops, ImageFilter
 
 from services import icon_store
-from services.google_fonts import print_font_data
+from services.google_fonts import FontUnavailable, print_font_data
 from services.image_loader import open_source_rgba
 from services.overlay_renderer import (
     DEFAULT_TEXT_BOX_WIDTH_PCT, _MAX_FONT_FACTOR, _MAX_SIDE_FACTOR, _MAX_STROKE_FACTOR,
@@ -59,6 +59,7 @@ _KAPPA = 0.5522847498  # control-point distance of a quarter circle as a Bezier
 _WHITE_FROM = 250
 _TRACE_PX = (1500, 2500)  # long side a picture is traced at: enough for smooth edges, not endless paths
 _OFF_PAPER = 90  # how far (any channel) a pixel must be from the paper to be ink
+_SHARP = 35  # a step this big between neighbours is a drawn edge, not a shadow
 _PAPER_NOISE = 40  # closer than this to the paper is scan noise, not a mark
 _OFF_INK = 50  # how far a mark may stray from the ink-to-paper blend
 _PALE_FROM = 150  # an ink lighter than this is pale: kept as a picture
@@ -96,12 +97,10 @@ class _Page:
         self.colour_rule = colour_rule
         self.ops: list[str] = []
         self.images: list[tuple[int, int, str, bytes, bytes]] = []
-        self.inked = False
 
     def ink(self, rgba: tuple, stroke: bool = False) -> None:
         """Set the fill (or stroke) colour to what `rgba` prints as."""
         rgb = self.colour_rule(rgba)
-        self.inked = self.inked or not _is_white(rgb)
         grey = rgb[0] == rgb[1] == rgb[2]
         values = rgb[:1] if grey else rgb
         operator = "g" if grey else "rg"
@@ -117,7 +116,6 @@ class _Page:
         # A PDF picture fills the unit square with its first row at y = 1.
         place = " ".join(f"{v:.4f}" for v in matrix)
         self.ops.append(f"q {place} cm /Im{len(self.images) - 1} Do Q")
-        self.inked = True
 
 
 class _PdfPen(BasePen):
@@ -145,6 +143,44 @@ def _turned(x: float, y: float, degrees: float) -> Transform:
     if not degrees:
         return Transform()
     return Transform().translate(x, y).rotate(math.radians(degrees)).translate(-x, -y)
+
+
+# -- Checks on what the browser sent -------------------------------------------
+
+_NUMBERS = ("x", "y", "width", "height", "fontSize", "fontWeight", "rotation", "opacity", "strokeWidth")
+_MAX_NUMBER = 1e6  # percentages and print pixels: far past anything real
+
+
+def check_overlays(overlays: list) -> None:
+    """Raise ValueError for a number that would write a damaged file."""
+    for o in overlays:
+        for key in _NUMBERS:
+            value = o.get(key)
+            if value is not None and not abs(float(value)) <= _MAX_NUMBER:  # also refuses NaN
+                raise ValueError(f"Invalid {key} in this design.")
+
+
+def inks_something(overlays: list) -> bool:
+    """True when one side's items would put anything but white on the page."""
+    def seen(colour: tuple) -> bool:
+        return colour[3] > 0 and not _is_white(colour)
+
+    for o in overlays:
+        kind = o.get("type")
+        if kind == "image" and float(o.get("opacity") if o.get("opacity") is not None else 1) > 0:
+            return True
+        if kind == "shape":
+            stroked = float(o.get("strokeWidth") or 0) > 0 and seen(_parse_color(o.get("stroke") or "#000000"))
+            if stroked or seen(_parse_color(o.get("fill") or "transparent")):
+                return True
+        if kind == "text" and seen(_parse_color(o.get("color") or "#000000")):
+            try:
+                text = printable_text(o.get("fontFamily"), str(o.get("text") or ""), int(o.get("fontWeight") or 400))
+            except FontUnavailable:
+                return True  # the render reports it, with its own retry
+            if text.strip():
+                return True
+    return False
 
 
 # -- Text ---------------------------------------------------------------------
@@ -360,7 +396,11 @@ def _image(page: _Page, o: dict, cw: int, ch: int, uploaded_files: dict) -> None
     path = _resolve_image_path(o, uploaded_files)
     if not path:
         raise ValueError(f"A picture in this design has no file to print (label {o.get('label')!r}).")
-    picture = open_source_rgba(path)
+    # Twice the printed size is all the sharpness the page can use; a phone
+    # photo embedded whole made a 46 MB file and could kill the worker.
+    limit = max(_TRACE_PX[0], int(2 * max(w, h)))
+    picture = open_source_rgba(path, fit_to=(limit, limit))
+    picture.thumbnail((limit, limit), Image.Resampling.LANCZOS)
     if opacity < 1.0:
         picture.putalpha(picture.getchannel("A").point(lambda v: int(v * opacity)))
     _artwork(page, picture, turn.translate(x, y), w, h)
@@ -372,8 +412,10 @@ def _artwork(page: _Page, picture, origin: Transform, w: float, h: float) -> Non
     logo with its lettering) is traced into paths, anything else goes in as it
     is. `VECTOR_SOLID_BLACK` traces the rest too, as a solid black shape."""
     paper = _paper(picture)
-    if solid_black_pictures() or _is_one_ink(picture, paper):
-        width, height, paths = _trace(picture, paper)
+    one_ink = _is_one_ink(picture, paper)
+    if one_ink or solid_black_pictures():
+        # The switch turns every visible mark black, however faint.
+        width, height, paths = _trace(picture, paper, _OFF_PAPER if one_ink else _PAPER_NOISE)
         if paths:
             page.ink((0, 0, 0, 255))
             to_canvas = origin.scale(w / width, h / height)
@@ -438,6 +480,27 @@ def _is_one_ink(picture, paper: tuple) -> bool:
     return loose.histogram()[255] <= 0.15 * len(marked)
 
 
+def _pale_marks(off):
+    """Mask of what is drawn but too faint for the ink cut, and would vanish
+    (a pale tagline under a black logo). A drawn mark has a sharp edge; the
+    soft shadow of a photographed stamp does not."""
+    import cv2  # installed with mediapipe; only this path needs it
+    import numpy as np
+
+    level = np.array(off)
+    near_ink = cv2.dilate((level > _OFF_PAPER).astype(np.uint8), np.ones((5, 5), np.uint8))
+    faint = ((level > _PAPER_NOISE) & (near_ink == 0)).astype(np.uint8)
+    step = cv2.morphologyEx(level, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    edge = (faint - cv2.erode(faint, np.ones((3, 3), np.uint8))) > 0
+    count, labels = cv2.connectedComponents(faint)
+    edges = np.bincount(labels[edge], minlength=count)
+    sharp = np.bincount(labels[edge & (step > _SHARP)], minlength=count)
+    areas = np.bincount(labels.ravel(), minlength=count)
+    drawn = (areas >= 8) & (sharp > 0.6 * edges)
+    drawn[0] = False  # everything that is not faint
+    return Image.fromarray((drawn[labels] * 255).astype(np.uint8))
+
+
 def _off_paper(picture, paper: tuple):
     """Per pixel, how far it is from the paper colour (its furthest channel);
     see-through pixels count as paper."""
@@ -448,7 +511,7 @@ def _off_paper(picture, paper: tuple):
     return ImageChops.multiply(off, seen)
 
 
-def _trace(picture, paper: tuple) -> tuple[int, int, list[tuple[str, float, float]]]:
+def _trace(picture, paper: tuple, cut: int) -> tuple[int, int, list[tuple[str, float, float]]]:
     """(width, height, [(path data, x, y)]) of the picture's ink: every
     visible pixel that is clearly not the paper colour."""
     low, high = _TRACE_PX
@@ -459,7 +522,10 @@ def _trace(picture, paper: tuple) -> tuple[int, int, list[tuple[str, float, floa
     # A slight blur before the cut takes the stair steps off hard-edged art.
     soft = big.filter(ImageFilter.GaussianBlur(max(0.6, scale * 0.45)))
     soft.putalpha(big.getchannel("A"))
-    ink = _off_paper(soft, paper).point(lambda v: 255 if v > _OFF_PAPER else 0)
+    ink = _off_paper(soft, paper).point(lambda v: 255 if v > cut else 0)
+    if cut == _OFF_PAPER:
+        pale = _pale_marks(_off_paper(picture, paper)).resize(size, Image.Resampling.BILINEAR)
+        ink = ImageChops.lighter(ink, pale.point(lambda v: 255 if v > 127 else 0))
     if not ink.getbbox():
         return size[0], size[1], []
     flat = ImageChops.invert(ink).convert("RGBA")
@@ -483,7 +549,7 @@ def _points_per_px(canvas: dict) -> float:
 
 
 def _pdf(page: _Page, width: float, height: float, to_page: str) -> bytes:
-    content = zlib.compress("\n".join([f"q {to_page} cm", *page.ops, "Q"]).encode("ascii"))
+    content = zlib.compress("\n".join([f"q {to_page} cm 4 M", *page.ops, "Q"]).encode("ascii"))
     objects: list[bytes] = []
 
     def stream(head: str, data: bytes) -> bytes:
@@ -524,6 +590,7 @@ def render_vector_pdf(
     layout's bleed area when it prints only that; None prints the whole canvas.
     `colour_rule` maps a design colour (r, g, b, a) to the (r, g, b) it prints."""
     cw, ch = canvas["width"], canvas["height"]
+    check_overlays(overlays or [])
     page = _Page(colour_rule)
     for o in overlays or []:
         kind = o.get("type")
@@ -535,9 +602,6 @@ def render_vector_pdf(
             _image(page, o, cw, ch, uploaded_files or {})
         else:
             raise ValueError(f"Unknown item in this design: {kind!r}.")
-    if not page.inked:
-        raise ValueError("This design has nothing to print.")
-
     scale = _points_per_px(canvas)
     left, top, right, bottom = print_box or (0, 0, cw, ch)
     height = (bottom - top) * scale

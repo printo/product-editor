@@ -121,7 +121,8 @@ null rather than assuming a string.
 **Vector layouts:** the print file is a vector PDF
 and the webhook says `export_format: "pdf"`. The design may hold no uploaded
 file at all, so `uploads_download_url` can be `null` even with
-`include_uploads: true`. `qty_summary` is `null`.
+`include_uploads: true`. `qty_summary` is `null`. With no uploads there is also no
+`restore.json`, so such a design cannot be brought back for a reorder yet.
 
 Nothing is duplicated on our disk: the split is served by a `?content=` filter
 over the same rendered files.

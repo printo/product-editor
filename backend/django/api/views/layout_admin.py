@@ -431,6 +431,11 @@ class LayoutManagementView(APIView):
                 layout_data['vectorOutput'] = previous.get('vectorOutput')
             if layout_data.get('vectorOutput') is not True or product_type in ('calendar', 'book'):
                 layout_data.pop('vectorOutput', None)
+            if layout_data.get('vectorOutput') and layout_data.get('frameCaptionsEnabled'):
+                return Response(
+                    {"detail": "A vector file cannot carry captions. Untick Captions, or untick Vector file."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             lookup = tag_lookup()
             if previous_keys is None and isinstance(previous, dict) and isinstance(previous.get('tags'), list):
                 previous_keys = [lookup['key_by_name'][n.lower()] for n in previous['tags']

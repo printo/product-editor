@@ -16,7 +16,7 @@ from services.layout_orientation import apply_orientation
 from services.print_sheet import any_transparent_background
 from services.order_qty import calendar_qty_summary, count_placed_photos, qty_summary, qty_violation
 from services.restore_manifest import normalise_restore_payload
-from services.vector_print import is_vector_layout
+from services.vector_print import check_overlays, inks_something, is_vector_layout
 from ..permissions import IsAuthenticatedWithAPIKey, CanGenerateLayouts
 from ..authentication import APIKeyUser
 from ..validators import validate_image_files
@@ -26,6 +26,23 @@ from .layouts import _read_layout_def
 from ._common import is_safe_layout_name
 
 logger = logging.getLogger(__name__)
+
+
+def _refuse_vector_design(canvases):
+    """Why a vector design cannot be taken, or None. Its print file holds the
+    items typed and added, never a print area's photo: taking one would show it
+    in the preview and leave it out of the print."""
+    try:
+        if any(f.get('upload_id') for c in canvases for f in c.get('frames', [])):
+            return 'This product takes no main photo. Add the picture from Uploads instead.'
+        sides = [c.get('overlays') or [] for c in canvases]
+        for overlays in sides:
+            check_overlays(overlays)
+        if not any(inks_something(overlays) for overlays in sides):
+            return 'There is nothing to print yet. Add text or a shape that is not white.'
+    except (AttributeError, TypeError, ValueError):
+        return 'This design could not be read.'
+    return None
 
 
 def _refuse_unprintable_layout(layout_name, layout_def, order_id):
@@ -713,8 +730,9 @@ class EditorRenderView(APIView):
         if vector:
             export_format = 'pdf'
             order_qty = None
-            if not any(c.get('overlays') for c in canvases_payload if isinstance(c, dict)):
-                return Response({'detail': 'Add text or a shape to your design first.'}, status=status.HTTP_400_BAD_REQUEST)
+            refusal = _refuse_vector_design(canvases_payload)
+            if refusal:
+                return Response({'detail': refusal}, status=status.HTTP_400_BAD_REQUEST)
         refused = (
             _refuse_unprintable_layout(layout_name, layout_def, order_id)
             or (None if vector else _refuse_pdf_on_transparent(layout_def, export_format))

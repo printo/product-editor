@@ -583,7 +583,7 @@ export function CanvasEditorSidebar({
             pushUndo(editingCanvas, true);
             debouncedRender({ ...editingCanvas, overlays: newOverlays });
           }}
-          onMakeMainPhoto={editingCanvas.frames.length === 1 ? (oIdx => {
+          onMakeMainPhoto={!vector && editingCanvas.frames.length === 1 ? (oIdx => {
             const ov = editingCanvas.overlays[oIdx];
             if (ov?.type !== 'image' || !ov.originalFile || isLostLocalImage(ov)) return;
             void placeInFrame(0, ov.originalFile, ov.fileId, oIdx);
@@ -881,7 +881,7 @@ export function CanvasEditorSidebar({
                         </label>
                       </div>
                     )}
-                    {imgOverlay.originalFile && !isLostLocalImage(imgOverlay) && editingCanvas.frames.length > 0 && (
+                    {!vector && imgOverlay.originalFile && !isLostLocalImage(imgOverlay) && editingCanvas.frames.length > 0 && (
                       <div className="space-y-1.5">
                         {editingCanvas.frames.map((f, i) => (
                           <button key={i} type="button"

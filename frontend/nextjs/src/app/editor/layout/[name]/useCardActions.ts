@@ -405,6 +405,11 @@ export function useCardActions({
     e.preventDefault();
     setDragOverIdx(null);
     if (isProcessing || heicConverting) return;
+    // A vector design takes no main photo (the print file would leave it out).
+    if (layout?.vectorOutput && e.dataTransfer.files.length > 0) {
+      setNotice?.('To add a picture here, open the design and use Uploads.');
+      return;
+    }
 
     const rawDroppedFiles = Array.from(e.dataTransfer.files);
     // A PDF dropped onto one specific surface card can only contribute as many

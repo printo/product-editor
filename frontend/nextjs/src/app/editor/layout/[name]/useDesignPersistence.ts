@@ -644,10 +644,12 @@ export function useAutosaveAndRestore({
           }
           for (const [key, cards] of Object.entries(otherSides)) {
             const def = normalizedLayoutState?.surfaces.find(sf => sf.key === key);
-            if (!def || !cards.some(c => c.frames.some(f => f.originalFile))) continue;
+            // A vector design has no photos; its cards are drawn for their text.
+            const vector = Boolean(normalizedLayoutState?._raw?.vectorOutput);
+            if (!def || (!vector && !cards.some(c => c.frames.some(f => f.originalFile)))) continue;
             const sideLayout = { ...normalizedLayoutState?._raw, ...def };
             void Promise.all(cards.map(async c => {
-              if (!c.frames.some(f => f.originalFile)) return c;
+              if (!vector && !c.frames.some(f => f.originalFile)) return c;
               try { return { ...c, dataUrl: await renderCanvasCore(c, sideLayout, getFileUrl, { thumbnail: true }) }; } catch { return c; }
             })).then(withPreviews => {
               // By the card itself, not its place: a Remove or a Swap may have moved it meanwhile.

@@ -23,7 +23,9 @@ export function useVectorCards({
   template: LayoutTemplate | null;
   renderCanvas: (item: CanvasItem, options: { thumbnail: boolean; layoutOverride: any }) => Promise<string | null>;
 }) {
-  const wanted = Boolean(layout?.vectorOutput) && ready && canvases.length === 0 && surfaceStates.length > 0;
+  // The open side's cards are `canvases`; every other side's are on its state.
+  const isBare = (s: SurfaceState) => (s.key === activeSurfaceKey ? canvases : s.canvases).length === 0;
+  const wanted = Boolean(layout?.vectorOutput) && ready && surfaceStates.some(isBare);
 
   useEffect(() => {
     if (!wanted) return;
@@ -31,14 +33,15 @@ export function useVectorCards({
     (async () => {
       const cards = new Map<string, CanvasItem[]>();
       for (const s of surfaceStates) {
-        if (s.key !== activeSurfaceKey && s.canvases.length > 0) continue;
+        if (!isBare(s)) continue;
         const card = blankCard(s.def, template?.decoration ?? null, null, surfaceGeometry(s.def));
         card.dataUrl = await renderCanvas(card, { thumbnail: true, layoutOverride: { ...layout, ...s.def } });
         cards.set(s.key, [card]);
       }
       if (cancelled) return;
       setSurfaceStates(prev => prev.map(s => (cards.has(s.key) ? { ...s, canvases: cards.get(s.key)! } : s)));
-      setCanvases(cards.get(activeSurfaceKey) ?? []);
+      const open = cards.get(activeSurfaceKey);
+      if (open) setCanvases(open);
     })();
     return () => { cancelled = true; };
     // Runs when the page finds itself without a card; the rest is read then.

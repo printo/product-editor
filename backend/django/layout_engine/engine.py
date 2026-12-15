@@ -11,6 +11,7 @@ from PIL import Image, ImageOps, ImageDraw, ImageChops, ImageFilter
 
 from services.google_fonts import FontUnavailable
 from services.layout_frames import LayoutHasNoFrames
+from services.text_coverage import shaping_available
 from services.vector_print import render_vector_pdf
 from services.image_loader import MAX_IMAGE_PIXELS, open_source_rgba, srgb_profile_bytes
 from services.print_sheet import (
@@ -1299,9 +1300,13 @@ class LayoutEngine:
             if backgrounds_per_canvas and batch_n < len(backgrounds_per_canvas):
                 batch_bg = backgrounds_per_canvas[batch_n] or None
 
+            drawn_overlays = merged_overlays
+            if export_format == "vector" and merged_overlays and shaping_available():
+                drawn_overlays = [{**o, "_shaped": True} for o in merged_overlays]
+
             canvas = self._composite_canvas(
                 surface_def, batch, fit_mode, mask_img, batch_transforms,
-                overlays=merged_overlays, uploaded_files=uploaded_files,
+                overlays=drawn_overlays, uploaded_files=uploaded_files,
                 background=(batch_bg or {}).get("bg"),
                 paper_color=(batch_bg or {}).get("paper"),
                 transparent=transparent,

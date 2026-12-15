@@ -13,10 +13,10 @@ django.setup()
 
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.svgLib.path import parse_path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from services import icon_store
-from services.vector_print import _Font, _runs, icon_paths, render_vector_pdf
+from services.vector_print import _Font, _runs, icon_paths, inks_something, render_vector_pdf
 
 CANVAS = {"width": 600, "height": 300, "widthMm": 50.8, "heightMm": 25.4}
 
@@ -51,13 +51,60 @@ def test_the_colour_rule_decides_what_prints():
     assert "1 0.502 0 rg" in body and "0 g" not in body
 
 
-def test_an_empty_or_white_only_design_is_refused():
+def test_what_inks_a_page():
+    assert inks_something([_text("A")])
     for overlays in ([], [_text("   ")], [_text("A", "#fff")]):
+        assert not inks_something(overlays), overlays
+        render_vector_pdf(CANVAS, overlays)  # a blank side is a blank page, not a failure
+
+
+def test_impossible_numbers_are_refused():
+    for bad in ({"x": 1e308}, {"rotation": "nan"}, {"fontSize": float("inf")}):
         try:
-            render_vector_pdf(CANVAS, overlays)
+            render_vector_pdf(CANVAS, [{**_text("A"), **bad}])
         except ValueError:
             continue
-        raise AssertionError(f"accepted {overlays}")
+        raise AssertionError(f"accepted {bad}")
+
+
+def test_a_pale_mark_is_traced_but_a_soft_shadow_is_not():
+    from services.vector_print import _OFF_PAPER, _trace
+
+    def lowest(image) -> float:
+        """The bottom edge of what the trace draws, as a share of the height."""
+        _, height, paths = _trace(image, (255, 255, 255), _OFF_PAPER)
+        bottoms = []
+        for d, _, dy in paths:
+            bounds = BoundsPen(None)
+            parse_path(d, bounds)
+            bottoms.append(bounds.bounds[3] + dy)
+        return max(bottoms) / height
+
+    def art():
+        image = Image.new("RGBA", (600, 300), (255, 255, 255, 255))
+        ImageDraw.Draw(image).rectangle((20, 20, 580, 150), fill=(0, 0, 0, 255))
+        return image
+
+    pale = (184, 184, 184, 255)
+    block, words, shaded = art(), art(), art()
+    ImageDraw.Draw(block).rectangle((100, 220, 500, 250), fill=pale)
+    ImageDraw.Draw(words).text((100, 220), "a pale tagline under the logo " * 2, fill=pale)
+    shadow = Image.new("L", shaded.size, 0)
+    ImageDraw.Draw(shadow).ellipse((150, 200, 450, 290), fill=80)
+    shaded.paste((0, 0, 0, 255), (0, 0), shadow.filter(ImageFilter.GaussianBlur(20)))
+    assert lowest(block) > 0.8 and lowest(words) > 0.73
+    assert lowest(shaded) < 0.55
+
+
+def test_a_huge_upload_is_shrunk_before_it_is_embedded():
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "photo.png")
+        photo = Image.new("RGBA", (6000, 4000), (200, 30, 30, 255))
+        ImageDraw.Draw(photo).rectangle((0, 0, 3000, 4000), fill=(20, 120, 40, 255))
+        photo.save(path)
+        overlay = {"type": "image", "source": "local", "fileId": "u1", "x": 0, "y": 0, "width": 50, "height": 100}
+        pdf = render_vector_pdf(CANVAS, [overlay], {"u1": path})
+    assert b"/Width 1500 /Height 1000" in pdf
 
 
 def test_an_unknown_item_fails_instead_of_being_left_out():
@@ -142,7 +189,7 @@ def test_black_ink_on_cream_paper_is_traced_without_the_paper():
     art = Image.new("RGBA", (200, 200), (240, 222, 190, 255))
     ImageDraw.Draw(art).ellipse((60, 60, 140, 140), fill=(25, 22, 20, 255))
     assert _is_one_ink(art, _paper(art))
-    width, _, paths = _trace(art, _paper(art))
+    width, _, paths = _trace(art, _paper(art), 90)
     bounds = BoundsPen(None)
     for d, _, _ in paths:
         parse_path(d, bounds)

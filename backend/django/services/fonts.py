@@ -67,7 +67,7 @@ _FALLBACK_LOGGED = False
 _VARIATION_FAILURE_LOGGED = False
 
 
-def get_font(size_px: int, weight: int = 400) -> ImageFont.ImageFont:
+def get_font(size_px: int, weight: int = 400, shaped: bool = False) -> ImageFont.ImageFont:
     """
     Return a cached PIL ImageFont for the requested pixel size + weight.
 
@@ -89,7 +89,7 @@ def get_font(size_px: int, weight: int = 400) -> ImageFont.ImageFont:
     # Round down odd sizes so cache entries don't proliferate. 1-px
     # quantization is invisible on 300 DPI output.
     size_px = max(1, int(size_px))
-    key = (size_px, weight)
+    key = (size_px, weight, shaped)
 
     cached = _FONT_CACHE.get(key)
     if cached is not None:
@@ -102,7 +102,7 @@ def get_font(size_px: int, weight: int = 400) -> ImageFont.ImageFont:
         if cached is not None:
             return cached
 
-        font = _load_font(size_px, weight)
+        font = _load_font(size_px, weight, shaped)
         _FONT_CACHE[key] = font
         return font
 
@@ -194,7 +194,7 @@ def _axis_values(
     ]
 
 
-def _load_font(size_px: int, weight: int) -> ImageFont.ImageFont:
+def _load_font(size_px: int, weight: int, shaped: bool = False) -> ImageFont.ImageFont:
     """Construct a fresh ImageFont. Falls back to PIL default on miss."""
     global _FALLBACK_LOGGED, _VARIATION_FAILURE_LOGGED
 
@@ -213,7 +213,7 @@ def _load_font(size_px: int, weight: int) -> ImageFont.ImageFont:
         # BASIC by name: with Raqm present Pillow would default to it, and its
         # kerning moves every existing line of text. Only an overlay in an
         # Indian script asks for Raqm (google_fonts.get_overlay_font).
-        font = ImageFont.truetype(str(_FONT_PATH), size=size_px, layout_engine=ImageFont.Layout.BASIC)
+        font = ImageFont.truetype(str(_FONT_PATH), size=size_px, layout_engine=ImageFont.Layout.RAQM if shaped else ImageFont.Layout.BASIC)
         # Set the variable-axis weight if Pillow's build supports it.
         # set_variation_by_axes was added in Pillow 9.4, and raises
         # NotImplementedError when FreeType is older than 2.9.1. Either
