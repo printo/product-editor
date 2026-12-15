@@ -328,8 +328,9 @@ export function useLayoutForm() {
   };
 
   const updateFrame = (id: string, field: string, value: string) => {
-    const cW = activeWidthMm;
-    const cH = activeHeightMm;
+    // A canvas typed in inches is stored unrounded (24 in = 609.5999...), so round it like the frame edges.
+    const cW = round2(activeWidthMm);
+    const cH = round2(activeHeightMm);
     setActiveFrames(prev => prev.map(f => {
       if (f.id !== id) return f;
 

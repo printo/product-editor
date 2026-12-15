@@ -205,7 +205,10 @@ export const oversizeCornerAreas = (list: LayoutFrame[]): Array<{ maxMm: number 
 
 /** True when any print area, with its bleed, leaves its canvas. */
 export const framesOutOfBounds = (framesToCheck: Array<{ f: LayoutFrame; w: number; h: number }>): boolean =>
-  framesToCheck.some(({ f, w, h }) => {
+  framesToCheck.some(({ f, w: canvasW, h: canvasH }) => {
+    // Canvas size is inches x 25.4, which can land a hair under the rounded edge (24 in = 609.5999...).
+    const w = round2(canvasW);
+    const h = round2(canvasH);
     const bleed = round2(Number(f.bleedMm || 0));
     const xVal = Number(f.xMm || 0);
     const yVal = Number(f.yMm || 0);

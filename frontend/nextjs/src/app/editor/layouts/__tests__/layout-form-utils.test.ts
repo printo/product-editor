@@ -70,6 +70,10 @@ describe('framesOutOfBounds', () => {
     expect(framesOutOfBounds([at(51)])).toBe(true);
     expect(framesOutOfBounds([at(1, 2)])).toBe(true);
   });
+  it('a print area as big as a 24 x 35 in canvas is not out (24 in is 609.5999... mm)', () => {
+    const f = { xMm: 0, yMm: 0, widthMm: 609.6, heightMm: 889, bleedMm: 0, x: 0, y: 0, width: 0, height: 0 };
+    expect(framesOutOfBounds([{ f, w: 24 * 25.4, h: 35 * 25.4 }])).toBe(false);
+  });
 });
 
 describe('buildLayoutFormData', () => {
