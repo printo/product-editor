@@ -293,6 +293,18 @@ describe('editor page — embed mode', () => {
     expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled();
   });
 
+  it('the under-quantity banner steps aside while the submit dialog is open', async () => {
+    backend.editorInit = { order_id: ORDER_ID, qty: 3 };
+    await openEditorWithPhotos(['a.jpg']);
+    await screen.findByTestId('qty-under-banner');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+    await screen.findByText('Ready to Submit?');
+    expect(screen.queryByTestId('qty-under-banner')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Go Back' }));
+    await screen.findByTestId('qty-under-banner');
+  });
+
   it('removing a photo asks first, then removes exactly that card', async () => {
     await openEditorWithPhotos(['a.jpg', 'b.jpg']);
     const user = userEvent.setup();
