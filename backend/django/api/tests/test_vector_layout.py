@@ -97,6 +97,12 @@ class VectorLayoutTest(APITestCase):
         ):
             self.assertEqual(self._submit([text, bad]).status_code, 400, str(bad)[:50])
 
+    def test_the_refusal_says_what_is_wrong(self):
+        self._save(vectorOutput=True)
+        response = self._submit([{"type": "text", "text": "x" * 2001}])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("2000 characters", response.data["detail"])
+
     def test_one_blank_side_still_prints(self):
         self._save(vectorOutput=True)
         side = {"surface_key": "canvas", "frames": [{"frame_index": 0, "upload_id": None}]}

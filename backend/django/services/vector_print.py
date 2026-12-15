@@ -157,6 +157,7 @@ _STRINGS = ("text", "fontFamily", "shapeType", "svgPath", "color", "fill", "stro
 _KINDS = ("text", "shape", "image")
 MAX_TEXT_CHARS = 2000  # as for a template's text
 MAX_ITEMS_PER_SIDE = 100
+MAX_TEXT_PER_SIDE = 5000  # all the texts of one side together: 100 full texts took 23 s and 0.9 GB
 
 
 def check_overlays(overlays: list) -> None:
@@ -166,6 +167,8 @@ def check_overlays(overlays: list) -> None:
     a damaged file, or a size that would exhaust the worker's memory."""
     if len(overlays) > MAX_ITEMS_PER_SIDE:
         raise ValueError(f"A side may hold at most {MAX_ITEMS_PER_SIDE} items.")
+    if sum(len(o.get("text") or "") for o in overlays if isinstance(o, dict) and isinstance(o.get("text"), str)) > MAX_TEXT_PER_SIDE:
+        raise ValueError(f"A side may hold at most {MAX_TEXT_PER_SIDE} characters of text.")
     for o in overlays:
         if not isinstance(o, dict) or o.get("type") not in _KINDS:
             raise ValueError("Unknown item in this design.")
@@ -238,7 +241,8 @@ class _Font:
     def __init__(self, family: str | None, weight: int):
         data = print_font_data(family, weight)
         self.tt = TTFont(io.BytesIO(data))
-        # The bundled Inter is variable; the previews pin its optical size to 14.
+        # The bundled Inter is variable; the previews pin its optical size to 14
+        # (the browser's twin of this is PRINT_FONT_DESCRIPTORS in lib/overlay-fonts.ts).
         wanted = {"wght": weight, "opsz": 14}
         axes = [a.axisTag for a in self.tt["fvar"].axes] if "fvar" in self.tt else []
         location = {tag: wanted[tag] for tag in axes if tag in wanted}
@@ -439,6 +443,15 @@ def _artwork(page: _Page, picture, origin: Transform, w: float, h: float) -> Non
     is. `VECTOR_SOLID_BLACK` traces the rest too, as a solid black shape."""
     paper = _paper(picture)
     one_ink = _is_one_ink(picture, paper)
+    # One line per picture: the week of running before VECTOR_SOLID_BLACK goes on
+    # is judged from these (traced one-ink, traced by the switch, or embedded).
+    if one_ink:
+        outcome = "traced (one ink)"
+    elif solid_black_pictures():
+        outcome = "traced (VECTOR_SOLID_BLACK)"
+    else:
+        outcome = "embedded (not one ink)"
+    logger.info("vector picture %dx%d px: %s", picture.width, picture.height, outcome)
     if one_ink or solid_black_pictures():
         # The switch turns every visible mark black, however faint.
         width, height, paths = _trace(picture, paper, _OFF_PAPER if one_ink else _PAPER_NOISE)

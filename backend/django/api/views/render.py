@@ -37,7 +37,10 @@ def _refuse_vector_design(canvases):
             return 'This design holds a photo in its main photo area, which this product cannot print. Start a new design and add any picture from Uploads.'
         sides = [c.get('overlays') or [] for c in canvases]
         for overlays in sides:
-            check_overlays(overlays)
+            try:
+                check_overlays(overlays)
+            except ValueError as exc:
+                return str(exc)  # written for the customer to read
         if not any(inks_something(overlays) for overlays in sides):
             return 'There is nothing to print yet. Add text or a shape that is not white.'
     except (AttributeError, TypeError, ValueError, ArithmeticError):

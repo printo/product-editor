@@ -342,6 +342,13 @@ export function SurfaceCard({
     );
 }
 
+/** The heading over a card: the caller's own, else "Image N", or for a vector design (no photo) "Your design". */
+function cardTitle(title: string | undefined, vector: boolean | undefined, idx: number, cardCount: number): string {
+  if (title) return title;
+  if (!vector) return `Image ${idx + 1}`;
+  return cardCount === 1 ? 'Your design' : `Design ${idx + 1}`;
+}
+
 /** One card of a single-surface product's grid: the print preview and its quick-action rail. */
 export function CanvasCard({
   canvas, idx, cardCount, layout, dragOverIdx, setDragOverIdx, repositionMode, handleDragStart, handleDragOver, handleDrop,
@@ -454,7 +461,7 @@ export function CanvasCard({
           repeated per card. */}
       <div className="px-1 py-1.5 flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight truncate">
-          {title ?? (vector ? (cardCount === 1 ? 'Your design' : `Design ${idx + 1}`) : `Image ${idx + 1}`)}
+          {cardTitle(title, vector, idx, cardCount)}
         </h3>
         {subtitle && (
           <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-slate-500">{subtitle}</span>

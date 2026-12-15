@@ -65,12 +65,13 @@ def test_what_inks_a_page():
 
 
 def test_items_the_file_cannot_draw_are_refused_up_front():
-    from services.vector_print import MAX_ITEMS_PER_SIDE, MAX_TEXT_CHARS, check_overlays
+    from services.vector_print import MAX_ITEMS_PER_SIDE, MAX_TEXT_CHARS, MAX_TEXT_PER_SIDE, check_overlays
 
     picture = {"type": "image", "fileId": "u"}
     bad = [
         [{"type": "sticker"}], [{"type": "image"}], [{**_text("A"), "text": ["A"]}], [{**_text("A"), "svgPath": 5}],
         [{**_text("A"), "fontSize": 10 ** 400}], [_text("x" * (MAX_TEXT_CHARS + 1))], [_text("A")] * (MAX_ITEMS_PER_SIDE + 1),
+        [_text("x" * MAX_TEXT_CHARS)] * (MAX_TEXT_PER_SIDE // MAX_TEXT_CHARS + 1),
     ]
     for overlays in bad:
         try:
