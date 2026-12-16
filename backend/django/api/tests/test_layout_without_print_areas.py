@@ -62,6 +62,13 @@ class SubmitTest(TestCase):
     def tearDown(self):
         invalidate_layout_caches(EMPTY)
 
+    def test_the_editor_is_refused_when_it_opens(self):
+        with mock.patch('api.views.render.logger') as log:
+            res = self.client.get(f'/api/editor/init?layout={EMPTY}', **self.auth)
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertEqual(res.json()['detail'], SUBMIT_REFUSED)
+        log.error.assert_called_once()
+
     def test_the_editor_submit_is_refused_before_anything_is_queued(self):
         body = {'layout_name': EMPTY, 'order_id': 'ZZ-frames-1', 'canvases': [
             {'canvas_index': 0, 'frames': [{'frame_index': 0, 'upload_id': '00000000-0000-4000-8000-000000000001'}]},

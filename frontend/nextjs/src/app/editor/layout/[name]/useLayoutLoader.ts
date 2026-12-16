@@ -86,7 +86,8 @@ export function useLayoutLoader({
           if (res.ok) setTemplateNotice?.('That template is no longer available. You can pick another one, or start blank.');
         }
         if (!res.ok) {
-          setError(res.status === 404 ? 'Layout not found.' : 'Failed to load layout.');
+          if (res.status === 404) setError('Layout not found.');
+          else setError((res.status === 400 && (await res.json().catch(() => null))?.detail) || 'Failed to load layout.');
           return;
         }
         const payload = await res.json();

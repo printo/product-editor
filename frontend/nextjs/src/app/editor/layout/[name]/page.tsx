@@ -622,7 +622,7 @@ export default function LayoutEditorPage() {
       <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Loading template…</p>
     </div>
   );
-  if (!layout) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="text-center"><p className="text-slate-600 font-medium">Layout not found.</p></div></div>;
+  if (!layout) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="text-center"><p className="text-slate-600 font-medium">{error ?? 'Layout not found.'}</p></div></div>;
 
   return (
     <div className="min-h-screen bg-slate-50/50 flex flex-col">
