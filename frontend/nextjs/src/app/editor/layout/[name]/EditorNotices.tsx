@@ -61,6 +61,16 @@ export function TextRemovedToast({ removals }: { removals: number }) {
   );
 }
 
+/** Why the canvas editor could not add some picked files (an iPhone photo
+ *  that would not convert, a type that can't print). */
+export function UploadWarningToast({ message, onDismiss }: { message: string | null; onDismiss: () => void }) {
+  return (
+    <ToastStack placement="center">
+      <Toast message={message} tone="warning" duration={TEXT_REMOVED_TOAST_MS} onDismiss={onDismiss} />
+    </ToastStack>
+  );
+}
+
 /** How long the notice below stays unless dismissed. */
 export const GROUP_REFUSED_TOAST_MS = 7000;
 
