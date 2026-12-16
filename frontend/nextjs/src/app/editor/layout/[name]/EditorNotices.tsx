@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Toast, ToastStack } from '@/components/ui/Toast';
+import { Toast } from '@/components/ui/Toast';
 import type { LowDpiFrame } from '@/lib/dpi-utils';
 import type { DuplicateFill, EmptySurface } from '@/lib/submit-guards';
 import type { UnprintableText } from './useUnprintableText';
@@ -49,15 +49,13 @@ export const TEXT_REMOVED_TOAST_MS = 15000;
 export function TextRemovedToast({ removals }: { removals: number }) {
   const [seen, setSeen] = useState(removals);
   return (
-    <ToastStack placement="center">
-      <Toast
-        key={removals}
-        message={removals > seen ? UNSUPPORTED_REMOVED : null}
-        tone="warning"
-        duration={TEXT_REMOVED_TOAST_MS}
-        onDismiss={() => setSeen(removals)}
-      />
-    </ToastStack>
+    <Toast
+      key={removals}
+      message={removals > seen ? UNSUPPORTED_REMOVED : null}
+      tone="warning"
+      duration={TEXT_REMOVED_TOAST_MS}
+      onDismiss={() => setSeen(removals)}
+    />
   );
 }
 
@@ -65,9 +63,7 @@ export function TextRemovedToast({ removals }: { removals: number }) {
  *  that would not convert, a type that can't print). */
 export function UploadWarningToast({ message, onDismiss }: { message: string | null; onDismiss: () => void }) {
   return (
-    <ToastStack placement="center">
-      <Toast message={message} tone="warning" duration={TEXT_REMOVED_TOAST_MS} onDismiss={onDismiss} />
-    </ToastStack>
+    <Toast message={message} tone="warning" duration={TEXT_REMOVED_TOAST_MS} onDismiss={onDismiss} />
   );
 }
 
@@ -84,15 +80,13 @@ export function GroupRefusedToast({ what, count, onDismiss }: {
   what: Exclude<GroupRefusal, 'other'> | null; count: number; onDismiss: () => void;
 }) {
   return (
-    <ToastStack placement="center">
-      <Toast
-        key={count}
-        message={what ? GROUP_REFUSED_TEXT[what] : null}
-        tone="warning"
-        duration={GROUP_REFUSED_TOAST_MS}
-        onDismiss={onDismiss}
-      />
-    </ToastStack>
+    <Toast
+      key={count}
+      message={what ? GROUP_REFUSED_TEXT[what] : null}
+      tone="warning"
+      duration={GROUP_REFUSED_TOAST_MS}
+      onDismiss={onDismiss}
+    />
   );
 }
 

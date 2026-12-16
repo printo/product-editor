@@ -20,8 +20,13 @@ jest.mock('../fabric-renderer', () => ({
 jest.mock('next/dynamic', () => () => () => null);
 jest.mock('@/lib/use-is-phone', () => ({ useIsPhone: () => false }));
 jest.mock('../CanvasEditorSidebar', () => ({
-  CanvasEditorSidebar: ({ handleSaveChanges }: { handleSaveChanges: () => void }) => (
-    <button onClick={handleSaveChanges}>Save changes</button>
+  CanvasEditorSidebar: ({ handleSaveChanges, onUploadWarning }: {
+    handleSaveChanges: () => void; onUploadWarning: (message: string) => void;
+  }) => (
+    <>
+      <button onClick={handleSaveChanges}>Save changes</button>
+      <button onClick={() => onUploadWarning('IMG_1.HEIC was not added')}>Fail an upload</button>
+    </>
   ),
 }));
 
@@ -68,6 +73,16 @@ describe('CanvasEditorModal: Save changes', () => {
     expect(p.setCanvases).toHaveBeenCalledWith([
       expect.objectContaining({ dataUrl: 'data:image/png;base64,U0FWRUQ=' }),
     ]);
+  });
+});
+
+describe('CanvasEditorModal: a picked file that could not be added', () => {
+  it('puts the reason in the middle of the screen', async () => {
+    render(<CanvasEditorModal {...props()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Fail an upload' }));
+    const toast = screen.getByTestId('toast');
+    expect(toast).toHaveTextContent('IMG_1.HEIC was not added');
+    expect(toast.parentElement).toHaveClass('top-1/2', 'left-1/2', '-translate-x-1/2', '-translate-y-1/2');
   });
 });
 
