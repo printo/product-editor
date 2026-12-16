@@ -30,6 +30,7 @@ def _definition(name, width=100):
         'name': name,
         'productType': 'single_canvas',
         'canvas': {'width': width, 'height': 100, 'widthMm': 50, 'heightMm': 50},
+        'frames': [{'x': 0, 'y': 0, 'width': 1, 'height': 1}],
     }
 
 

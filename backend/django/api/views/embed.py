@@ -27,6 +27,7 @@ from ..permissions import IsAuthenticatedWithAPIKey, CanListLayouts
 from ..authentication import APIKeyUser
 from ..models import EmbedSession
 from .calendar_assets import _read_fonts, read_font_languages
+from .render import _refuse_unprintable_layout
 from ._common import is_safe_layout_name
 
 logger = logging.getLogger(__name__)
@@ -576,7 +577,7 @@ class EditorInitView(APIView):
                     ),
                 },
             ),
-            400: OpenApiResponse(description="Missing or invalid `layout` query param, or an invalid `template` id"),
+            400: OpenApiResponse(description="Missing or invalid `layout` query param, an invalid `template` id, or a layout with no Print Areas"),
             404: OpenApiResponse(description="Layout not found, or `template` not offered on it as served (unpublished there, or facing the other way)"),
         },
     )
@@ -623,6 +624,13 @@ class EditorInitView(APIView):
                     if s.get('key', '').lower() in requested_keys
                 ]
             django_cache.set(cache_key, layout_data, 120)
+
+        # Said now, not after the customer has added photos and pressed submit.
+        refused = _refuse_unprintable_layout(
+            layout_data.get('name'), layout_data, request.headers.get('X-Order-ID'),
+        )
+        if refused:
+            return refused
 
         # _read_fonts has its own Redis-backed 5 min cache (see _FONTS_CACHE_KEY).
         # order_id echoes the proxy-injected X-Order-ID (EmbedSession.order_id)

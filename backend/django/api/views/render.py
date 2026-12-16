@@ -70,7 +70,7 @@ def _refuse_unprintable_layout(layout_name, layout_def, order_id):
     if not missing:
         return None
     logger.error(
-        "Render refused: layout %s has no Print Areas on %s (order_id=%s). "
+        "Order refused: layout %s has no Print Areas on %s (order_id=%s). "
         "Add a Print Area on /editor/layouts or retire the layout.",
         layout_name, ', '.join(missing), order_id,
     )
