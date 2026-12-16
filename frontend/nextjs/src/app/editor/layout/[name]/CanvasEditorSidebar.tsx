@@ -13,8 +13,8 @@ import { randomId } from '@/lib/random-id';
 import { extraImageName, isLostLocalImage, mainPhotoName, type OverlayAlignment } from './editor-utils';
 import { ARTWORK_LABEL, artworkOverlayFor } from './template-authoring';
 import { UnprintableTextNote } from './EditorNotices';
-import { isAllowedImageFile, IMAGE_AND_PDF_ACCEPT_ATTR } from '@/lib/upload-utils';
-import { convertHeicFiles, type ServerHeicConverter } from '@/lib/heic-convert';
+import { IMAGE_AND_PDF_ACCEPT_ATTR } from '@/lib/upload-utils';
+import { convertAndPartitionFiles, type ServerHeicConverter } from '@/lib/heic-convert';
 import { useIsPhone } from '@/lib/use-is-phone';
 import { ownIconUrl } from '@/lib/icon-source';
 import { DEFAULT_OVERLAY_FONT, fontOptionLabel, overlayFontFamily } from '@/lib/overlay-fonts';
@@ -54,6 +54,8 @@ export interface CanvasEditorSidebarProps {
    *  lib/heic-convert.ts. Optional so the component still renders in
    *  isolation (tests, storybook) without an API base. */
   serverHeicConvert?: ServerHeicConverter;
+  /** Why some picked files were not added; null clears the last message. */
+  onUploadWarning: (message: string | null) => void;
   /** The pieces of a text overlay the print can't draw in its font
    *  (useUnprintableText.ts); shown under the text box. Optional like the
    *  converter above. */
@@ -323,6 +325,7 @@ export function CanvasEditorSidebar({
   calculateSmartCropOffsets,
   expandPdfPages,
   serverHeicConvert,
+  onUploadWarning,
   unprintableFor,
   textRemoved = false,
   apiBase,
@@ -488,9 +491,11 @@ export function CanvasEditorSidebar({
   // .svg) are dropped — they'd preview in the browser but fail to render
   // server-side.
   const prepareImageFiles = async (picked: File[], maxSelectable: number | null) => {
+    onUploadWarning(null);
     const expandedFiles = await expandPdfPages(picked, { maxSelectable });
-    const { converted } = await convertHeicFiles(expandedFiles, serverHeicConvert);
-    return converted.filter(isAllowedImageFile);
+    const { accepted, warning } = await convertAndPartitionFiles(expandedFiles, serverHeicConvert);
+    onUploadWarning(warning);
+    return accepted;
   };
 
   // The add controls of the Icons and Uploads tabs. Shown on their own when

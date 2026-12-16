@@ -3,6 +3,8 @@ import { CanvasEditorSidebar, addedPhotoBox, type CanvasEditorSidebarProps } fro
 import type { LayerSelection } from '../LayersPanel';
 import type { CanvasItem, Overlay } from '../types';
 
+jest.mock('heic2any', () => ({ __esModule: true, default: jest.fn(() => Promise.reject(new Error('unreadable'))) }));
+
 const lost = {
   id: 'o1', type: 'image', source: 'local', fileId: 'idb-1', src: 'blob:dead', label: 'logo.png',
   x: 10, y: 20, width: 30, height: 15, rotation: 45, opacity: 0.8,
@@ -26,6 +28,7 @@ function setup(
     getFileUrl: jest.fn((f: File) => `blob:${f.name}`), debouncedRender: jest.fn(), pushUndo: jest.fn(),
     loadGoogleFont: jest.fn(), selectedFonts: [], getImageMetadata: jest.fn(), calculateSmartCropOffsets: jest.fn(),
     expandPdfPages: jest.fn(async (files: File[]) => files),
+    onUploadWarning: jest.fn(),
     ...overrides,
   };
   render(<CanvasEditorSidebar {...props} />);
@@ -80,6 +83,16 @@ describe('CanvasEditorSidebar — an added image that could not be loaded', () =
     expect((props.debouncedRender as jest.Mock).mock.calls[0][0].overlays).toEqual([
       { ...lost, src: 'blob:logo-again.png', originalFile: file, fileId: undefined, label: 'logo-again.png' },
     ]);
+  });
+
+  it('says why when an iPhone photo can’t be converted', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    global.createImageBitmap = jest.fn(() => Promise.reject(new Error('no codec'))) as never;
+    const props = setup([lost]);
+    const heic = new File(['x'], 'IMG_1.HEIC', { type: 'image/heic' });
+    fireEvent.change(screen.getByLabelText(/Re-upload image/), { target: { files: [heic] } });
+    await waitFor(() => expect(props.onUploadWarning).toHaveBeenLastCalledWith(expect.stringContaining('IMG_1.HEIC')));
+    expect(props.debouncedRender).not.toHaveBeenCalled();
   });
 
   it('a file that can’t print changes nothing', async () => {

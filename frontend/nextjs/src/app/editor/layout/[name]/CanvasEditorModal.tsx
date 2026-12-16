@@ -15,7 +15,7 @@ import { type LayerSelection } from './LayersPanel';
 // Type-only import: erased at compile time, zero bundle impact
 import type { FabricEditorHandle } from './FabricEditor';
 import { CanvasEditorSidebar } from './CanvasEditorSidebar';
-import { GroupRefusedToast, TextRemovedToast } from './EditorNotices';
+import { GroupRefusedToast, TextRemovedToast, UploadWarningToast } from './EditorNotices';
 import {
   groupAlignShift, groupAlignments, groupIndices, placesOf, shiftOverlays, type GroupBox, type GroupRefusal, type OverlayId,
 } from './group-selection';
@@ -112,6 +112,7 @@ export function CanvasEditorModal({
   const [group, setGroup] = useState<GroupState>(NO_GROUP);
   const groupIdxs = groupIndices(editingCanvas.overlays, group.ids);
   if (group.ids.length > 0 && groupIdxs.length < 2) setGroup(NO_GROUP);
+  const [uploadWarning, setUploadWarning] = useState<string | null>(null);
   const [groupRefused, setGroupRefused] = useState<{ what: Exclude<GroupRefusal, 'other'> | null; count: number }>({ what: null, count: 0 });
   // The count when this editor opened: anything above it was removed here.
   const [removalsAtOpen] = useState(textRemovals);
@@ -465,6 +466,7 @@ export function CanvasEditorModal({
       aria-label="Canvas editor"
     >
       <TextRemovedToast removals={textRemovals} />
+      <UploadWarningToast message={uploadWarning} onDismiss={() => setUploadWarning(null)} />
       <GroupRefusedToast what={groupRefused.what} count={groupRefused.count}
         onDismiss={() => setGroupRefused(prev => ({ ...prev, what: null }))} />
       {/* Workspace — Fabric.js editor */}
@@ -592,6 +594,7 @@ export function CanvasEditorModal({
         calculateSmartCropOffsets={calculateSmartCropOffsets}
         expandPdfPages={expandPdfPages}
         serverHeicConvert={serverHeicConvert}
+        onUploadWarning={setUploadWarning}
         unprintableFor={unprintableFor}
         textRemoved={textRemovals > removalsAtOpen}
         apiBase={apiBase}
