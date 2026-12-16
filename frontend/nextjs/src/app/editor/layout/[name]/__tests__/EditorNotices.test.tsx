@@ -140,13 +140,12 @@ describe('TextRemovedToast', () => {
     expect(screen.queryByTestId('toast')).toBeNull();
   });
 
-  it('appears in the middle of the screen when characters are removed, pointing to the sidebar, and goes after fifteen seconds', () => {
+  it('appears when characters are removed, pointing to the sidebar, and goes after fifteen seconds', () => {
     const { rerender } = render(<TextRemovedToast removals={0} />);
     rerender(<TextRemovedToast removals={1} />);
     const toast = screen.getByTestId('toast');
     expect(toast).toHaveTextContent(UNSUPPORTED_REMOVED);
     expect(toast).toHaveTextContent('Please choose another font, or use a clipart, image or icon from the sidebar. We also support Indian languages.');
-    expect(toast.parentElement).toHaveClass('top-1/2', 'left-1/2', '-translate-x-1/2', '-translate-y-1/2');
     expect(TEXT_REMOVED_TOAST_MS).toBe(15000);
     act(() => { jest.advanceTimersByTime(14999); });
     expect(screen.getByTestId('toast')).toBeInTheDocument();

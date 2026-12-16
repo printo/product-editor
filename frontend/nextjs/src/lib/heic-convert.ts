@@ -150,6 +150,8 @@ export function createServerHeicConverter(
 
 const SERVER_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 500;
+/** Per try, upload and reply together: a stalled reply otherwise never ends. */
+const ATTEMPT_TIMEOUT_MS = 120_000;
 const GATEWAY_STATUS = new Set([502, 503, 504]);
 
 /**
@@ -163,16 +165,28 @@ async function fetchJpeg(
   getAuthHeaders: () => Record<string, string>,
   attempt = 1,
 ): Promise<Blob> {
+  // Absent before Safari 16, where the try simply has no limit.
+  const signal = AbortSignal.timeout?.(ATTEMPT_TIMEOUT_MS);
   try {
     const body = new FormData();
     body.append('file', file, file.name);
     // No Content-Type header: the browser must set the multipart boundary.
-    const res = await fetch(url, { method: 'POST', headers: getAuthHeaders(), body });
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body,
+      signal,
+    });
     if (!res.ok) {
       throw Object.assign(new Error(`server HEIC convert failed: ${res.status}`), { status: res.status });
     }
     return await res.blob();
-  } catch (err) {
+  } catch (caught) {
+    // A timeout is a dropped connection, for the retry and for what the customer is told.
+    // Older Chrome reports one that fires while the reply is being read as AbortError.
+    const err = signal?.aborted || (caught as Error | undefined)?.name === 'TimeoutError'
+      ? new TypeError('server HEIC convert timed out')
+      : caught;
     const status = (err as { status?: number }).status;
     const dropped = err instanceof TypeError || GATEWAY_STATUS.has(status ?? 0);
     if (!dropped || attempt >= SERVER_ATTEMPTS) throw err;

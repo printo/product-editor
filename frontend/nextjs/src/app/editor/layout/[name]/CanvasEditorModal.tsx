@@ -15,6 +15,7 @@ import { type LayerSelection } from './LayersPanel';
 // Type-only import: erased at compile time, zero bundle impact
 import type { FabricEditorHandle } from './FabricEditor';
 import { CanvasEditorSidebar } from './CanvasEditorSidebar';
+import { ToastStack } from '@/components/ui/Toast';
 import { GroupRefusedToast, TextRemovedToast, UploadWarningToast } from './EditorNotices';
 import {
   groupAlignShift, groupAlignments, groupIndices, placesOf, shiftOverlays, type GroupBox, type GroupRefusal, type OverlayId,
@@ -465,10 +466,13 @@ export function CanvasEditorModal({
       aria-modal="true"
       aria-label="Canvas editor"
     >
-      <TextRemovedToast removals={textRemovals} />
-      <UploadWarningToast message={uploadWarning} onDismiss={() => setUploadWarning(null)} />
-      <GroupRefusedToast what={groupRefused.what} count={groupRefused.count}
-        onDismiss={() => setGroupRefused(prev => ({ ...prev, what: null }))} />
+      {/* One stack, so two notices at once sit one above the other. */}
+      <ToastStack placement="center">
+        <TextRemovedToast removals={textRemovals} />
+        <UploadWarningToast message={uploadWarning} onDismiss={() => setUploadWarning(null)} />
+        <GroupRefusedToast what={groupRefused.what} count={groupRefused.count}
+          onDismiss={() => setGroupRefused(prev => ({ ...prev, what: null }))} />
+      </ToastStack>
       {/* Workspace — Fabric.js editor */}
       <div className="flex-1 bg-slate-100 flex flex-col overflow-hidden relative">
 

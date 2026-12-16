@@ -109,6 +109,23 @@ describe('a dropped server conversion', () => {
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it('asks again when a try runs out of time', async () => {
+    global.fetch = jest.fn()
+      .mockRejectedValueOnce(new DOMException('took too long', 'TimeoutError'))
+      .mockImplementation(ok) as never;
+    await expect(convert()).resolves.toMatchObject({ name: 'IMG_0001.jpg' });
+    expect((global.fetch as jest.Mock).mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('asks again when the limit cuts off the reply, however the browser names it', async () => {
+    const spy = jest.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort());
+    const stalled = { ok: true, blob: () => Promise.reject(new DOMException('aborted', 'AbortError')) };
+    global.fetch = jest.fn().mockResolvedValueOnce(stalled).mockImplementation(ok) as never;
+    await expect(convert()).resolves.toMatchObject({ name: 'IMG_0001.jpg' });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
+
   it('gives up after three tries', async () => {
     global.fetch = jest.fn(() => Promise.resolve(new Response('', { status: 502 }))) as never;
     await expect(convert()).rejects.toThrow('502');
