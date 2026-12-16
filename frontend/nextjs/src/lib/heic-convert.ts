@@ -139,24 +139,46 @@ export function createServerHeicConverter(
   getAuthHeaders: () => Record<string, string>,
 ): ServerHeicConverter {
   return async (file: File): Promise<File> => {
-    const body = new FormData();
-    body.append('file', file, file.name);
-    // No Content-Type header: the browser must set the multipart boundary.
-    const res = await fetch(`${apiBase}/heic/convert`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body,
-    });
-    if (!res.ok) {
-      throw Object.assign(new Error(`server HEIC convert failed: ${res.status}`), { status: res.status });
-    }
-    const blob = await res.blob();
+    const blob = await fetchJpeg(`${apiBase}/heic/convert`, file, getAuthHeaders);
     if (blob.size === 0) throw new Error('server returned an empty image');
     return new File([blob], jpegName(file.name), {
       type: 'image/jpeg',
       lastModified: file.lastModified,
     });
   };
+}
+
+const SERVER_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 500;
+const GATEWAY_STATUS = new Set([502, 503, 504]);
+
+/**
+ * Asks again when the connection drops, including part-way through reading the
+ * JPEG (several MB): in production the server had converted the photo and the
+ * reply never arrived. Any other answer is final.
+ */
+async function fetchJpeg(
+  url: string,
+  file: File,
+  getAuthHeaders: () => Record<string, string>,
+  attempt = 1,
+): Promise<Blob> {
+  try {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    // No Content-Type header: the browser must set the multipart boundary.
+    const res = await fetch(url, { method: 'POST', headers: getAuthHeaders(), body });
+    if (!res.ok) {
+      throw Object.assign(new Error(`server HEIC convert failed: ${res.status}`), { status: res.status });
+    }
+    return await res.blob();
+  } catch (err) {
+    const status = (err as { status?: number }).status;
+    const dropped = err instanceof TypeError || GATEWAY_STATUS.has(status ?? 0);
+    if (!dropped || attempt >= SERVER_ATTEMPTS) throw err;
+    await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * attempt));
+    return fetchJpeg(url, file, getAuthHeaders, attempt + 1);
+  }
 }
 
 function jpegName(name: string): string {

@@ -97,3 +97,27 @@ describe('what the customer is told', () => {
     expect(message).toContain('re-export it as JPEG');
   });
 });
+
+describe('a dropped server conversion', () => {
+  const convert = () => createServerHeicConverter('/api/embed/proxy', () => ({}))(heicFile());
+  const ok = () => Promise.resolve(new Response(new Uint8Array(10)));
+
+  it('asks again when the JPEG does not arrive', async () => {
+    const cutOff = { ok: true, blob: () => Promise.reject(new TypeError('Failed to fetch')) };
+    global.fetch = jest.fn().mockResolvedValueOnce(cutOff).mockImplementation(ok) as never;
+    await expect(convert()).resolves.toMatchObject({ name: 'IMG_0001.jpg' });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after three tries', async () => {
+    global.fetch = jest.fn(() => Promise.resolve(new Response('', { status: 502 }))) as never;
+    await expect(convert()).rejects.toThrow('502');
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not ask again when the server refused the photo', async () => {
+    global.fetch = jest.fn(() => Promise.resolve(new Response('', { status: 400 }))) as never;
+    await expect(convert()).rejects.toThrow('400');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
