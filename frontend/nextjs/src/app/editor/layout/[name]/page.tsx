@@ -820,7 +820,7 @@ export default function LayoutEditorPage() {
 
           {layout?.vectorOutput && canvases.length > 0 && (
             <p className="text-center text-xs text-slate-500">
-              This design prints in one ink, so colours show as black here. White stays blank.
+              Shown here in black. It prints in the ink colour you choose on the product page. White stays blank.
             </p>
           )}
 
