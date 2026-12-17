@@ -10,6 +10,7 @@
  */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderCanvas } from '@/app/editor/layout/[name]/fabric-renderer';
 import { FakeBackend, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
 
 jest.setTimeout(30000);
@@ -352,6 +353,40 @@ describe('editor page — swapping two sides of different sizes', () => {
     // Whatever the autosave writes next still has each photo on its own side.
     await new Promise(r => setTimeout(r, 2500));
     if (puts().length) expect(savedSides()).toEqual({ square: ['a.jpg'], wide: ['b.jpg'] });
+  });
+});
+
+// A vector layout (rubber stamp) has no photos at all: what the customer made
+// is the text and pictures on each card, and a swap has to move those.
+describe('editor page — swapping two sides of different sizes on a vector layout', () => {
+  const blank = (overlays: unknown[], areaCount = 1) => ({
+    ...card('', '', overlays),
+    frames: Array.from({ length: areaCount }, (_, id) => ({ id, originalFile: null, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover' })),
+  });
+
+  it.each(['square', 'wide'])('keeps what was typed on both sides (%s was the open side)', async (open) => {
+    // The wide side has two print areas, so a card that kept the other side's would show.
+    const twoAreas = { ...side('wide', 'Wide', wide), frames: [{ id: 'l', x: 0, y: 0, width: 0.5, height: 1 }, { id: 'r', x: 0.5, y: 0, width: 0.5, height: 1 }] };
+    backend.layout = { ...sidesLayout(), surfaces: [side('square', 'Square', square), twoAreas], vectorOutput: true } as unknown as Record<string, unknown>;
+    backend.savedEditorState = design(open, [
+      sideDesign('square', [blank([text('o-1', 'Square words')])]),
+      sideDesign('wide', [blank([text('o-2', 'Wide words')], 2)]),
+    ]);
+    await restored(['Square', 'Wide']);
+    await waitFor(() => expect(hasCard('Square') && hasCard('Wide')).toBe(true));
+
+    dragOnto('Square', 'Wide');
+
+    const words = () => Object.fromEntries((puts().at(-1)?.surfaces ?? []).map(s => [s.key, s.canvases.flatMap(c => c.overlays.map(o => o.text))]));
+    await waitFor(() => expect(words()).toEqual({ square: ['Wide words'], wide: ['Square words'] }), { timeout: 8000 });
+    const areas = (k: string) => puts().at(-1)!.surfaces.find(s => s.key === k)!.canvases[0].frames.length;
+    expect([areas('square'), areas('wide')]).toEqual([1, 2]);
+    // Each moved card is drawn again on the canvas of the side it is now on.
+    const drawnOn = (words: string) => jest.mocked(renderCanvas).mock.calls
+      .filter(([c]) => c.overlays.some(o => o.type === 'text' && o.text === words))
+      .map(([, layoutDef, , options]) => ((options?.layoutOverride || layoutDef) as { canvas: unknown }).canvas);
+    await waitFor(() => expect(drawnOn('Square words').at(-1)).toEqual(wide));
+    expect(drawnOn('Wide words').at(-1)).toEqual(square);
   });
 });
 
