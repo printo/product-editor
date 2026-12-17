@@ -67,6 +67,11 @@ export interface ImageOverlay {
   templateEdited?: boolean;
   src: string;
   originalFile?: File;
+  /** On a one-ink layout: the picture this one is not showing, the customer's
+   *  own or its line art. Held in memory only, so it is gone after a reload. */
+  altFile?: File;
+  /** `originalFile` is the line art. */
+  isLineArt?: boolean;
   /** UUID for IndexedDB blob recovery (only set for `source === 'local'`). */
   fileId?: string;
   source: 'clipart' | 'icon' | 'local';

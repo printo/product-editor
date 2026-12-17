@@ -176,6 +176,8 @@ const ALLOWED_PATH_METHODS: Record<string, readonly ProxyMethod[]> = {
   // reads the uploaded image and returns {rotation, confidence, source}.
   // Persists nothing. Returns 503 when AUTO_ORIENTATION_MODE=off.
   'orientation': ['POST'],
+  // A picture on a one-ink layout turned into line art. Stateless.
+  'vector/line-art': ['POST'],
   // Public (AllowAny) read-only flags the editor reads on mount to decide
   // whether to call orientation/detect at all. Carries no secrets by contract
   // — see ConfigView's docstring before adding fields to it.

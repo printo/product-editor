@@ -17,6 +17,7 @@ import { IMAGE_AND_PDF_ACCEPT_ATTR } from '@/lib/upload-utils';
 import { convertAndPartitionFiles, type ServerHeicConverter } from '@/lib/heic-convert';
 import { useIsPhone } from '@/lib/use-is-phone';
 import { ownIconUrl } from '@/lib/icon-source';
+import { fetchLineArt } from '@/lib/line-art';
 import { DEFAULT_OVERLAY_FONT, fontOptionLabel, overlayFontFamily } from '@/lib/overlay-fonts';
 import type { CanvasItem, FitMode, Overlay, TextOverlay, ImageOverlay } from './types';
 
@@ -368,6 +369,14 @@ export function CanvasEditorSidebar({
   const iconBrowserRef = useRef<HTMLDivElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const [iconOpenSignal, setIconOpenSignal] = useState(0);
+  const [converting, setConverting] = useState(false);
+  // The card as it is now, for work that finishes after further edits.
+  // Null once the editor is closed.
+  const latestCanvas = useRef<CanvasItem | null>(editingCanvas);
+  useEffect(() => {
+    latestCanvas.current = editingCanvas;
+    return () => { latestCanvas.current = null; };
+  });
   // Opens the icon search and brings it to the top of the sheet's own scroll
   // area. Not scrollIntoView: that also scrolled the sheet itself, which is
   // clipped, and the tabs went off the top with no way to bring them back.
@@ -498,6 +507,18 @@ export function CanvasEditorSidebar({
     return accepted;
   };
 
+  const convertToLineArt = async (files: File[]) => {
+    setConverting(true);
+    try {
+      // One at a time: each is decoded whole on a web worker.
+      const drawn: (File | null)[] = [];
+      for (const f of files) drawn.push(await fetchLineArt(f, apiBase ?? '', getAuthHeaders));
+      return drawn;
+    } finally {
+      setConverting(false);
+    }
+  };
+
   // The add controls of the Icons and Uploads tabs. Shown on their own when
   // nothing of that kind is selected, and under the selected image's settings
   // otherwise: until 2026-10-13 selecting an icon or sticker hid them, so a
@@ -506,8 +527,12 @@ export function CanvasEditorSidebar({
                         if (!e.target.files?.length) return;
                         const rawFiles = Array.from(e.target.files);
                         e.target.value = '';
-                        const files = await prepareImageFiles(rawFiles, null);
-                        if (files.length === 0) return;
+                        const picked = await prepareImageFiles(rawFiles, null);
+                        if (picked.length === 0) return;
+                        // A one-ink layout shows each coloured picture as the
+                        // line art that will print, from the start.
+                        const drawn = vector ? await convertToLineArt(picked) : [];
+                        const files = picked.map((file, i) => drawn[i] ?? file);
                         // The box takes the photo's own shape. Its sides are
                         // percentages of a canvas that is rarely square, so
                         // equal numbers squeezed every photo into the
@@ -522,14 +547,19 @@ export function CanvasEditorSidebar({
                             return { width: 30, height: 30 };
                           }
                         }));
-                        pushUndo(editingCanvas, true);
-                        let updated = { ...editingCanvas };
+                        // Converting takes seconds: add to the card as it is now.
+                        // Null when the editor was closed (Escape) meanwhile.
+                        const card = latestCanvas.current;
+                        if (!card) return;
+                        pushUndo(card, true);
+                        let updated = { ...card };
                         for (const [i, file] of files.entries()) {
                           const newOverlay: Overlay = {
                             id: Math.random().toString(36).slice(2, 11),
                             type: 'image', src: getFileUrl(file), originalFile: file,
                             source: 'local', x: 50, y: 50, ...boxes[i],
-                            rotation: 0, opacity: 1, label: file.name,
+                            rotation: 0, opacity: 1, label: picked[i].name,
+                            ...(drawn[i] ? { altFile: picked[i], isLineArt: true } : {}),
                           };
                           updated = { ...updated, overlays: [...updated.overlays, newOverlay] };
                         }
@@ -567,6 +597,15 @@ export function CanvasEditorSidebar({
                       onChange={handleAddPhotos} />
                   </label>
                 </div>
+  );
+
+  // A modal dialog sits over the whole editor, so nothing is moved, switched or
+  // closed by a click while a picture converts.
+  const convertingCover = converting && (
+    <dialog ref={el => { if (el && !el.open) el.showModal(); }} onCancel={e => e.preventDefault()}
+      className="rounded-xl bg-white px-4 py-3 shadow-xl ring-1 ring-slate-900/5 backdrop:bg-white/60 cursor-wait">
+      <p role="status" className="text-xs text-slate-700">Turning your picture into line art…</p>
+    </dialog>
   );
 
   const layersPanel = (
@@ -854,6 +893,19 @@ export function CanvasEditorSidebar({
                             }} />
                         </label>
                       </div>
+                    )}
+                    {imgOverlay.altFile instanceof File && imgOverlay.originalFile && (
+                      <button type="button"
+                        onClick={() => {
+                          const other = imgOverlay.altFile as File;
+                          pushUndo(editingCanvas, true);
+                          debouncedRender({ ...editingCanvas, overlays: editingCanvas.overlays.map((o, i) => i === oIdx && o.type === 'image'
+                            ? { ...o, src: getFileUrl(other), originalFile: other, altFile: o.originalFile, isLineArt: !o.isLineArt, fileId: undefined }
+                            : o) });
+                        }}
+                        className="w-full min-h-9 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-[11px] font-medium uppercase text-indigo-700 hover:bg-indigo-100 transition-colors">
+                        {imgOverlay.isLineArt ? 'Use original' : 'Use line art'}
+                      </button>
                     )}
                     {!vector && imgOverlay.originalFile && !isLostLocalImage(imgOverlay) && editingCanvas.frames.length > 0 && (
                       <div className="space-y-1.5">
@@ -1174,6 +1226,7 @@ export function CanvasEditorSidebar({
         {layersPanel}
       </div>
       )}
+      {convertingCover}
 
       {/* ── Save Button ─────────────────────────────────────────────────── */}
       {!isPhone && (

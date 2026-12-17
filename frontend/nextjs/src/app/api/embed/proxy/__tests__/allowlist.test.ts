@@ -26,6 +26,7 @@ describe('isPathAllowed — customer flows keep working', () => {
     ['render-status/abc/', 'GET'],
     ['jobs/abc/download/', 'GET'],
     ['orientation/detect', 'POST'],
+    ['vector/line-art', 'POST'],
     ['heic/convert', 'POST'],
     ['text/printable', 'POST'],
     ['icon-search', 'GET'],

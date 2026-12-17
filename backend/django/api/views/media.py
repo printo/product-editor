@@ -1,7 +1,9 @@
-"""Stateless image helpers: auto-orientation detection and HEIC-to-JPEG conversion."""
+"""Stateless image helpers: auto-orientation, line art and HEIC-to-JPEG conversion."""
+import io
 import os
 import logging
 from django.conf import settings
+from django.http import HttpResponse
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -197,6 +199,59 @@ class OrientationDetectView(APIView):
             'confidence': suggestion.confidence,
             'source': suggestion.source,
         })
+
+
+class VectorLineArtView(APIView):
+    """POST /api/vector/line-art: a coloured picture as black line art, for a
+    layout that prints in one ink. Stateless. 204 when the picture is already
+    one ink and needs no conversion."""
+    permission_classes = [IsAuthenticatedWithAPIKey]
+
+    @extend_schema(
+        tags=["upload"],
+        summary="Convert a picture to line art",
+        request={"multipart/form-data": inline_serializer(
+            name="VectorLineArt",
+            fields={"file": drf_serializers.FileField(help_text="The picture to convert.")},
+        )},
+        responses={
+            (200, "image/png"): OpenApiTypes.BINARY,
+            204: OpenApiResponse(description="Already one ink: use the picture as it is."),
+            400: OpenApiResponse(description="No `file`, not a picture, or too many pixels."),
+            413: OpenApiResponse(description="File over the upload size limit."),
+            429: OpenApiResponse(description="Too many picture checks for this order in the last minute."),
+        },
+    )
+    def post(self, request):
+        upload_file = request.FILES.get('file')
+        if not upload_file:
+            return Response({'detail': "Missing 'file' multipart field"}, status=status.HTTP_400_BAD_REQUEST)
+        # The same size, pixel and per-order limits as the orientation check.
+        blocked = _orientation_blocked(request, upload_file)
+        if blocked is not None:
+            return blocked
+
+        from PIL import Image
+        from services.image_loader import open_source_rgba
+        from services.line_art import line_art
+        try:
+            # Every format but JPEG is decoded whole, so it gets the lower ceiling.
+            with Image.open(upload_file) as header:
+                too_big = (header.format != 'JPEG'
+                           and header.width * header.height > settings.MAX_NON_JPEG_MEGAPIXELS * 1_000_000)
+            if too_big:
+                return Response({'detail': 'Image has too many pixels.'}, status=status.HTTP_400_BAD_REQUEST)
+            upload_file.seek(0)
+            picture = open_source_rgba(upload_file, fit_to=(1600, 1600))
+            picture.thumbnail((1600, 1600))
+        except (OSError, ValueError, SyntaxError):
+            return Response({'detail': 'Not a picture.'}, status=status.HTTP_400_BAD_REQUEST)
+        result = line_art(picture)
+        if result is None:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        out = io.BytesIO()
+        result.save(out, 'PNG')
+        return HttpResponse(out.getvalue(), content_type='image/png')
 
 
 class HeicConvertView(APIView):
