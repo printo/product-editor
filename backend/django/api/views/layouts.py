@@ -97,7 +97,7 @@ class ListLayoutsView(APIView):
             "**`orientationInfo`** is `{orientation, blocked}`: the orientation the "
             "layout is drawn in (`portrait`, `landscape`, `square`, or null when it "
             "has no readable canvas) and why it can never be turned for an embed "
-            "session's `orientation` (`not_rotatable`, `has_captions`, "
+            "session's `orientation` (`not_rotatable`, "
             "`has_overlays`, `svg_mask`, `square_layout`), or null when it can be."
         ),
         parameters=[

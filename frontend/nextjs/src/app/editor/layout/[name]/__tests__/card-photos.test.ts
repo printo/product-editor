@@ -84,12 +84,12 @@ describe('framesToFill', () => {
 
 describe('frameWithPhoto', () => {
   it('takes the new photo with its turn and crop, keeps what is the card’s, and drops the stored id', () => {
-    const old = frame(1, null, { fileId: 'f-1', fileName: 'a.jpg', fileSize: 9, fitMode: 'contain', fillStyle: 'blur', caption: 'Goa', captionEnabled: true, offset: { x: 9, y: 9 }, scale: 2, rotation: 180 });
+    const old = frame(1, null, { fileId: 'f-1', fileName: 'a.jpg', fileSize: 9, fitMode: 'contain', fillStyle: 'blur', offset: { x: 9, y: 9 }, scale: 2, rotation: 180 });
     const placed = frame(1, b, { fileName: 'b.jpg', fileSize: 1, fitMode: 'cover', fillStyle: undefined, offset: { x: 3, y: 4 }, rotation: 90 });
     const next = frameWithPhoto(old, placed);
     expect(next).toEqual({
       id: 1, originalFile: b, fileName: 'b.jpg', fileSize: 1, offset: { x: 3, y: 4 }, scale: 1, rotation: 90,
-      fitMode: 'contain', fillStyle: 'blur', caption: 'Goa', captionEnabled: true,
+      fitMode: 'contain', fillStyle: 'blur',
     });
     expect('fileId' in next).toBe(false);
     expect(old.fileId).toBe('f-1');

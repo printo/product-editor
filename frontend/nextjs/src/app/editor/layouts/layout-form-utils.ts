@@ -20,15 +20,6 @@ export interface LayoutFrame {
   heightMm?: number | string; // Print Area Height
   bleedMm?: number | string; // Margin for Bleed
   borderRadiusMm?: number | string; // Corner Radius
-  caption?: string; // Default caption text (customer can override in the editor)
-  captionEnabled?: boolean; // Show this area's caption in the output
-  // Free caption placement/style (canvas-absolute mm). Unset → legacy bottom-centre.
-  captionXMm?: number | string;
-  captionYMm?: number | string;
-  captionWidthMm?: number | string;
-  captionFontMm?: number | string;
-  captionAlign?: 'left' | 'center' | 'right';
-  captionColor?: string;
 }
 
 export interface LayoutConfig {
@@ -64,7 +55,6 @@ export interface LayoutConfig {
   maskOnExport?: boolean;
   frameMaskUrl?: string | null;
   printSheet?: PrintSheet;
-  frameCaptionsEnabled?: boolean;
   orientationRotatable?: boolean;
   vectorOutput?: boolean;
 }
@@ -256,7 +246,6 @@ export interface LayoutFormState {
   layoutName: string;
   layoutType: 'single' | 'product';
   tagKeys: string[];
-  frameCaptionsEnabled: boolean;
   orientationRotatable: boolean;
   /** Undefined until a layout has it or ops tick it, so other saves are unchanged. */
   vectorOutput?: boolean;
@@ -295,7 +284,6 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
       name: s.layoutId,
       type: 'product',
       tagKeys: s.tagKeys,
-      frameCaptionsEnabled: s.frameCaptionsEnabled,
       orientationRotatable: s.orientationRotatable,
       vectorOutput: s.vectorOutput,
       surfaces: surfacesData,
@@ -323,7 +311,6 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
       frames: mapFramesForSave(s.frames, s.widthMm, s.heightMm, s.dpi),
       frameMaskUrl: s.frameMask.url || null,
       printSheet: printSheetJson(s.printSheet),
-      frameCaptionsEnabled: s.frameCaptionsEnabled,
       orientationRotatable: s.orientationRotatable,
       vectorOutput: s.vectorOutput,
     };

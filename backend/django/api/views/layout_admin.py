@@ -12,7 +12,6 @@ from drf_spectacular.utils import extend_schema, OpenApiResponse, inline_seriali
 from drf_spectacular.types import OpenApiTypes
 from rest_framework import serializers as drf_serializers
 from services.print_sheet import (
-    blurred_bleed,
     ARTWORK_MASK, FRAME_MASK, normalize_mask_slots, uses_single_mask,
     validate_print_sheet, with_legacy_mask_fields,
 )
@@ -431,11 +430,6 @@ class LayoutManagementView(APIView):
                 layout_data['vectorOutput'] = previous.get('vectorOutput')
             if layout_data.get('vectorOutput') is not True or product_type in ('calendar', 'book'):
                 layout_data.pop('vectorOutput', None)
-            if layout_data.get('vectorOutput') and layout_data.get('frameCaptionsEnabled'):
-                return Response(
-                    {"detail": "A vector file cannot carry captions. Untick Captions, or untick Vector file."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
             lookup = tag_lookup()
             if previous_keys is None and isinstance(previous, dict) and isinstance(previous.get('tags'), list):
                 previous_keys = [lookup['key_by_name'][n.lower()] for n in previous['tags']
@@ -603,13 +597,6 @@ def _normalize_print_settings(layout_data: dict, is_multi_surface: bool) -> None
             block.pop('printSheet', None)
         else:
             block['printSheet'] = sheet
-        if layout_data.get('frameCaptionsEnabled') and blurred_bleed(block):
-            # A caption is placed against the print area plus its bleed in the
-            # print and against the print area in the editor, and an older
-            # caption would be mirrored into the wrap: the two cannot agree.
-            raise ValueError(
-                f"{label}A blurred bleed cannot be used with captions. Untick Captions, or untick the blurred bleed."
-            )
 
 
 def _mask_field(field: str):

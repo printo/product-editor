@@ -55,15 +55,15 @@ describe('alignFrames', () => {
     expect(out[2]).toEqual({ id: 'c', xMm: 5, yMm: 80, widthMm: 20, heightMm: 40 });
   });
 
-  it('preserves unrelated frame fields (e.g. caption/bleed)', () => {
-    interface RichFrame extends AlignFrame { bleedMm?: number; caption?: string }
+  it('preserves unrelated frame fields (e.g. note/bleed)', () => {
+    interface RichFrame extends AlignFrame { bleedMm?: number; note?: string }
     const frames: RichFrame[] = [
-      { id: 'a', xMm: 10, yMm: 10, widthMm: 40, heightMm: 20, bleedMm: 3, caption: 'hi' },
+      { id: 'a', xMm: 10, yMm: 10, widthMm: 40, heightMm: 20, bleedMm: 3, note: 'hi' },
       { id: 'b', xMm: 30, yMm: 50, widthMm: 60, heightMm: 30 },
     ];
     const out = alignFrames(frames, ['a', 'b'], 'left');
     expect(out[0].bleedMm).toBe(3);
-    expect(out[0].caption).toBe('hi');
+    expect(out[0].note).toBe('hi');
   });
 });
 

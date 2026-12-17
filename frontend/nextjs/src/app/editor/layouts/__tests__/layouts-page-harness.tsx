@@ -35,7 +35,6 @@ export const CLASSIC = {
   ],
   frameMaskUrl: 'https://cdn.example/masks/classic_4x6_mask_abc1234567.png',
   printSheet: { mode: 'canvas' },
-  frameCaptionsEnabled: false,
   orientationRotatable: true,
   version: 4,
 };
@@ -47,7 +46,6 @@ export const MUG = {
   type: 'product',
   tags: ['Gifts'],
   tagKeys: ['gifts'],
-  frameCaptionsEnabled: false,
   orientationRotatable: false,
   surfaces: [
     {

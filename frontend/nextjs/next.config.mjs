@@ -57,7 +57,7 @@ const nextConfig = {
 
     // Mirrors backend/django/product_editor/settings.py's CSP_* directives
     // (duplicated across the language boundary deliberately, same as the
-    // calendar/caption-layout TS↔Python pairs — keep both in sync by hand).
+    // calendar/book-layout TS↔Python pairs — keep both in sync by hand).
     // Django's own copy of this policy only reaches its own responses
     // (JSON/API, the Scalar docs page); it never reaches these pages, which
     // this server renders. Without this, the customer-facing editor —

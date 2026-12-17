@@ -99,7 +99,7 @@ export function locateCard(
 
 /**
  * `old` holding a new photo. The turn and the crop are the new photo's
- * (`placed`); Fit or Cover, the blur and a caption are the card's and stay.
+ * (`placed`); Fit or Cover and the blur are the card's and stay.
  * The stored id goes: it named the photo that was there, and without one the
  * page stores the new photo under an id of its own.
  */

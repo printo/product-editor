@@ -6,7 +6,7 @@ import {
 
 const BASE: LayoutFormState = {
   layoutId: 'classic_4x6', layoutName: '  Classic 4x6 ', layoutType: 'single', tagKeys: ['photo_prints'],
-  frameCaptionsEnabled: false, orientationRotatable: true, surfaces: [],
+  orientationRotatable: true, surfaces: [],
   widthMm: 101.6, heightMm: 152.4, dpi: 300,
   frames: [{ id: 'a', xMm: 10, yMm: 10, widthMm: 81.6, heightMm: 60, bleedMm: 2, x: 0, y: 0, width: 0, height: 0 }],
   frameMask: EMPTY_SLOT, printSheet: WHOLE_CANVAS,
@@ -85,7 +85,7 @@ describe('buildLayoutFormData', () => {
     const layout = JSON.parse(e[2][1]);
     expect(layout).toMatchObject({
       name: 'classic_4x6', tagKeys: ['photo_prints'], canvas: { width: 1200, height: 1800, widthMm: 101.6, heightMm: 152.4, dpi: 300 },
-      frameMaskUrl: null, printSheet: { mode: 'canvas' }, frameCaptionsEnabled: false, orientationRotatable: true,
+      frameMaskUrl: null, printSheet: { mode: 'canvas' }, orientationRotatable: true,
     });
     expect(layout.type).toBeUndefined();
   });

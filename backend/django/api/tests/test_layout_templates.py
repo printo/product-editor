@@ -545,7 +545,7 @@ class TemplateFacingTest(_Base):
         self.half = LayoutCatalogue.objects.create(name='tpl_frame_half', definition=HALF_INCH_FRAME, product_type='single_canvas')
         self.tall = LayoutCatalogue.objects.create(name='tpl_tall', definition=PORTRAIT_SAME, product_type='single_canvas')
         self.fixed = LayoutCatalogue.objects.create(
-            name='tpl_fixed', definition={**LAYOUT, 'name': 'tpl_fixed', 'frameCaptionsEnabled': True}, product_type='single_canvas',
+            name='tpl_fixed', definition={**LAYOUT, 'name': 'tpl_fixed', 'orientationRotatable': False}, product_type='single_canvas',
         )
         from django.core.cache import cache
         cache.clear()
@@ -643,7 +643,7 @@ class TemplateFacingTest(_Base):
         self.assertEqual(by_name['tpl_test_4x6']['orientationInfo'], {'orientation': 'landscape', 'blocked': None})
         self.assertEqual((by_name['tpl_tall']['windowKey'], by_name['tpl_tall']['turnedWindowKey']), ('81x122', '122x81'))
         self.assertEqual((by_name['tpl_fixed']['turnedWindowKey'], by_name['tpl_fixed']['turnedPrintAreaKey']), (None, None))
-        self.assertEqual(by_name['tpl_fixed']['orientationInfo'], {'orientation': 'landscape', 'blocked': 'has_captions'})
+        self.assertEqual(by_name['tpl_fixed']['orientationInfo'], {'orientation': 'landscape', 'blocked': 'not_rotatable'})
         # The ops list and detail carry the facing too.
         ops_list = {t['id']: t for t in self.client.get('/api/ops/templates', **self.ops_auth).json()['templates']}
         self.assertEqual((ops_list['tall-one']['facing'], ops_list['wide-one']['facing']), ('portrait', 'landscape'))
@@ -656,7 +656,7 @@ class TemplateFacingTest(_Base):
         # A layout that cannot turn takes only the way it is drawn.
         res = self.ops_post('/api/ops/templates', {**base, 'id': 'fixed-p', 'layout': 'tpl_fixed', 'orientation': 'portrait'})
         self.assertEqual(res.status_code, 400)
-        self.assertIn("cannot be shown in portrait (has_captions)", res.json()['detail'])
+        self.assertIn("cannot be shown in portrait (not_rotatable)", res.json()['detail'])
         res = self.ops_post('/api/ops/templates', {**base, 'id': 'fixed-l', 'layout': 'tpl_fixed', 'orientation': 'landscape'})
         self.assertEqual(res.status_code, 201, res.content)
         self.assertEqual(res.json()['orientation'], 'landscape')
@@ -691,7 +691,7 @@ class TemplateFacingTest(_Base):
         # A ticked layout that can no longer turn is flagged and must be unticked.
         read = lambda: self.client.get('/api/ops/templates/tall', **self.ops_auth).json()
         self.assertEqual(read()['alsoOnMismatch'], [])
-        self.half.definition = {**HALF_INCH_FRAME, 'frameCaptionsEnabled': True}
+        self.half.definition = {**HALF_INCH_FRAME, 'orientationRotatable': False}
         self.half.version += 1
         self.half.save()
         self.assertEqual(read()['alsoOnMismatch'], ['tpl_frame_half'])

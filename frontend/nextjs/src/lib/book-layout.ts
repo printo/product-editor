@@ -4,8 +4,7 @@
  *
  * Both sides MUST produce identical page counts, gutter shifts, spine
  * widths and display labels for the same inputs — this is the same
- * TS↔Python parity pattern as `caption-layout.ts` ↔
- * `LayoutEngine._resolve_caption_box` and `calendar.ts` ↔
+ * TS↔Python parity pattern as `calendar.ts` ↔
  * `calendar_renderer.py`. Change a formula here and update
  * `book_layout.py` (and both parity suites) in the same commit, or the
  * customer's editor preview will disagree with the printed page.

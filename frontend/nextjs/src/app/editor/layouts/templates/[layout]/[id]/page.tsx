@@ -59,7 +59,6 @@ function facingFromAddress(): Facing | null {
 
 const CANNOT_TURN: Record<string, string> = {
   not_rotatable: 'it is switched off for rotating',
-  has_captions: 'it has captions',
   has_overlays: 'it has fixed text or stickers',
   svg_mask: 'it has an SVG mask',
 };

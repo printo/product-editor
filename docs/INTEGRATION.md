@@ -760,7 +760,7 @@ as it is drawn when:
 | the layout is already that orientation | `already_that_orientation` |
 | the layout is square | `square_layout` |
 | the layout is switched off for turning, or is a calendar or book | `not_rotatable` |
-| the layout has frame captions, or fixed text or sticker overlays | `has_captions`, `has_overlays` |
+| the layout has fixed text or sticker overlays | `has_overlays` |
 | either of the layout's masks (frame picture or artwork) is an SVG | `svg_mask` |
 
 The session response echoes `orientation` (or `null` if it was dropped). It
@@ -774,7 +774,7 @@ template when the layout is turned.
 carries `orientationInfo` on every layout: `{ "orientation", "blocked" }`.
 `orientation` is how the layout is drawn (`portrait`, `landscape`, `square`, or
 `null` when it has no readable canvas) and `blocked` is why it can never be
-turned (`not_rotatable`, `has_captions`, `has_overlays`, `svg_mask`,
+turned (`not_rotatable`, `has_overlays`, `svg_mask`,
 `square_layout`), or `null` when it can. A layout with `blocked` set is always
 served as drawn, whatever you send.
 

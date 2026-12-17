@@ -631,128 +631,6 @@ class LayoutEngine:
         layer.paste(bg, (0, 0))
         bg.close()
 
-    def _draw_frame_caption(
-        self,
-        layer: Image.Image,
-        text: str,
-        target_w: int,
-        target_h: int,
-        straight_alpha: bool = False,
-    ) -> None:
-        """
-        Draw a centred caption near the bottom of the frame, above the photo.
-        Sizing / position mirror the Textbox in fabric-renderer.ts: font ≈ 4% of
-        frame height, vertical centre ≈ 8% up from the bottom, wrapped to 80% of
-        the frame width, colour #2a2a2a. Called inside the frame layer so the
-        caption is clipped to the frame shape, same as the preview's clipPath.
-        """
-        from services.fonts import get_font
-
-        font_px = max(8, int(target_h * 0.04))
-        font = get_font(font_px, weight=400)
-        max_w = max(1, int(target_w * 0.8))
-        lines = self._wrap_caption_lines(text, font, max_w)
-        if not lines:
-            return
-
-        line_h = int(font_px * 1.25)
-        center_y = target_h - int(target_h * 0.08)
-        start_y = center_y - (line_h * len(lines)) // 2 + line_h // 2
-        cx = target_w // 2
-
-        # On a see-through sheet the text is drawn on its own layer, already
-        # in the text's colour, so its soft edges keep that colour.
-        target = Image.new("RGBA", layer.size, (42, 42, 42, 0)) if straight_alpha else layer
-        draw = ImageDraw.Draw(target)
-        for i, line in enumerate(lines):
-            draw.text((cx, start_y + i * line_h), line, font=font, fill=(42, 42, 42, 255), anchor="mm")
-        if straight_alpha:
-            layer.alpha_composite(target)
-            target.close()
-
-    @staticmethod
-    def _wrap_caption_lines(text: str, font, max_w: int) -> List[str]:
-        """Greedy word-wrap so each line's rendered width stays within max_w."""
-        words = text.split()
-        if not words:
-            return []
-        lines: List[str] = []
-        cur = words[0]
-        for word in words[1:]:
-            trial = f"{cur} {word}"
-            if font.getlength(trial) <= max_w:
-                cur = trial
-            else:
-                lines.append(cur)
-                cur = word
-        lines.append(cur)
-        return lines
-
-    @staticmethod
-    def _resolve_caption_box(fx, fy, fw, fh, frame: dict, px_per_mm: float) -> dict:
-        """
-        Resolve an explicitly-placed caption's box (px, top-left origin) from the
-        layout frame's caption* mm fields, filling any unset field with the same
-        defaults as the browser (see frontend/src/lib/caption-layout.ts →
-        resolveCaptionBox) so print == preview. Kept in lockstep by
-        services/tests/test_caption_layout.py.
-        """
-        def mm(key):
-            v = frame.get(key)
-            if v is None or v == "":
-                return None
-            try:
-                return float(v) * px_per_mm
-            except (TypeError, ValueError):
-                return None
-
-        w = mm("captionWidthMm")
-        if w is None:
-            w = fw * 0.8
-        font_px = mm("captionFontMm")
-        if font_px is None:
-            font_px = fh * 0.04
-        x = mm("captionXMm")
-        if x is None:
-            x = fx + (fw - w) / 2
-        y = mm("captionYMm")
-        if y is None:
-            y = fy + fh - fh * 0.08 - font_px / 2
-        align = frame.get("captionAlign") or "center"
-        color = frame.get("captionColor") or "#2a2a2a"
-        return {"x": x, "y": y, "w": w, "font_px": max(1, int(round(font_px))), "align": align, "color": color}
-
-    def _draw_caption_box(self, canvas: Image.Image, text: str, box: dict, straight_alpha: bool = False) -> None:
-        """Draw an explicitly-placed caption on the full canvas (unclipped), wrapped
-        to the box width and aligned. Mirrors the browser Textbox placement."""
-        from services.fonts import get_font
-
-        font = get_font(box["font_px"], weight=400)
-        max_w = max(1, int(box["w"]))
-        lines = self._wrap_caption_lines(text, font, max_w)
-        if not lines:
-            return
-        try:
-            rgb = self._parse_hex_color(box["color"])
-        except Exception:
-            rgb = (42, 42, 42)
-        target = Image.new("RGBA", canvas.size, (*rgb[:3], 0)) if straight_alpha else canvas
-        draw = ImageDraw.Draw(target)
-        line_h = int(box["font_px"] * 1.25)
-        x, y, w = box["x"], box["y"], box["w"]
-        align = box["align"]
-        for i, line in enumerate(lines):
-            ly = y + i * line_h
-            if align == "center":
-                draw.text((x + w / 2, ly), line, font=font, fill=rgb, anchor="ma")
-            elif align == "right":
-                draw.text((x + w, ly), line, font=font, fill=rgb, anchor="ra")
-            else:
-                draw.text((x, ly), line, font=font, fill=rgb, anchor="la")
-        if straight_alpha:
-            canvas.alpha_composite(target)
-            target.close()
-
     def _composite_canvas(
         self,
         surface_def: dict,
@@ -800,6 +678,8 @@ class LayoutEngine:
         canvas_w = surface_def["canvas"]["width"]
         canvas_h = surface_def["canvas"]["height"]
         frames = surface_def.get("frames", [])
+        _width_mm = surface_def["canvas"].get("widthMm")
+        px_per_mm = (canvas_w / _width_mm) if _width_mm else (surface_def["canvas"].get("dpi", 300) / 25.4)
 
         # Bottom layer: the customer's background colour (white by default).
         bg_rgb = self._parse_hex_color(background)
@@ -808,12 +688,6 @@ class LayoutEngine:
             paper_color = None
         else:
             canvas = Image.new("RGB", (canvas_w, canvas_h), bg_rgb)
-
-        # Free-placed captions (ops-positioned) are collected during the frame
-        # loop and drawn at canvas level afterwards. px_per_mm == dpi/25.4.
-        _cap_width_mm = surface_def["canvas"].get("widthMm")
-        px_per_mm = (canvas_w / _cap_width_mm) if _cap_width_mm else (surface_def["canvas"].get("dpi", 300) / 25.4)
-        deferred_captions: List[tuple] = []
 
         # A print that wraps (printSheet.bleedFill 'blur'): each photo is
         # fitted to its print area, and the bleed round it is filled afterwards
@@ -853,14 +727,12 @@ class LayoutEngine:
             rotation = float(tx.get('rotation') or 0.0)
             pan_x = float(tx.get('offset_x') or 0.0)
             pan_y = float(tx.get('offset_y') or 0.0)
-            # WYSIWYG per-frame extras (fill sides + caption). Absent for legacy
+            # WYSIWYG per-frame extra (fill sides). Absent for legacy
             # callers, so their output stays byte-identical.
             # A see-through sheet takes no fill: 'border' is white unless
             # chosen, and a blur would print a solid rectangle behind a logo
             # whose own background is transparent.
             fill_style = None if transparent else (tx.get('fill_style') or None)
-            caption_text = (tx.get('caption') or '').strip()
-            caption_on = bool(tx.get('caption_enabled')) and bool(caption_text)
 
             # Colour-managed load: EXIF orientation + ICC→sRGB conversion so a
             # Display-P3/AdobeRGB/CMYK-tagged photo prints the colours the
@@ -981,24 +853,6 @@ class LayoutEngine:
                 else:
                     layer.paste(img, (0, 0), img)
 
-            # Per-frame caption. If the ops author positioned it (any caption*
-            # field set on the layout frame), defer to a canvas-level draw below
-            # so it can sit anywhere / unclipped. Otherwise keep the legacy
-            # bottom-centre draw inside the frame layer (byte-identical output).
-            # Wrapped defensively: a caption failure must never abort the frame.
-            if caption_on:
-                _cap_keys = ("captionXMm", "captionYMm", "captionWidthMm", "captionFontMm", "captionAlign", "captionColor")
-                if any(frame.get(k) not in (None, "") for k in _cap_keys):
-                    deferred_captions.append((
-                        caption_text,
-                        self._resolve_caption_box(frame["x"], frame["y"], frame["width"], frame["height"], frame, px_per_mm),
-                    ))
-                else:
-                    try:
-                        self._draw_frame_caption(layer, caption_text, target_w, target_h, straight_alpha=transparent)
-                    except Exception:
-                        logger.exception("Caption render failed for frame %d; skipping caption", idx)
-
             if bleed_px:
                 corner = float(frame.get("borderRadiusMm") or 0) * px_per_mm
                 wrapped = self._blurred_bleed(
@@ -1028,16 +882,6 @@ class LayoutEngine:
             paper_rgb = self._parse_hex_color(paper_color)
             if paper_rgb != bg_rgb:
                 self._render_paper_mat(canvas, frames, surface_def, paper_rgb)
-
-        # ── Free-placed captions ─────────────────────────────────────────────
-        # Ops-positioned captions draw at canvas level (above photos + mat) so
-        # they can sit anywhere on the page. Un-positioned (legacy) captions
-        # were already drawn inside their frame layer above.
-        for _cap_text, _cap_box in deferred_captions:
-            try:
-                self._draw_caption_box(canvas, _cap_text, _cap_box, straight_alpha=transparent)
-            except Exception:
-                logger.exception("Free caption render failed; skipping")
 
         # ── Overlays (Phase 1 — CALENDAR_FEATURE_PRD.md §5) ──────────────────
         # Render text / shape / image overlays after frames but before the

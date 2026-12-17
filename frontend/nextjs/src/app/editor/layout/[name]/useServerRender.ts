@@ -318,13 +318,8 @@ export function useServerRender({
             scale: frame.scale,
             rotation: frame.rotation,
             fit_mode: frame.fitMode,
-            // WYSIWYG extras. Fill sides (contain-only). Captions are a
-            // per-template opt-in (layout.frameCaptionsEnabled), OFF by default,
-            // so we never carry a caption into the print for a product that
-            // wasn't designed for one — even if stale state has one set.
+            // WYSIWYG extra: fill sides (contain-only).
             fill_style: frame.fillStyle ?? null,
-            caption: layout?.frameCaptionsEnabled ? (frame.caption?.trim() || null) : null,
-            caption_enabled: Boolean(layout?.frameCaptionsEnabled && frame.captionEnabled),
           };
         }),
         // Phase 2 (WYSIWYG): carry text / shape / image overlays into the print.

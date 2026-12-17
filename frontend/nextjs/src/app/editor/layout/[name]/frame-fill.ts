@@ -1,11 +1,10 @@
-import { FabricImage, Path, Rect, Textbox } from 'fabric';
+import { FabricImage, Path, Rect } from 'fabric';
 import type { FabricObject } from 'fabric';
 import { getFrameFillBehavior } from './frame-display';
-import { resolveCaptionBox, hasCaptionPlacement, type CaptionBoxOverrides } from '@/lib/caption-layout';
 import { blurRgba } from '@/lib/box-blur';
 
 /**
- * Single source of truth for the "fill sides" background and per-frame caption,
+ * Single source of truth for the "fill sides" background,
  * shared by BOTH the interactive editor (FabricEditor.tsx) and the off-screen
  * thumbnail/preview renderer (fabric-renderer.ts). Keeping the drawing here is
  * what stops the two renderers from drifting apart — the exact bug that made
@@ -18,8 +17,6 @@ import { blurRgba } from '@/lib/box-blur';
 export interface FrameFillState {
   fitMode: 'contain' | 'cover';
   fillStyle?: 'blur' | 'border';
-  caption?: string;
-  captionEnabled?: boolean;
   rotation?: number;
 }
 
@@ -478,41 +475,4 @@ function drawSoftened(ctx: CanvasRenderingContext2D, source: CanvasImageSource, 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(current, 0, 0, w, h);
-}
-
-/**
- * Build the caption Textbox that sits ABOVE the frame photo, or null. Callers
- * gate this on the per-template opt-in (`captionsAllowed`) — captions are OFF
- * by default so they never appear on a product they weren't designed for.
- */
-export function buildFrameCaption(
-  fs: FrameFillState,
-  geom: FrameGeom,
-  captionsAllowed: boolean,
-  overrides?: CaptionBoxOverrides | null,
-): FabricObject | null {
-  const text = fs.caption?.trim();
-  if (!captionsAllowed || !fs.captionEnabled || !text) return null;
-  const { fx, fy, fw, fh } = geom;
-
-  // Explicit ops-authored placement (free position anywhere on the page).
-  if (hasCaptionPlacement(overrides)) {
-    const c = resolveCaptionBox(fx, fy, fw, fh, overrides);
-    return new Textbox(text, {
-      left: c.x, top: c.y, originX: 'left', originY: 'top',
-      fontSize: c.fontPx, fontFamily: 'Inter, Arial, sans-serif',
-      fill: c.color, textAlign: c.align, width: c.w,
-      editable: false, selectable: false, evented: false, backgroundColor: 'transparent',
-    });
-  }
-
-  // Legacy bottom-centre placement — unchanged so existing templates render identically.
-  return new Textbox(text, {
-    left: fx + fw / 2, top: fy + fh - Math.max(24, fh * 0.08),
-    originX: 'center', originY: 'center',
-    fontSize: Math.max(14, fh * 0.04),
-    fontFamily: 'Inter, Arial, sans-serif',
-    fill: '#2a2a2a', textAlign: 'center', width: Math.max(80, fw * 0.8),
-    editable: false, selectable: false, evented: false, backgroundColor: 'transparent',
-  });
 }

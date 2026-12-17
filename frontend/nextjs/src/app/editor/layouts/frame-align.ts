@@ -10,7 +10,7 @@ export type AlignEdge = 'left' | 'centerH' | 'right' | 'top' | 'middleV' | 'bott
 
 // Minimal structural shape the maths needs. Callers pass their own richer
 // frame type (LayoutFrame); the generic `<T extends AlignFrame>` preserves it
-// on the way out, so extra fields (bleed, caption, x/y/width/height) survive.
+// on the way out, so extra fields (bleed, x/y/width/height) survive.
 export interface AlignFrame {
   id?: string;
   xMm?: number | string;
