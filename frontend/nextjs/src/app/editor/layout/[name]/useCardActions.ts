@@ -536,15 +536,23 @@ export function useCardActions({
         }
       };
 
-      if (sidesShareGeometry(sourceS.def, targetS.def)) {
+      // A vector layout's cards hold no photo to lay out again, only what the
+      // customer added, so they move as below whatever the sides' shapes.
+      const vector = Boolean(layout?.vectorOutput);
+      if (vector || sidesShareGeometry(sourceS.def, targetS.def)) {
         // Sides of the same shape swap their cards whole: the photos with their
         // crop and turn, and what the customer added (text, pictures, colours
         // they chose). The template's decoration stays with its SIDE
         // (cardForSide). Written at once, with nothing awaited between reading
         // the sides and writing them, so no arrival can be overwritten.
         const template = templateRef?.current ?? null;
-        const toTarget = sourceS.canvases.map(c => cardForSide(c, sourceS, targetS, template));
-        const toSource = targetS.canvases.map(c => cardForSide(c, targetS, sourceS, template));
+        const moved = (from: SurfaceState, to: SurfaceState) => from.canvases.map((c, i) => {
+          const card = cardForSide(c, from, to, template);
+          // A vector card's print areas are empty and belong to its side.
+          return vector ? { ...card, frames: to.canvases[i]?.frames ?? card.frames } : card;
+        });
+        const toTarget = moved(sourceS, targetS);
+        const toSource = moved(targetS, sourceS);
         commit(toTarget, toSource);
 
         // Then redrawn for the side each now sits on (its picture frame and
@@ -554,7 +562,7 @@ export function useCardActions({
         // that changed meanwhile keeps what changed it.
         const drawn = new Map<CanvasItem, CanvasItem>();
         const draw = async (c: CanvasItem, side: SurfaceState) => {
-          if (!c.frames.some(f => f.originalFile)) return;
+          if (!vector && !c.frames.some(f => f.originalFile)) return;
           try { drawn.set(c, { ...c, dataUrl: await renderCanvas(c, { thumbnail: true, layoutOverride: layoutFor(side) }) }); } catch { /* keeps its picture */ }
         };
         await Promise.all([...toTarget.map(c => draw(c, targetS)), ...toSource.map(c => draw(c, sourceS))]);
