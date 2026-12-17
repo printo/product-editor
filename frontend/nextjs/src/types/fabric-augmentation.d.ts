@@ -30,11 +30,11 @@ declare module 'fabric' {
      * in LayoutFabricPreview.tsx. Lets us identify our objects vs ones
      * added by Fabric/the user.
      *
-     * - FabricEditor sets: 'frame' | 'text' | 'shape' | 'image' | 'mask' | 'frameFill' | 'frameCaption'
-     * - LayoutFabricPreview sets: 'frame' | 'guide' | 'grid' | 'bleed' | 'label' | 'mask' | 'sheet' | 'frameCaption'
+     * - FabricEditor sets: 'frame' | 'text' | 'shape' | 'image' | 'mask' | 'frameFill'
+     * - LayoutFabricPreview sets: 'frame' | 'guide' | 'grid' | 'bleed' | 'label' | 'mask' | 'sheet'
      * - CalendarFabricPreview sets: 'frame' | 'calendar' | 'calendarLabel' | 'guide' | 'grid' | 'label'
      */
-    __fabricEditor?: 'frame' | 'text' | 'shape' | 'image' | 'mask' | 'guide' | 'grid' | 'bleed' | 'label' | 'sheet' | 'calendar' | 'calendarLabel' | 'frameFill' | 'frameCaption' | 'frameWrap'
+    __fabricEditor?: 'frame' | 'text' | 'shape' | 'image' | 'mask' | 'guide' | 'grid' | 'bleed' | 'label' | 'sheet' | 'calendar' | 'calendarLabel' | 'frameFill' | 'frameWrap'
 
     /**
      * Which mask slot a 'mask' object is: the artwork (inside the bleed area,

@@ -21,7 +21,7 @@ jest.mock('@/lib/upload-utils', () => ({
 
 const photo = (name: string) => new File(['x'], name, { type: 'image/jpeg', lastModified: 1 });
 const frame = (file: File | null, over: Partial<FrameState> = {}): FrameState =>
-  ({ id: 0, originalFile: file, offset: { x: 3, y: -2 }, scale: 1.5, rotation: 90, fitMode: 'cover', fillStyle: 'blur', caption: ' Hi ', captionEnabled: true, ...over }) as FrameState;
+  ({ id: 0, originalFile: file, offset: { x: 3, y: -2 }, scale: 1.5, rotation: 90, fitMode: 'cover', fillStyle: 'blur', ...over }) as FrameState;
 const canvas = (frames: FrameState[], over: Partial<CanvasItem> = {}): CanvasItem =>
   ({ id: 0, frames, overlays: [], bgColor: '#123456', paperColor: '#fefefe', dataUrl: null, ...over });
 
@@ -48,7 +48,7 @@ function setup(over: Partial<Props> = {}) {
     const [renderProgress, setRenderProgress] = useState<{ current: number; total: number } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const r = useServerRender({
-      layout: { name: 'classic_4x6', frameCaptionsEnabled: false }, layoutName: 'classic_4x6', embedToken: 'tok', parentOrigin: 'https://printo.in',
+      layout: { name: 'classic_4x6' }, layoutName: 'classic_4x6', embedToken: 'tok', parentOrigin: 'https://printo.in',
       apiBase: '/api/embed/proxy', getAuthHeaders: () => ({}), orderId: 'PE-LOCAL',
       surfaceStates: [{ key: 'default' } as SurfaceState], canvases: [canvas([frame(photo('a.jpg'))])], activeSurfaceKey: 'default',
       isCalendarProduct: false, calendarTheme: 'modern-minimalist', calendarType: 'english', genzPalette: undefined, calendarCells: {},
@@ -80,15 +80,9 @@ describe('useServerRender — the render request', () => {
     expect(body).toMatchObject({ layout_name: 'classic_4x6', order_id: 'PE-LOCAL', qty_shortfall_acknowledged: false });
     expect(body.canvases[0]).toEqual({
       canvas_index: 0, surface_key: 'default', bg_color: '#123456', paper_color: '#fefefe', overlays: [],
-      frames: [{ frame_index: 0, upload_id: 'up-0-a.jpg', offset_x: 3, offset_y: -2, scale: 1.5, rotation: 90, fit_mode: 'cover', fill_style: 'blur', caption: null, caption_enabled: false }],
+      frames: [{ frame_index: 0, upload_id: 'up-0-a.jpg', offset_x: 3, offset_y: -2, scale: 1.5, rotation: 90, fit_mode: 'cover', fill_style: 'blur' }],
     });
     expect(body.canvases[1].frames[0]).toMatchObject({ upload_id: 'up-0-a.jpg', offset_x: 0 });
-  });
-
-  it('sends a caption only for a template that has captions', async () => {
-    const { result } = setup({ layout: { name: 'x', frameCaptionsEnabled: true } });
-    await run(() => result.current.handleSubmitDesign());
-    expect(renderBody().canvases[0].frames[0]).toMatchObject({ caption: 'Hi', caption_enabled: true });
   });
 
   it('a blank side of a multi-surface product is sent blank, under its own key, never dropped', async () => {

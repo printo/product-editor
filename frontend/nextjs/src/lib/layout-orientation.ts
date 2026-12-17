@@ -12,7 +12,6 @@ export type OrientationInfo = {
 
 const CANNOT_TURN: Record<string, string> = {
   not_rotatable: 'This layout is switched off for rotating.',
-  has_captions: 'This layout has captions, so it stays as designed.',
   has_overlays: 'This layout has fixed text or stickers, so it stays as designed.',
   svg_mask: 'This layout has an SVG mask, so it stays as designed.',
   square_layout: 'This layout is square, so it has no portrait or landscape.',

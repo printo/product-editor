@@ -1,6 +1,6 @@
 /**
  * The ops layout editor's form: every field (identity, canvas, print areas,
- * sides, frame picture, print file, Can rotate, captions), the values of the
+ * sides, frame picture, print file, Can rotate), the values of the
  * side being edited, and filling or clearing the form for Edit, Duplicate and
  * Create. Moved out of page.tsx unchanged (docs/LAYOUTS_PAGE_SPLIT_PLAN.md,
  * step 5); the save request stays in the page with the toasts and the list.
@@ -41,12 +41,8 @@ export function useLayoutForm() {
   const [dpi, setDpi] = useState(300);
   const [widthMm, setWidthMm] = useState(101.6);
   const [heightMm, setHeightMm] = useState(152.4);
-  // Per-template opt-in for per-frame captions. When on, the customer editor
-  // shows a caption box per print area (gated on layout.frameCaptionsEnabled).
-  const [frameCaptionsEnabled, setFrameCaptionsEnabled] = useState(false);
   // Whether the layout may be turned to the other orientation when the
-  // embedding site asks for one. On unless ops switch it off; captions,
-  // overlays and SVG masks keep a layout as authored regardless.
+  // embedding site asks for one. On unless ops switch it off; overlays and SVG masks keep a layout as authored regardless.
   const [orientationRotatable, setOrientationRotatable] = useState(true);
   // Print a vector PDF instead of an image.
   const [vectorOutput, setVectorOutput] = useState<boolean>();
@@ -170,7 +166,6 @@ export function useLayoutForm() {
     setLayoutName(data.displayName || data.name.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()));
     setLayoutId(name);
     setTagKeys(layoutTagKeys(data));
-    setFrameCaptionsEnabled(Boolean(data.frameCaptionsEnabled));
     setOrientationRotatable(data.orientationRotatable !== false);
     setVectorOutput(data.vectorOutput === true || undefined);
     setMaskWarning(undefined);
@@ -292,7 +287,6 @@ export function useLayoutForm() {
     }
     setFrameMask(frameSlotFromData(data));
     setPrintSheet(printSheetStateFrom(data.printSheet));
-    setFrameCaptionsEnabled(Boolean(data.frameCaptionsEnabled));
     setOrientationRotatable(data.orientationRotatable !== false);
     setVectorOutput(data.vectorOutput === true || undefined);
     setIsEditMode(false); // Treat as new creation so it won't conflict
@@ -318,7 +312,6 @@ export function useLayoutForm() {
     setLayoutType('single');
     setSurfaces([]);
     setActiveSurfaceIdx(0);
-    setFrameCaptionsEnabled(false);
     setOrientationRotatable(true);
     setVectorOutput(undefined);
   };
@@ -411,8 +404,6 @@ export function useLayoutForm() {
     setWidthMm,
     heightMm,
     setHeightMm,
-    frameCaptionsEnabled,
-    setFrameCaptionsEnabled,
     orientationRotatable,
     vectorOutput,
     setOrientationRotatable, setVectorOutput,

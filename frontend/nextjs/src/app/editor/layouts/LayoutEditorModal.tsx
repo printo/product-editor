@@ -6,7 +6,7 @@
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, Copy, Loader2, Maximize2,
+  AlertCircle, AlignCenter, AlignJustify, Copy, Loader2, Maximize2,
   Plus, Save, Trash2, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import BlankZeroInput from '@/components/ui/BlankZeroInput';
@@ -60,7 +60,6 @@ export function LayoutEditorModal({
     checkMaskTransparency,
     cols,
     dpi,
-    frameCaptionsEnabled,
     frameMask,
     frameMaskInputRef,
     frames,
@@ -86,7 +85,6 @@ export function LayoutEditorModal({
     setActiveSurfaceIdx,
     setCols,
     setDpi,
-    setFrameCaptionsEnabled,
     setFrameMask,
     setFrames,
     setHeightMm,
@@ -371,7 +369,6 @@ export function LayoutEditorModal({
                     Snap to Grid
                   </label>
                 </div>
-                
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Width ({unit})</label>
@@ -493,10 +490,6 @@ export function LayoutEditorModal({
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-bold text-indigo-600 uppercase tracking-wider focus:outline-none">Print Areas Management ({unit})</label>
                   <div className="flex items-center gap-4">
-                    <label className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-indigo-600 font-semibold cursor-pointer transition-colors" title="Let customers add a caption to each print area in the editor">
-                      <input type="checkbox" checked={frameCaptionsEnabled} onChange={(e) => setFrameCaptionsEnabled(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500" />
-                      Captions
-                    </label>
                     <label className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-indigo-600 font-semibold cursor-pointer transition-colors" title="Allow the embedding site to ask for the other orientation (portrait or landscape). The layout is turned a quarter turn; photos are re-fitted into the turned areas. Off keeps it as authored.">
                       <input type="checkbox" checked={orientationRotatable} onChange={(e) => setOrientationRotatable(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500" />
                       Can rotate
@@ -557,45 +550,6 @@ export function LayoutEditorModal({
                           <button type="button" onClick={() => setActiveFrames(prev => prev.filter(fr => fr.id !== f.id))} className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded" title="Delete Area"><Trash2 className="w-3.5 h-3.5" /></button>
                         </div>
                       </div>
-                      {frameCaptionsEnabled && (
-                        <div className="pl-8 pr-2 space-y-2">
-                          <div className="flex items-center gap-2">
-                            <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 uppercase shrink-0 cursor-pointer" title="Show this area's caption in the printed output">
-                              <input type="checkbox" checked={Boolean(f.captionEnabled)} onChange={e => setActiveFrames(prev => prev.map(fr => fr.id === f.id ? { ...fr, captionEnabled: e.target.checked } : fr))} className="rounded text-indigo-600 focus:ring-indigo-500" />
-                              Caption
-                            </label>
-                            <input type="text" value={f.caption ?? ''} onChange={e => setActiveFrames(prev => prev.map(fr => fr.id === f.id ? { ...fr, caption: e.target.value } : fr))} placeholder="Default caption text (optional)" className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-slate-200" />
-                          </div>
-                          {f.captionEnabled && (
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <div className="flex items-center gap-1" title={`Caption font size (${unit})`}>
-                                <span className="text-[9px] font-bold text-slate-400 uppercase">Font</span>
-                                <BlankZeroInput type="number" min={unit === 'in' ? '0.04' : '1'} step={unit === 'in' ? '0.01' : '0.1'}
-                                  value={showLength(f.captionFontMm ?? round2(Number(f.heightMm || 0) * 0.04))}
-                                  onChange={e => setActiveFrames(prev => prev.map(fr => fr.id === f.id ? { ...fr, captionFontMm: readLength(e.target.value) } : fr))}
-                                  className="w-14 px-2 py-1 text-xs rounded border border-slate-200" />
-                                <span className="text-[9px] text-slate-300">{unit}</span>
-                              </div>
-                              <div className="flex items-center gap-0.5 border border-slate-200 rounded-lg p-0.5">
-                                {([['left', AlignLeft], ['center', AlignCenter], ['right', AlignRight]] as const).map(([a, Icon]) => {
-                                  const active = (f.captionAlign ?? 'center') === a;
-                                  return (
-                                    <button key={a} type="button" title={`Align ${a}`}
-                                      onClick={() => setActiveFrames(prev => prev.map(fr => fr.id === f.id ? { ...fr, captionAlign: a } : fr))}
-                                      className={`p-1 rounded ${active ? 'bg-indigo-100 text-indigo-600' : 'text-slate-400 hover:text-indigo-600'}`}>
-                                      <Icon className="w-3.5 h-3.5" />
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                              <input type="color" value={typeof f.captionColor === 'string' ? f.captionColor : '#2a2a2a'}
-                                onChange={e => setActiveFrames(prev => prev.map(fr => fr.id === f.id ? { ...fr, captionColor: e.target.value } : fr))}
-                                className="w-7 h-7 rounded border border-slate-200 cursor-pointer bg-white" title="Caption colour" />
-                              <span className="text-[9px] text-slate-400 italic">drag the box in the preview to place</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </div>
                   ))}
                 </div>
@@ -715,7 +669,6 @@ export function LayoutEditorModal({
                       onFrameSelect={setSelectedFrameId}
                       selectedFrameId={selectedFrameId}
                       zoom={zoom}
-                      captionsEnabled={frameCaptionsEnabled}
                     />
                   </div>
                 </div>

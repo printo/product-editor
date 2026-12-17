@@ -554,7 +554,6 @@ export interface ImportedLayoutDefinition {
   frames: Array<{ id: string; x: number; y: number; width: number; height: number; xMm: number; yMm: number; widthMm: number; heightMm: number; bleedMm: number; borderRadiusMm: number }>;
   frameMaskUrl: null;
   printSheet: { mode: 'canvas' };
-  frameCaptionsEnabled: boolean;
   orientationRotatable: boolean;
 }
 
@@ -576,7 +575,6 @@ export function layoutDefinitionFor(design: ImportedDesign, name: string): Impor
     frames,
     frameMaskUrl: null,
     printSheet: { mode: 'canvas' },
-    frameCaptionsEnabled: false,
     orientationRotatable: true,
   };
 }

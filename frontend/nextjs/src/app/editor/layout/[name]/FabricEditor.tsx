@@ -26,10 +26,9 @@ import {
 import type { CanvasItem, FrameState } from './types';
 import { ARTWORK_LABEL } from './template-authoring';
 import {
-  buildBleedWrap, buildFrameFill, buildFrameCaption, fillStateFor, rotatedBounds, frameBaseScale, nearestQuarterTurn,
+  buildBleedWrap, buildFrameFill, fillStateFor, rotatedBounds, frameBaseScale, nearestQuarterTurn,
   roundedRectSubpath, type FrameGeom,
 } from './frame-fill';
-import { captionOverridesFromMm } from '@/lib/caption-layout';
 import type { LayerSelection } from './LayersPanel';
 import { objectForLayer } from '@/lib/fabric-selection';
 import { getShapeDef } from '@/lib/shape-catalog';
@@ -767,11 +766,11 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     // object for the in-place update to set it on.
     const currentTypeSig = editingCanvas.overlays.map(o => (o.type === 'image' ? `image:${o.src}` : o.type)).join(',');
     const currentLayoutName = layout?.name || '';
-    // Fill/caption changes don't alter frame/overlay counts, so without this
+    // Fill changes don't alter frame/overlay counts, so without this
     // they'd slip through as an in-place update and never add/remove the fill
-    // object. Fold fitMode + fillStyle + caption into the rebuild signature.
+    // object. Fold fitMode + fillStyle into the rebuild signature.
     const currentFillSig = editingCanvas.frames
-      .map(f => `${f.fitMode}:${f.fillStyle || ''}:${f.captionEnabled ? 1 : 0}:${(f.caption || '').trim().length}`)
+      .map(f => `${f.fitMode}:${f.fillStyle || ''}`)
       .join('|');
     // Which photo each print area holds. A photo put into an empty area, or
     // taken out again by an undo, has no Fabric object to update (or one too
@@ -1192,11 +1191,11 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         fc.add(img);
         fc.moveObjectTo(img, frameZStart + frameIdx);
 
-        // Fill sides (blur/border) behind the photo + optional caption above,
+        // Fill sides (blur/border) behind the photo,
         // built by the SAME shared helper as the thumbnail/print renderer
         // (frame-fill.ts) so the live editor can't drift from the output.
         // Added here (float to top); final z-order is set in the Promise.all
-        // below, relative to each photo — see "Fill / caption z-order".
+        // below, relative to each photo — see "Fill z-order".
         const _geom = { fx, fy, fw, fh, fr };
         const fillObj = buildFrameFill(
           fillStateFor(frameState, seeThrough), _geom, imgW, imgH,
@@ -1227,16 +1226,6 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
             wrapObj.__wrapSig = wrapSignature(frameState, editingCanvas.paperColor);
             fc.add(wrapObj);
           }
-        }
-        const _capPxPerMm = canvasW / (layout?.canvas?.widthMm || layout?.surfaces?.[0]?.canvas?.widthMm || 1);
-        const captionObj = buildFrameCaption(
-          frameState, _geom, Boolean(layout?.frameCaptionsEnabled),
-          captionOverridesFromMm(frameSpec, _capPxPerMm),
-        );
-        if (captionObj) {
-          captionObj.__fabricEditor = 'frameCaption';
-          captionObj.__frameIdx = frameIdx;
-          fc.add(captionObj);
         }
       } catch (err) { console.error(err); }
     });
@@ -1426,10 +1415,10 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     Promise.all([...loadFramePromises, ...loadOverlayPromises, maskPromise]).then(() => {
       if (fc !== fabricRef.current || buildGenRef.current !== gen) return;
 
-      // ── Fill / caption z-order ──────────────────────────────────────────────
-      // Slot each frame's fill directly BELOW its photo and its caption directly
-      // ABOVE, using the photo's LIVE index so we never disturb the carefully
-      // ordered guide / paper / outline / mask layers stacked above the frames.
+      // ── Fill z-order ──────────────────────────────────────────────
+      // Slot each frame's fill directly BELOW its photo, using the photo's LIVE
+      // index so we never disturb the carefully ordered guide / paper / outline /
+      // mask layers stacked above the frames.
       const findFramePhoto = (idx: number | undefined) => fc.getObjects().find(
         (o: any) => o.__fabricEditor === 'frame' && o.__frameIdx === idx,
       );
@@ -1438,12 +1427,6 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         .forEach((fill) => {
           const photo = findFramePhoto(fill.__frameIdx);
           if (photo) fc.moveObjectTo(fill, fc.getObjects().indexOf(photo));
-        });
-      fc.getObjects()
-        .filter((o: any) => o.__fabricEditor === 'frameCaption')
-        .forEach((cap) => {
-          const photo = findFramePhoto(cap.__frameIdx);
-          if (photo) fc.moveObjectTo(cap, fc.getObjects().indexOf(photo) + 1);
         });
       // The ring of a print that wraps goes under its photo's fill, or under
       // the photo when there is none.

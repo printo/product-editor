@@ -66,7 +66,7 @@ Facts verified against the codebase at commit `4105f66`; re-verify before implem
 
 - **Access-mode invariant** (CLAUDE.md): dashboard and embed flows must produce identical print output for the same inputs.
 - **Three frame renderers**: FabricEditor (live), fabric-renderer (thumbnail), engine.py (print). Any new page-level drawing must land in all three or be pushed into a shared module. Prefer extending `frame-fill.ts` / a new shared module over a fourth parallel implementation.
-- **TS↔Python parity tests** are the house pattern for any maths duplicated across the language boundary (`caption-layout`, `calendar`). Page/spread geometry will need the same treatment.
+- **TS↔Python parity tests** are the house pattern for any maths duplicated across the language boundary (`calendar`). Page/spread geometry will need the same treatment.
 - **Layout identity is the filename**, never the JSON `name` field.
 
 ---
@@ -218,7 +218,7 @@ Each returned surface carries `displayLabel` (`"Page 07"`, `"Cover"`), `role`, `
 
 ### 5.3 Shared geometry (parity-tested)
 
-`frontend/nextjs/src/lib/book-layout.ts` ↔ `services/book_layout.py`, pinned by parity suites on both sides, following `caption-layout` / `calendar`:
+`frontend/nextjs/src/lib/book-layout.ts` ↔ `services/book_layout.py`, pinned by parity suites on both sides, following `calendar`:
 
 - `resolvePageGeometry(trim, bleed, gutter, pageIndex)` → the frame rect after gutter mirroring
 - `spineWidthMm(pageCount, paperThicknessMm)`

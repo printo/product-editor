@@ -151,7 +151,7 @@ pnpm test:parity
 Backend tests are standalone modules under `backend/django/services/tests/` and are usually run through the backend container because the host Python environment often lacks Django/Pillow:
 
 ```bash
-docker compose run --rm --entrypoint /opt/venv/bin/python backend -m services.tests.test_caption_layout
+docker compose run --rm --entrypoint /opt/venv/bin/python backend -m services.tests.test_book_layout
 docker compose run --rm --entrypoint bash backend -c 'for f in services/tests/test_*.py; do /opt/venv/bin/python -m "services.tests.$(basename "$f" .py)" || echo "FAIL $f"; done'
 ```
 

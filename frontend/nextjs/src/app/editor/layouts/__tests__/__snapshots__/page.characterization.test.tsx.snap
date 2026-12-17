@@ -9,7 +9,6 @@ exports[`create grid generator then save: one multipart POST with the exact layo
     "width": 1200,
     "widthMm": 101.6,
   },
-  "frameCaptionsEnabled": false,
   "frameMaskUrl": null,
   "frames": [
     {
@@ -72,7 +71,6 @@ exports[`create grid generator then save: one multipart POST with the exact layo
 
 exports[`edit a two-sided product: one tab per side, the preview follows the tab, the save sends both sides 1`] = `
 {
-  "frameCaptionsEnabled": false,
   "name": "mug_wrap",
   "orientationRotatable": false,
   "surfaces": [
@@ -151,7 +149,6 @@ exports[`edit fills the form from the layout and saves it back under the same id
     "width": 1200,
     "widthMm": 101.6,
   },
-  "frameCaptionsEnabled": false,
   "frameMaskUrl": "https://cdn.example/masks/classic_4x6_mask_abc1234567.png",
   "frames": [
     {

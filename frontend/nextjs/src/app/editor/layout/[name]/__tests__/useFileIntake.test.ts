@@ -332,10 +332,10 @@ describe('useFileIntake — Replace photo', () => {
   });
   const shown = (cards: CanvasItem[]) => cards.map(c => c.frames.map(f => f.originalFile?.name ?? `waiting:${f.fileName}`));
 
-  it('keeps the card’s text, colours, Fit or Cover, blur and caption; the turn and crop are the new photo’s', async () => {
+  it('keeps the card’s text, colours, Fit or Cover and blur; the turn and crop are the new photo’s', async () => {
     const files = [photo('a.jpg'), photo('b.jpg')];
     const cards = cardsOf(files);
-    cards[1] = { ...cards[1], overlays: [text], bgColor: '#112233', paperColor: '#445566', frames: [{ ...cards[1].frames[0], fitMode: 'cover', fillStyle: 'border', caption: 'Goa 2026' }] };
+    cards[1] = { ...cards[1], overlays: [text], bgColor: '#112233', paperColor: '#445566', frames: [{ ...cards[1].frames[0], fitMode: 'cover', fillStyle: 'border' }] };
     const { result } = setup({ files, canvases: cards });
     act(() => result.current.requestReplacePhoto(1, 0));
     await run(() => result.current.handleReplaceFileSelected(photo('new.jpg')));
@@ -344,7 +344,7 @@ describe('useFileIntake — Replace photo', () => {
     expect(card).toMatchObject({ id: 1, overlays: [text], bgColor: '#112233', paperColor: '#445566', dataUrl: 'data:redrawn' });
     expect(card.frames).toHaveLength(1);
     expect(card.frames[0]).toMatchObject({
-      id: 0, fileName: 'new.jpg', fitMode: 'cover', fillStyle: 'border', caption: 'Goa 2026', offset: { x: 5, y: 6 }, scale: 1, rotation: 90,
+      id: 0, fileName: 'new.jpg', fitMode: 'cover', fillStyle: 'border', offset: { x: 5, y: 6 }, scale: 1, rotation: 90,
     });
     // The stored id named the photo that was there; the new one gets its own.
     expect(card.frames[0].fileId).toBeUndefined();

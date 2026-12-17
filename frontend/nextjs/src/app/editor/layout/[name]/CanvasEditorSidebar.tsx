@@ -745,37 +745,6 @@ export function CanvasEditorSidebar({
               />
               {isPhone && zoomControl}
 
-              {/* Caption — per-template opt-in (layout.frameCaptionsEnabled); OFF by
-                  default so it never appears on a product it wasn't designed for. */}
-              {Boolean(layout?.frameCaptionsEnabled) && (
-              <div className="space-y-2 pt-4 border-t border-slate-50">
-                <label htmlFor={`${fieldId}-caption`} className="text-[11px] font-medium text-slate-500 uppercase">Caption</label>
-                <textarea
-                  id={`${fieldId}-caption`}
-                  value={frame.caption || ''}
-                  onChange={(e) => {
-                    pushUndo(editingCanvas, true);
-                    const updatedFrames = editingCanvas.frames.map((f, i) => i === fIdx ? { ...f, caption: e.target.value } : f);
-                    debouncedRender({ ...editingCanvas, frames: updatedFrames });
-                  }}
-                  placeholder="Optional caption"
-                  className="min-h-[72px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-base md:text-[12px] text-slate-600 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-50"
-                />
-                <label className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(frame.captionEnabled)}
-                    onChange={(e) => {
-                      pushUndo(editingCanvas, true);
-                      const updatedFrames = editingCanvas.frames.map((f, i) => i === fIdx ? { ...f, captionEnabled: e.target.checked } : f);
-                      debouncedRender({ ...editingCanvas, frames: updatedFrames });
-                    }}
-                  />
-                  Show caption in output
-                </label>
-              </div>
-              )}
-
               {/* Blur Effect + Image Alignment share one row. Blur only applies in
                   contain mode, where a photo whose aspect ratio differs from the
                   frame leaves whitespace; in cover mode it's hidden and alignment

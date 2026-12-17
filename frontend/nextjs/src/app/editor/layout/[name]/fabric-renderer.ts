@@ -4,8 +4,7 @@ import { resolveMaskSlots } from '@/lib/mask-slots';
 import { seeThroughPrintBoxPx, transparentBackground, wrapGuidesPx } from '@/lib/print-sheet';
 import type { CanvasItem } from './types';
 import { createShapeFromOverlay, updateRelativeClipPath, changeDpiDataUrl } from '@/lib/fabric-utils';
-import { buildBleedWrap, buildFrameFill, buildFrameCaption, fillStateFor } from './frame-fill';
-import { captionOverridesFromMm } from '@/lib/caption-layout';
+import { buildBleedWrap, buildFrameFill, fillStateFor } from './frame-fill';
 import { canvasText, loadOverlayFonts, overlayFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
 import { ownIconUrl } from '@/lib/icon-source';
@@ -366,7 +365,7 @@ export async function renderCanvas(
       });
       updateRelativeClipPath(fabricImg, fx, fy, fw, fh);
 
-      // Fill sides + caption via the shared helper (frame-fill.ts) so the live
+      // Fill sides via the shared helper (frame-fill.ts) so the live
       // editor and this thumbnail/print renderer can never draw them differently.
       const _geom = { fx, fy, fw, fh, fr };
       if (fitRects[frameIdx] !== frameRects[frameIdx]) {
@@ -388,12 +387,6 @@ export async function renderCanvas(
 
       fabricCanvas.add(fabricImg);
 
-      const _capPxPerMm = canvasW / (usedLayout.canvas?.widthMm || usedLayout.surfaces?.[0]?.canvas?.widthMm || 1);
-      const captionObj = buildFrameCaption(
-        frameState, _geom, Boolean(usedLayout?.frameCaptionsEnabled),
-        captionOverridesFromMm(frames[frameIdx] || {}, _capPxPerMm),
-      );
-      if (captionObj) fabricCanvas.add(captionObj); // on top of the photo
     } catch {
       // Skip frames with failed images
     }

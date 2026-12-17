@@ -91,7 +91,6 @@ def test_same_orientation_and_square_do_nothing():
 
 def test_report_says_up_front_whether_the_layout_can_be_turned():
     assert apply_orientation(_landscape(), None)[1]["blocked"] is None
-    assert apply_orientation({**_landscape(), "frameCaptionsEnabled": True}, None)[1]["blocked"] == "has_captions"
     assert apply_orientation({**_landscape(), "orientationRotatable": False}, None)[1]["blocked"] == "not_rotatable"
     sq = _landscape()
     sq["canvas"].update(width=2000, height=2000)
@@ -101,7 +100,6 @@ def test_report_says_up_front_whether_the_layout_can_be_turned():
 def test_orientation_info_is_what_the_layout_list_needs():
     from services.layout_orientation import orientation_info
     assert orientation_info(_landscape()) == {"orientation": "landscape", "blocked": None}
-    assert orientation_info({**_landscape(), "frameCaptionsEnabled": True}) == {"orientation": "landscape", "blocked": "has_captions"}
     assert orientation_info({"name": "x"}) == {"orientation": None, "blocked": "not_rotatable"}
 
 
@@ -112,8 +110,11 @@ def test_opt_out_flag_and_product_types():
         assert apply_orientation({**_landscape(), "productType": pt}, "portrait")[1]["reason"] == "not_rotatable"
 
 
-def test_captions_overlays_and_svg_masks_are_left_alone():
-    assert apply_orientation({**_landscape(), "frameCaptionsEnabled": True}, "portrait")[1]["reason"] == "has_captions"
+def test_the_retired_captions_flag_no_longer_blocks_a_turn():
+    assert apply_orientation({**_landscape(), "frameCaptionsEnabled": True}, "portrait")[1]["applied"] is True
+
+
+def test_overlays_and_svg_masks_are_left_alone():
     assert apply_orientation({**_landscape(), "overlays": [{"type": "text"}]}, "portrait")[1]["reason"] == "has_overlays"
     assert apply_orientation({**_landscape(), "maskUrl": "/api/layouts/masks/m.svg"}, "portrait")[1]["reason"] == "svg_mask"
 

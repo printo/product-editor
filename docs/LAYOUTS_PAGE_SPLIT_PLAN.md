@@ -40,12 +40,12 @@ Copy the shape of `editor-page-harness.tsx`:
 **Create**
 5. Create (generic) → editor opens with blank defaults (4x6 in, 300 DPI, no frames, Whole canvas, no mask); header title "Create Layout"; submit button "Create Layout", disabled until a display name is typed.
 6. An identifier with a space or symbol: error shown, **no POST**.
-7. Grid generator 2×2 with 2 mm padding → save → `POST ops/layouts` multipart with `name`, `display_name` (trimmed), and `layout` JSON whose `canvas` px/mm, `frames` (mm and the 0–1 fractions including bleed), `tagKeys`, `frameCaptionsEnabled`, `orientationRotatable`, `printSheet {mode:'canvas'}`, `frameMaskUrl: null` are exactly the fixture's expected values. Then a list refetch, the editor closes, a success toast.
+7. Grid generator 2×2 with 2 mm padding → save → `POST ops/layouts` multipart with `name`, `display_name` (trimmed), and `layout` JSON whose `canvas` px/mm, `frames` (mm and the 0–1 fractions including bleed), `tagKeys`, `orientationRotatable`, `printSheet {mode:'canvas'}`, `frameMaskUrl: null` are exactly the fixture's expected values. Then a list refetch, the editor closes, a success toast.
 8. Out-of-bounds print area: `window.confirm` asked; "Cancel" sends nothing; "OK" sends the POST.
 9. Save fails (400 with `detail`): the toast shows that `detail`, editor stays open, `isSaving` released.
 
 **Edit**
-10. Edit on a single-surface card → `GET ops/layouts/<name>` → fields filled (display name, mm sizes, frames, tags, Can rotate, captions, Print file mode, existing frame mask URL); title "Edit Layout"; button "Update Layout"; save POSTs with the **same identifier**.
+10. Edit on a single-surface card → `GET ops/layouts/<name>` → fields filled (display name, mm sizes, frames, tags, Can rotate, Print file mode, existing frame mask URL); title "Edit Layout"; button "Update Layout"; save POSTs with the **same identifier**.
 11. Edit a layout with no `displayName`: the name falls back to the tidied identifier.
 12. Edit a legacy `grid`-only layout: frames are generated from the grid.
 13. Edit a `product` layout: surface tabs; switching tabs swaps the preview's props; the save sends `type:'product'` with per-surface `canvas`, `frames`, `frameMaskUrl`, `printSheet`, and each new mask file as `frame_mask_<key>`.
@@ -89,7 +89,7 @@ Expect about 30 tests, real timers, under 30 s.
 - **Create after Edit could overwrite the layout just edited. Fixed (`fix/layouts-create-resets-form`):** the Create card now calls `openCreateModal`, which also resets Can rotate. Two cases pin the fix.
 - **Duplicate on a two-sided product throws** (`Cannot read properties of undefined (reading 'dpi')`) and the editor never opens. Fixed 2026-11-22: Duplicate on a product copies every side; a single-canvas Duplicate also resets the type and sides left from an earlier product edit. Both pinned in the page test.
 - **The Create/Update button is outside its form** (`form="layout-form"`). happy-dom does not submit through such a button, so the suite checks the button's `type` and `form` and submits the form itself. The click needs the browser check after step 6.
-- Not covered: zoom buttons (no accessible names), caption controls, surface duplicate/remove, Grid Gen with non-default rows. Add cases before the step that moves them.
+- Not covered: zoom buttons (no accessible names), surface duplicate/remove, Grid Gen with non-default rows. Add cases before the step that moves them.
 
 ### Behaviour to pin, not fix (found while reading; raise with Kannan after the split)
 
@@ -108,7 +108,7 @@ Target files beside `page.tsx` (no `template.ts`, `layout.ts`, `loading.ts`, `er
 | `MaskSlotRow.tsx` | the mask pick/thumbnail/remove row | 200–278 |
 | `useLayoutList.ts` | list fetch, loading, search, tag filter, show-deleted, the filtered list, `deleteLayout` | 291, 325–333, 608–642, 802–824, filter at ~1250 |
 | `useOpsFonts.ts` | selected fonts, fetch, save, font modal state | 421–424, 509–557 |
-| `useLayoutForm.ts` | all editor fields (identity, canvas, frames, surfaces, active surface, masks, print sheet, Can rotate, captions), the `active*` derived values and setters, `loadForEdit`, `loadForCopy`, `resetForCreate`, `updateFrame`, `centerFrame`, grid generator, `submit` | 317–388, 558–606, 644–800, 826–1110 |
+| `useLayoutForm.ts` | all editor fields (identity, canvas, frames, surfaces, active surface, masks, print sheet, Can rotate), the `active*` derived values and setters, `loadForEdit`, `loadForCopy`, `resetForCreate`, `updateFrame`, `centerFrame`, grid generator, `submit` | 317–388, 558–606, 644–800, 826–1110 |
 | `useModalScrollRestore.ts` | `isModalOpen` + the scroll save/restore layout effect | 392–407 |
 | `useEditFromAddress.ts` | `?edit=` / `?import=1` once-only read, `replaceState`, import guide object URL and its revoke, `importing` | 409–410, 954–974 |
 | `useLayoutsHeader.ts` | the `setTitle`/`setCenterActions`/`setRightActions` effect (both states) | 429–507 |

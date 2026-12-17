@@ -11,7 +11,7 @@ type Marked = Pick<FabricObject, '__fabricEditor' | '__frameIdx' | '__overlayIdx
  *
  * A print area puts several objects on the canvas that all carry its index:
  * the photo, the blurred or coloured fill slotted directly under it, its
- * caption, its green guide and its bleed layers. The photo is the only one a
+ * green guide and its bleed layers. The photo is the only one a
  * customer moves and sizes, so only the object marked 'frame' is the print
  * area's. Matching the index alone took whichever came first in the stack,
  * which in Fit with a fill is the fill: the editor opened with handles round

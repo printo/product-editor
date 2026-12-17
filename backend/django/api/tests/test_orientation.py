@@ -19,7 +19,7 @@ from api.models import APIKey, EmbedSession, LayoutCatalogue, UploadedFile
 from api.views import invalidate_layout_caches
 
 NAME = 'orientation_two_up'
-BLOCKED = 'orientation_captions'
+BLOCKED = 'orientation_fixed'
 
 
 def _definition(name, **extra):
@@ -45,7 +45,7 @@ class OrientationApiTest(TestCase):
             invalidate_layout_caches(n)
         LayoutCatalogue.objects.create(name=NAME, definition=_definition(NAME))
         LayoutCatalogue.objects.create(
-            name=BLOCKED, definition=_definition(BLOCKED, frameCaptionsEnabled=True),
+            name=BLOCKED, definition=_definition(BLOCKED, orientationRotatable=False),
         )
 
     def tearDown(self):
@@ -99,7 +99,7 @@ class OrientationApiTest(TestCase):
             self.assertEqual(res.status_code, 200, res.content)
             by_name = {l['name']: l for l in res.json()['layouts']}
             self.assertEqual(by_name[NAME]['orientationInfo'], {'orientation': 'landscape', 'blocked': None})
-            self.assertEqual(by_name[BLOCKED]['orientationInfo']['blocked'], 'has_captions')
+            self.assertEqual(by_name[BLOCKED]['orientationInfo']['blocked'], 'not_rotatable')
 
     # ── editor init ──────────────────────────────────────────────────────
 
@@ -120,7 +120,7 @@ class OrientationApiTest(TestCase):
 
     def test_init_reports_a_blocked_layout_even_when_nothing_was_asked(self):
         data = self._init(BLOCKED)
-        self.assertEqual(data['orientation']['blocked'], 'has_captions')
+        self.assertEqual(data['orientation']['blocked'], 'not_rotatable')
         self.assertEqual(data['orientation']['reason'], 'not_sent')
 
     def test_init_the_turned_layout_does_not_poison_the_cache(self):
@@ -133,10 +133,10 @@ class OrientationApiTest(TestCase):
         self.assertEqual(data['orientation']['reason'], 'already_that_orientation')
         self.assertEqual(data['layout']['canvas']['width'], 3000)
 
-    def test_init_a_layout_with_captions_is_left_alone_with_the_reason(self):
+    def test_init_a_fixed_layout_is_left_alone_with_the_reason(self):
         data = self._init(BLOCKED, 'portrait')
         self.assertFalse(data['orientation']['applied'])
-        self.assertEqual(data['orientation']['reason'], 'has_captions')
+        self.assertEqual(data['orientation']['reason'], 'not_rotatable')
         self.assertEqual(data['layout']['canvas']['width'], 3000)
 
     def test_init_ops_can_switch_a_layout_off(self):

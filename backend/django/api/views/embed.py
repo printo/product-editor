@@ -570,7 +570,7 @@ class EditorInitView(APIView):
                             "`{requested, applied, reason, orientation, blocked}`: whether the "
                             "session's orientation turned this layout, why not if it did not "
                             "(`not_sent`, `invalid_value`, `already_that_orientation`, "
-                            "`square_layout`, `not_rotatable`, `has_captions`, `has_overlays`, "
+                            "`square_layout`, `not_rotatable`, `has_overlays`, "
                             "`svg_mask`), the orientation of the layout as served, and why the "
                             "layout can never be turned (null when it can)."
                         ),

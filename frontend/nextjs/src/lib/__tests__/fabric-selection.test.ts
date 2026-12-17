@@ -11,7 +11,6 @@ const stack: Marked[] = [
   { name: 'background' },
   { name: 'fill', __fabricEditor: 'frameFill', __frameIdx: 0 },
   { name: 'photo', __fabricEditor: 'frame', __frameIdx: 0 },
-  { name: 'caption', __fabricEditor: 'frameCaption', __frameIdx: 0 },
   { name: 'green guide', __frameIdx: 0 },
   { name: 'bleed strip', __frameIdx: 0 },
   { name: 'bleed line', __frameIdx: 0 },

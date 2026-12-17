@@ -78,8 +78,6 @@ def _blocker(definition: dict) -> Optional[str]:
         return "not_rotatable"
     if definition.get("productType") in _NEVER_ROTATED_PRODUCT_TYPES:
         return "not_rotatable"
-    if definition.get("frameCaptionsEnabled"):
-        return "has_captions"
     for surface in _surfaces(definition):
         if _canvas_dims(surface) is None:
             return "not_rotatable"
@@ -162,7 +160,7 @@ def apply_orientation(definition: dict, requested: Any) -> tuple:
       requested    the cleaned value the caller sent, or None
       applied      True when the layout was turned
       reason       None when applied, else not_sent | invalid_value |
-                   not_rotatable | has_captions | has_overlays | svg_mask |
+                   not_rotatable | has_overlays | svg_mask |
                    already_that_orientation | square_layout
       orientation  what the served layout is: portrait / landscape / square
       blocked      why this layout can never be turned (same codes as reason,
