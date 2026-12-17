@@ -820,7 +820,7 @@ export default function LayoutEditorPage() {
 
           {layout?.vectorOutput && canvases.length > 0 && (
             <p className="text-center text-xs text-slate-500">
-              Colours are for preview only. Your print file is black, and white stays blank.
+              This design prints in one ink, so colours show as black here. White stays blank.
             </p>
           )}
 

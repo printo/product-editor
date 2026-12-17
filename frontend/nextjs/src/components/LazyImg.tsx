@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import clsx from 'clsx';
 
 /**
@@ -55,6 +55,7 @@ interface LazyImgProps {
   src: string;
   alt?: string;
   className?: string;
+  style?: CSSProperties;
   rootMargin?: string;
   /** Background placeholder colour while the image is unloaded. */
   placeholderClassName?: string;
@@ -64,6 +65,7 @@ export const LazyImg = memo(function LazyImg({
   src,
   alt = '',
   className,
+  style,
   rootMargin = '600px',
   placeholderClassName = 'bg-slate-100',
 }: LazyImgProps) {
@@ -116,6 +118,7 @@ export const LazyImg = memo(function LazyImg({
       src={loaded ? src : undefined}
       alt={loaded ? alt : ''}
       className={clsx(className, !loaded && placeholderClassName)}
+      style={style}
       aria-hidden={loaded ? undefined : true}
     />
   );
