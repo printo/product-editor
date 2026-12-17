@@ -179,6 +179,9 @@ export interface RenderCanvasOptions {
   thumbnail?: boolean; // New option for low-res previews
 }
 
+/** Long side of a vector design's card picture, never above the print's own size. */
+const VECTOR_CARD_PX = 1200;
+
 export async function renderCanvas(
   canvasItem: CanvasItem,
   layoutDef: any,
@@ -194,7 +197,12 @@ export async function renderCanvas(
   // For high-volume batches, we still cap it to avoid memory exhaustion.
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
   const thumbnailMultiplier = Math.min(dpr * 0.25, 0.75); // Range: 0.25x (Standard) to 0.75x (Retina)
-  const multiplier = thumbnail ? thumbnailMultiplier : 1;
+  // A vector design (a stamp) is a tiny canvas: a quarter of it is a few hundred
+  // pixels, which the card stretches into a blur. It has one card a side, so
+  // it can afford a sharp one.
+  const longSide = Math.max(usedLayout.canvas?.width || 0, usedLayout.canvas?.height || 0);
+  const floor = usedLayout.vectorOutput && longSide ? Math.min(1, VECTOR_CARD_PX / longSide) : 0;
+  const multiplier = thumbnail ? Math.max(thumbnailMultiplier, floor) : 1;
   const canvasW = Math.round((usedLayout.canvas?.width || usedLayout.surfaces?.[0]?.canvas?.width || 1200) * multiplier);
   const canvasH = Math.round((usedLayout.canvas?.height || usedLayout.surfaces?.[0]?.canvas?.height || 1800) * multiplier);
 
@@ -211,6 +219,13 @@ export async function renderCanvas(
     ? seeThroughPrintBoxPx(sheetRaw, { width: canvasW, height: canvasH }, frames, canvasW / multiplier)
     : null;
 
+  // A vector design's card shows only what its PDF prints: the items, never the
+  // background or paper colour, outlines, labels or product picture (on the
+  // card every colour turns black, so these would too).
+  const printOnly = thumbnail && Boolean(usedLayout.vectorOutput);
+  const paperColor = printOnly ? '#ffffff' : canvasItem.paperColor || '#ffffff';
+  const drawMask = includeMask && !printOnly;
+
   // Create an off-screen Fabric canvas
   const canvasEl = document.createElement('canvas');
   canvasEl.width = canvasW;
@@ -218,7 +233,7 @@ export async function renderCanvas(
   const fabricCanvas = new Canvas(canvasEl, {
     width: canvasW,
     height: canvasH,
-    backgroundColor: seeThrough ? (isExport ? 'transparent' : '#ffffff') : (canvasItem.bgColor || '#ffffff'),
+    backgroundColor: seeThrough ? (isExport ? 'transparent' : '#ffffff') : ((!printOnly && canvasItem.bgColor) || '#ffffff'),
     renderOnAddRemove: false, // batch — we render once at the end
   });
 
@@ -249,7 +264,7 @@ export async function renderCanvas(
       fabricCanvas.add(maskImg);
     } catch { /* ignore failed mask */ }
   };
-  if (seeThrough && frameMaskUrl && includeMask && !isExport) await addMask(frameMaskUrl);
+  if (seeThrough && frameMaskUrl && drawMask && !isExport) await addMask(frameMaskUrl);
 
   // Pre-compute frame rects once — reused by the image loop, paper mask, outline loop, and label loop
   const pxPerMm = (canvasW / multiplier) / (usedLayout.canvas?.widthMm || 1);
@@ -412,7 +427,7 @@ export async function renderCanvas(
     top: 0,
     originX: 'left',
     originY: 'top',
-    fill: canvasItem.paperColor || '#ffffff',
+    fill: paperColor,
     selectable: false,
     evented: false,
     fillRule: 'evenodd',
@@ -422,7 +437,7 @@ export async function renderCanvas(
   // ── Frame shape outlines — preview only, never exported ───────────────────
   // A thin stroke-only rect drawn on top of the paper mask so users can see
   // the exact shape (circle, rounded rect, etc.) of the final product.
-  if (!isExport) {
+  if (!isExport && !printOnly) {
   const outlineStrokeW = Math.max(2, Math.round(canvasW * 0.0025));
   // The cut-away corners first, so the outline drawn next keeps its whole line.
   for (const rect of frameRects) {
@@ -447,10 +462,10 @@ export async function renderCanvas(
     });
     fabricCanvas.add(outlineRect);
   }
-  } // end !isExport
+  } // end preview outlines
 
   // ── Frame placeholder labels — preview only ─────────────────────────────────
-  if (!isExport && frames.length > 1) {
+  if (!isExport && !printOnly && frames.length > 1) {
     for (let frameIdx = 0; frameIdx < frames.length; frameIdx++) {
       if (excludeFrameIdx !== null && frameIdx === excludeFrameIdx) continue;
       const { fx, fy, fw, fh } = frameRects[frameIdx];
@@ -542,8 +557,8 @@ export async function renderCanvas(
   // On a see-through layout the frame picture is already underneath; it is
   // drawn again here only on a Bleed area print, with the bleed area cut out
   // of it, so whatever the print file leaves out is hidden.
-  if (artworkMaskUrl && (includeMask || isExport)) await addMask(artworkMaskUrl);
-  if (frameMaskUrl && includeMask && !isExport) {
+  if (artworkMaskUrl && (drawMask || isExport)) await addMask(artworkMaskUrl);
+  if (frameMaskUrl && drawMask && !isExport) {
     if (!seeThrough) await addMask(frameMaskUrl);
     else if (seeThroughBox) await addMask(frameMaskUrl, seeThroughBox);
   }

@@ -2,7 +2,7 @@
 
 import { sideCount } from '@/lib/calendar-covers';
 import { displayLabelFor } from '@/lib/calendar';
-import { CanvasCard, SurfaceCard, type CardProps } from './CanvasCard';
+import { CanvasCard, OneInkFilter, SurfaceCard, type CardProps } from './CanvasCard';
 import { CalendarGridZone, CalendarRepeatCard, type CalendarCardsConfig } from './CalendarCards';
 import type { CanvasItem, SurfaceState } from './types';
 
@@ -19,6 +19,7 @@ export function CanvasGrid({ canvases, surfaceStates, calendar, ...card }: CardP
   const aspectRatio = `${card.layout.canvas?.width || 1200} / ${card.layout.canvas?.height || 1800}`;
   return (
     <>
+      {card.vector && <OneInkFilter />}
       {canvases.length > 0 && (
         <section className="space-y-6 pt-0">
           {sideCount(surfaceStates) > 1 ? (
