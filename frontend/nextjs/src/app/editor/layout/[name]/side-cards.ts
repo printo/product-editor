@@ -15,7 +15,7 @@
 import { isWaitingFrame, photosOnCards } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
 import { isTemplateOverlay, seedCard, surfaceGeometry, templateColours, type LayoutTemplate, type SavedTemplate } from './layout-template';
-import type { CanvasItem } from './types';
+import type { CanvasItem, Overlay } from './types';
 
 /** The list a side keeps beside its cards: every photo on them once (a photo
  *  repeated across print areas is one entry, as `placePhotoOnCard` writes it),
@@ -59,6 +59,22 @@ type Side = { key: string; def: Parameters<typeof surfaceGeometry>[0] };
 
 const sameColour = (a: string | undefined, b: string | undefined) => (a || '').toLowerCase() === (b || '').toLowerCase();
 
+type PageSize = { width?: unknown; height?: unknown } | null | undefined;
+
+/** A picture's or shape's box is in percent of the page, so on a page of
+ *  another shape the same numbers stretch it. This keeps its shape and the
+ *  share of the page's area it covers, so swapping back gives the old size
+ *  (a "never bigger" rule shrank it on every round trip). Text needs nothing:
+ *  its size is in print pixels. */
+function keepShape(o: Overlay, from: PageSize, to: PageSize): Overlay {
+  if (o.type === 'text') return o;
+  const [fw, fh, tw, th] = [from?.width, from?.height, to?.width, to?.height].map(Number);
+  if (!(fw > 0 && fh > 0 && tw > 0 && th > 0) || fw * th === fh * tw) return o;
+  const k = Math.sqrt((fw * th) / (fh * tw));
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  return { ...o, width: round(o.width * k), height: round(o.height / k) };
+}
+
 /**
  * A card that moves from one side to another, whole, takes the other side's
  * template decoration and keeps the rest. A template draws each side of a
@@ -68,7 +84,7 @@ const sameColour = (a: string | undefined, b: string | undefined) => (a || '').t
  * did stays with the card. The customer's own text and pictures, a template
  * overlay they edited (`templateEdited`), and a colour they changed (one that
  * is no longer what the template set for the side it came from) all travel.
- * Without a template the card is returned as it is.
+ * What travels keeps its shape on a page of another shape (keepShape).
  */
 export function cardForSide(
   card: CanvasItem,
@@ -76,8 +92,12 @@ export function cardForSide(
   to: Side,
   template: SavedTemplate | LayoutTemplate | null | undefined,
 ): CanvasItem {
-  if (!template) return card;
-  const own = (card.overlays || []).filter(o => !isTemplateOverlay(o) || o.templateEdited);
+  const fit = (o: Overlay) => keepShape(o, from.def?.canvas as PageSize, to.def?.canvas as PageSize);
+  if (!template) {
+    const overlays = (card.overlays || []).map(fit);
+    return overlays.every((o, i) => o === card.overlays[i]) ? card : { ...card, overlays };
+  }
+  const own = (card.overlays || []).filter(o => !isTemplateOverlay(o) || o.templateEdited).map(fit);
   const seed = seedCard(template, to.key, surfaceGeometry(to.def));
   const was = templateColours(template, from.key);
   const now = templateColours(template, to.key);
