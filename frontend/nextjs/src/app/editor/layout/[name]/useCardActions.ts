@@ -578,8 +578,22 @@ export function useCardActions({
       }
       const targetFiles = photosOnCards(sourceS.canvases).slice(0, surfaceFrameCount(targetS.def));
       const sourceFiles = photosOnCards(targetS.canvases).slice(0, surfaceFrameCount(sourceS.def));
-      const toTarget = await generateCanvasesForLayout(layoutFor(targetS), targetFiles, targetS.globalFitMode);
-      const toSource = await generateCanvasesForLayout(layoutFor(sourceS), sourceFiles, sourceS.globalFitMode);
+      // The builder looks for edits to carry among the OPEN side's cards, so
+      // the other side's text and colours are put on here, from the card
+      // each photo came from, and the card is drawn again with them.
+      const template = templateRef?.current ?? null;
+      const layOut = async (from: SurfaceState, to: SurfaceState, sideFiles: File[]) => {
+        const laid = await generateCanvasesForLayout(layoutFor(to), sideFiles, to.globalFitMode);
+        return Promise.all(laid.map(async (card, i) => {
+          const source = from.canvases[i];
+          if (!source) return card;
+          const { overlays, bgColor, paperColor } = cardForSide(source, from, to, template);
+          const moved = { ...card, overlays, bgColor, paperColor };
+          return { ...moved, dataUrl: await renderCanvas(moved, { thumbnail: true, layoutOverride: layoutFor(to) }) };
+        }));
+      };
+      const toTarget = await layOut(sourceS, targetS, targetFiles);
+      const toSource = await layOut(targetS, sourceS, sourceFiles);
       // Laying out takes a while. If either side's cards are not the ones that
       // were read (a photo arrived, one was removed), writing the result would
       // put the old cards back over the change: leave both sides as they are.

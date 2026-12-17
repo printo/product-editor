@@ -290,6 +290,25 @@ describe('editor page — swapping two sides of different sizes', () => {
     expect(hasCard('Square') && hasCard('Wide')).toBe(true);
   });
 
+  // The open side's cards are the only ones the card builder looks at by
+  // itself, so the other side's own text is the one that used to go.
+  it.each(['square', 'wide'])('keeps each card\'s own text and colour (%s was the open side)', async (open) => {
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-b', makePhoto('b.jpg')]]);
+    backend.savedEditorState = design(open, [
+      sideDesign('square', [card('f-a', 'a.jpg', [text('o-1', 'Square words')], '#ff0000')]),
+      sideDesign('wide', [card('f-b', 'b.jpg', [text('o-2', 'Wide words')], '#0000ff')]),
+    ]);
+    await restored(['Square', 'Wide']);
+    await waitFor(() => expect(hasCard('Square') && hasCard('Wide')).toBe(true));
+
+    await tapSwap('Square', 'Wide');
+
+    await waitFor(() => expect(savedSides()).toEqual({ square: ['b.jpg'], wide: ['a.jpg'] }), { timeout: 8000 });
+    const [onSquare, onWide] = ['square', 'wide'].map(k => puts().at(-1)!.surfaces.find(s => s.key === k)!.canvases[0]);
+    expect([onSquare.overlays.map(o => o.text), onSquare.bgColor]).toEqual([['Wide words'], '#0000ff']);
+    expect([onWide.overlays.map(o => o.text), onWide.bgColor]).toEqual([['Square words'], '#ff0000']);
+  });
+
   it('with a photo that is not on this device it changes nothing and says why', async () => {
     mockKept = new Map([['f-a', makePhoto('a.jpg')]]);
     backend.savedEditorState = design('square', [

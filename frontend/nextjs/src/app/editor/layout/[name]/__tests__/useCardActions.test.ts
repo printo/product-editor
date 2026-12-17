@@ -320,7 +320,8 @@ describe('useCardActions — swap and drag', () => {
     await act(async () => { await result.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
     // Each side is handed the photos of the other's cards (the back first, as the target).
     expect(jest.mocked(generateCanvasesForLayout).mock.calls.map(([, laidOut]) => names(laidOut))).toEqual([['f.jpg'], ['b.jpg']]);
-    expect(renderCanvas).not.toHaveBeenCalled();
+    // Each card is drawn again with what it brought from its old side.
+    expect(renderCanvas).toHaveBeenCalledTimes(2);
   });
 
   it('each side is handed no more photos than it has print areas', async () => {
@@ -362,7 +363,7 @@ describe('useCardActions — swap and drag', () => {
     expect(back.canvases[0].dataUrl).toBe('data:late');
   });
 
-  it('swapping keeps each side\'s template decoration where it is, and moves what the customer added', async () => {
+  it.each(['the same', 'different'])('swapping sides of %s size keeps each side\'s template decoration where it is, and moves what the customer added', async (size) => {
     const [f, b] = [photo('f.jpg'), photo('b.jpg')];
     const decor = (text: string) => ({ type: 'text', id: text, text, x: 50, y: 10, fontSize: 40, color: '#000000', fontFamily: 'Inter', textAlign: 'center', rotation: 0 });
     const template = {
@@ -378,6 +379,11 @@ describe('useCardActions — swap and drag', () => {
       side('front', [], [canvas({ id: 0, overlays: [tagged('FRONT DECOR'), own('Happy birthday')], bgColor: '#ffe0e0' }, [frame({ originalFile: f })])]),
       side('back', [], [canvas({ id: 0, overlays: [tagged('BACK DECOR'), own('Thank you')], bgColor: '#e0e0ff' }, [frame({ originalFile: b })])]),
     ];
+    if (size === 'different') {
+      sides[1] = { ...sides[1], def: { canvas: { width: 1200, height: 900 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] } } as unknown as SurfaceState;
+      // Both sides are laid out again, so the stand-in builder must put the photos on its cards.
+      generateCanvasesForLayout.mockImplementationOnce(async (_l, files) => cardsOf(files)).mockImplementationOnce(async (_l, files) => cardsOf(files));
+    }
     const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: [f], canvases: sides[0].canvases, template });
     await act(async () => { await result.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
     const [front, back] = result.current.surfaceStates;
