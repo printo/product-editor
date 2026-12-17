@@ -105,7 +105,7 @@ export function useCanvasGeneration({
    *
    *  With `from` (the photo is moving from a print area of another shape, in
    *  a swap) what the customer chose comes with it: Fit or Cover, the blur,
-   *  the caption, and a turn they made. A turn the app had made for the old
+   *  and a turn they made. A turn the app had made for the old
    *  area is not theirs and is worked out again. Zoom and crop are measured
    *  against the old area, so they start fresh. */
   const buildFrame = useCallback(async (
