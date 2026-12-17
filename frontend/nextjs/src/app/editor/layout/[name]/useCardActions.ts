@@ -47,7 +47,7 @@ export function useCardActions({
   setActiveCanvasIdx: Setter<number | null>;
   setEditingCanvas: Setter<CanvasItem | null>;
   renderCanvas: (canvasItem: CanvasItem, options?: { excludeFrameIdx?: number | null; isExport?: boolean; includeMask?: boolean; layoutOverride?: any; thumbnail?: boolean }) => Promise<string>;
-  generateCanvasesForLayout: (layoutDef: any, files: File[], fitMode: FitMode) => Promise<CanvasItem[]>;
+  generateCanvasesForLayout: (layoutDef: any, files: File[], fitMode: FitMode, existingCanvases?: CanvasItem[], reshapedFrom?: any) => Promise<CanvasItem[]>;
   repositionMode: boolean;
   swapSource: CardTarget | null;
   setSwapSource: Setter<CardTarget | null>;
@@ -578,12 +578,12 @@ export function useCardActions({
       }
       const targetFiles = photosOnCards(sourceS.canvases).slice(0, surfaceFrameCount(targetS.def));
       const sourceFiles = photosOnCards(targetS.canvases).slice(0, surfaceFrameCount(sourceS.def));
-      // The builder looks for edits to carry among the OPEN side's cards, so
-      // the other side's text and colours are put on here, from the card
-      // each photo came from, and the card is drawn again with them.
+      // The builder is given the cards the photos come from (left to itself
+      // it looks among the OPEN side's). Text and colours are put on here,
+      // and each card is drawn again with them.
       const template = templateRef?.current ?? null;
       const layOut = async (from: SurfaceState, to: SurfaceState, sideFiles: File[]) => {
-        const laid = await generateCanvasesForLayout(layoutFor(to), sideFiles, to.globalFitMode);
+        const laid = await generateCanvasesForLayout(layoutFor(to), sideFiles, to.globalFitMode, from.canvases, layoutFor(from));
         return Promise.all(laid.map(async (card, i) => {
           const source = from.canvases[i];
           if (!source) return card;

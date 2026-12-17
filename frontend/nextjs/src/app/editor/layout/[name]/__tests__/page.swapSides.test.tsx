@@ -309,6 +309,31 @@ describe('editor page — swapping two sides of different sizes', () => {
     expect([onWide.overlays.map(o => o.text), onWide.bgColor]).toEqual([['Square words'], '#ff0000']);
   });
 
+  // The crop and the zoom are measured against the print area the card leaves,
+  // so those start fresh; what the customer chose travels with the photo.
+  it.each(['square', 'wide'])('keeps each photo\'s turn, Fit and blur-off (%s was the open side)', async (open) => {
+    mockKept = new Map([['f-a', makePhoto('a.jpg')], ['f-b', makePhoto('b.jpg')]]);
+    const adjusted = (fileId: string, fileName: string, rotation: number) => ({
+      ...card(fileId, fileName),
+      frames: [{ ...frame(fileId, fileName), rotation, fitMode: 'contain', fillStyle: undefined, scale: 1.5, offset: { x: 40, y: 0 } }],
+    });
+    backend.savedEditorState = design(open, [
+      sideDesign('square', [adjusted('f-a', 'a.jpg', 180)]),
+      sideDesign('wide', [adjusted('f-b', 'b.jpg', 270)]),
+    ]);
+    await restored(['Square', 'Wide']);
+    await waitFor(() => expect(hasCard('Square') && hasCard('Wide')).toBe(true));
+
+    await tapSwap('Square', 'Wide');
+
+    await waitFor(() => expect(savedSides()).toEqual({ square: ['b.jpg'], wide: ['a.jpg'] }), { timeout: 8000 });
+    const framesOn = (k: string) => (puts().at(-1)!.surfaces.find(s => s.key === k)!.canvases[0].frames as Array<Record<string, unknown>>)
+      .map(({ rotation, fitMode, fillStyle, scale, offset }) => ({ rotation, fitMode, fillStyle, scale, offset }));
+    const fresh = { fitMode: 'contain', fillStyle: undefined, scale: 1, offset: { x: 0, y: 0 } };
+    expect(framesOn('square')).toEqual([{ ...fresh, rotation: 270 }]);
+    expect(framesOn('wide')).toEqual([{ ...fresh, rotation: 180 }]);
+  });
+
   it('with a photo that is not on this device it changes nothing and says why', async () => {
     mockKept = new Map([['f-a', makePhoto('a.jpg')]]);
     backend.savedEditorState = design('square', [

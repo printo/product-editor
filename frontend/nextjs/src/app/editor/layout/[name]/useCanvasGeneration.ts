@@ -101,18 +101,30 @@ export function useCanvasGeneration({
   /** One photo placed fresh in print area `f` of `layoutDef`: turned as the
    *  pose model and the area's shape say, and smart-cropped when it fills the
    *  area. Used for every print area the generator below fills anew, and for
-   *  a photo picked for one card (useFileIntake). */
-  const buildFrame = useCallback(async (layoutDef: any, file: File, f: number, fitMode: FitMode): Promise<FrameState> => {
+   *  a photo picked for one card (useFileIntake).
+   *
+   *  With `from` (the photo is moving from a print area of another shape, in
+   *  a swap) what the customer chose comes with it: Fit or Cover, the blur,
+   *  the caption, and a turn they made. A turn the app had made for the old
+   *  area is not theirs and is worked out again. Zoom and crop are measured
+   *  against the old area, so they start fresh. */
+  const buildFrame = useCallback(async (
+    layoutDef: any, file: File, f: number, fitMode: FitMode,
+    from?: { layoutDef: any; frame: FrameState },
+  ): Promise<FrameState> => {
     const { width: imgW, height: imgH, element: imgEl } = await getImageMetadata(file);
-    const canvasSpec = getCanvasSpec(layoutDef) || { width: 1200, height: 1800 };
-    const frames = getFrames(layoutDef) || [];
-    const frameSpec = frames[f] || { x: 0, y: 0, width: 1, height: 1 };
-    const canvasW = canvasSpec.width;
-    const canvasH = canvasSpec.height;
-    const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
-    const wrapBox = wrapGuidesPx(printSheetOf(layoutDef), canvasSpec, frameSpec, canvasW, canvasH)?.visible;
-    const frameW = wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width);
-    const frameH = wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height);
+    const areaOf = (def: any, slot: number) => {
+      const canvasSpec = getCanvasSpec(def) || { width: 1200, height: 1800 };
+      const frameSpec = (getFrames(def) || [])[slot] || { x: 0, y: 0, width: 1, height: 1 };
+      const canvasW = canvasSpec.width;
+      const canvasH = canvasSpec.height;
+      const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
+      const wrapBox = wrapGuidesPx(printSheetOf(def), canvasSpec, frameSpec, canvasW, canvasH)?.visible;
+      return {
+        frameW: wrapBox?.width ?? (isPercent ? frameSpec.width * canvasW : frameSpec.width),
+        frameH: wrapBox?.height ?? (isPercent ? frameSpec.height * canvasH : frameSpec.height),
+      };
+    };
 
     // Server-side MediaPipe Pose Landmarker decides rotation when the
     // aspect heuristic doesn't already call for a fill-rotate — see
@@ -121,31 +133,43 @@ export function useCanvasGeneration({
     // trip) and the aspect heuristic could rotate a deliberately-
     // designed page just because its ratio doesn't match the frame —
     // skip both entirely for those.
-    const rotation = pdfDerivedFiles.has(file)
-      ? 0
-      : resolveRotation(
-          await detectFileOrientation(apiBase, file, imgEl, getAuthHeaders ? getAuthHeaders() : undefined),
-          imgW, imgH, frameW, frameH,
-          { fillByRotating: layoutDef.productType !== 'calendar' },
-        );
+    const autoTurn = async (def: any, slot: number) => {
+      if (pdfDerivedFiles.has(file)) return 0;
+      const { frameW, frameH } = areaOf(def, slot);
+      return resolveRotation(
+        await detectFileOrientation(apiBase, file, imgEl, getAuthHeaders ? getAuthHeaders() : undefined),
+        imgW, imgH, frameW, frameH,
+        { fillByRotating: def.productType !== 'calendar' },
+      );
+    };
+
+    const kept = from?.frame;
+    const turnedByCustomer = kept && kept.rotation !== await autoTurn(from.layoutDef, kept.id);
+    const rotation = turnedByCustomer ? kept.rotation : await autoTurn(layoutDef, f);
+    const mode = kept?.fitMode ?? fitMode;
+    const { frameW, frameH } = areaOf(layoutDef, f);
 
     let offset = { x: 0, y: 0 };
-    if (fitMode === 'cover') {
+    if (mode === 'cover') {
       const ck = `${file.name}:${file.size}:${file.lastModified}:${frameW}x${frameH}:${rotation}`;
       offset = await calculateSmartCropOffsets(imgEl, frameW, frameH, rotation, ck);
     }
 
     return {
+      // Blur Effect on by default
+      ...(kept ?? { fillStyle: globalBlurFillRef.current ? 'blur' as const : undefined }),
       id: f, originalFile: file,
       fileName: file.name, fileSize: file.size,
-      offset, scale: 1, rotation, fitMode,
-      fillStyle: globalBlurFillRef.current ? 'blur' : undefined, // Blur Effect on by default
+      offset, scale: 1, rotation, fitMode: mode,
     };
   }, [apiBase, getAuthHeaders, globalBlurFillRef]);
 
   const generateCanvasesForLayout = useCallback(async (
     layoutDef: any, surfaceFiles: File[], fitMode: FitMode,
-    existingCanvases: CanvasItem[] = canvasesRef.current
+    existingCanvases: CanvasItem[] = canvasesRef.current,
+    /** The layout `existingCanvases` were drawn for, when it has other print
+     *  areas: their frames are laid out again (see buildFrame). */
+    reshapedFrom?: any,
   ): Promise<CanvasItem[]> => {
     if (!layoutDef || surfaceFiles.length === 0) return [];
     const frameCount = layoutDef.frames?.length || 1;
@@ -166,7 +190,9 @@ export function useCanvasGeneration({
         const claimedFrame = reusePlan.frames[i][f];
 
         if (file) {
-            if (claimedFrame) {
+            if (claimedFrame && reshapedFrom) {
+            canvasFrames.push(await buildFrame(layoutDef, file, f, fitMode, { layoutDef: reshapedFrom, frame: claimedFrame }));
+          } else if (claimedFrame) {
             canvasFrames.push({
               ...claimedFrame,
               id: f,
