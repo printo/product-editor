@@ -157,14 +157,14 @@ describe('a template faces one way', () => {
     windowBox: box(win), windowKey: key(win), printAreaBox: box(area), printAreaKey: key(area),
     turnedWindowKey: turnable ? key(swap(win)) : null,
     turnedPrintAreaKey: turnable ? key(swap(area)) : null,
-    orientationInfo: win ? { orientation: win[1] > win[0] ? 'portrait' : win[0] > win[1] ? 'landscape' : 'square', blocked: turnable ? null : 'has_captions' } : null,
+    orientationInfo: win ? { orientation: win[1] > win[0] ? 'portrait' : win[0] > win[1] ? 'landscape' : 'square', blocked: turnable ? null : 'not_rotatable' } : null,
   });
   const TALL: [number, number] = [116.84, 167.64];
   const WIDE: [number, number] = [167.64, 116.84];
   const candidates = [
     cand('tall_frame', 'Tall frame', TALL, [101.6, 152.4], 7.62),
     cand('wide_frame', 'Wide frame', WIDE, [152.4, 101.6], 7.62),
-    cand('fixed_wide', 'Captioned wide', WIDE, [152.4, 101.6], 7.62, false),
+    cand('fixed_wide', 'Fixed wide', WIDE, [152.4, 101.6], 7.62, false),
     cand('square', 'Square', [200, 200], [190, 190], 5),
   ];
 
@@ -208,7 +208,7 @@ describe('a template faces one way', () => {
 
   it('flags a ticked layout that cannot show the facing, and names near-misses for it', () => {
     expect(ineligibleTicked(candidates, 'wide_frame', ['fixed_wide', 'tall_frame'], 'portrait')).toEqual([
-      { name: 'fixed_wide', displayName: 'Captioned wide', reason: 'size_changed', size: '4 × 6 in, 0.3 in bleed' },
+      { name: 'fixed_wide', displayName: 'Fixed wide', reason: 'size_changed', size: '4 × 6 in, 0.3 in bleed' },
     ]);
     expect(ineligibleTicked(candidates, 'wide_frame', ['fixed_wide', 'tall_frame'], 'landscape')).toEqual([]);
     const thin = cand('thin_tall', 'Thin tall', [111.6, 162.4], [101.6, 152.4], 5);

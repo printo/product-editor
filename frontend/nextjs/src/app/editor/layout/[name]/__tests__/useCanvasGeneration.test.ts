@@ -250,7 +250,7 @@ describe('useCanvasGeneration — laying a card out again for another shape', ()
   const file = photo('a.jpg');
   const old = (rotation: number) => [{
     id: 0, overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: 'data:old',
-    frames: [{ id: 0, originalFile: file, fileId: 'f-a', offset: { x: 90, y: 0 }, scale: 2, rotation, fitMode: 'cover', caption: 'Goa' }],
+    frames: [{ id: 0, originalFile: file, fileId: 'f-a', offset: { x: 90, y: 0 }, scale: 2, rotation, fitMode: 'cover' }],
   }] as unknown as CanvasItem[];
   const relaid = async (from: unknown, to: unknown, rotation: number) => {
     const { result } = setup({ fitMode: 'contain' });
@@ -267,9 +267,9 @@ describe('useCanvasGeneration — laying a card out again for another shape', ()
     expect((await relaid(squareArea, tall, 0)).rotation).toBe(90);
   });
 
-  it('keeps a turn the customer made, with their Fit or Cover and caption, and crops afresh', async () => {
+  it('keeps a turn the customer made, with their Fit or Cover, and crops afresh', async () => {
     const moved = await relaid(tall, squareArea, 180);
-    expect(moved).toMatchObject({ rotation: 180, fitMode: 'cover', caption: 'Goa', fileId: 'f-a', scale: 1, offset: { x: 11, y: -4 } });
+    expect(moved).toMatchObject({ rotation: 180, fitMode: 'cover', fileId: 'f-a', scale: 1, offset: { x: 11, y: -4 } });
     // Blur was off on the card, and new photos get it on by default.
     expect(moved.fillStyle).toBeUndefined();
   });
