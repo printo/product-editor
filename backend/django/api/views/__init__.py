@@ -11,7 +11,7 @@ from .ops import (  # noqa: F401
     _jobs_per_day_status,
     _disk_status,
 )
-from .media import OrientationDetectView, HeicConvertView  # noqa: F401
+from .media import OrientationDetectView, HeicConvertView, VectorLineArtView  # noqa: F401
 from .icons import IconSvgView, IconSearchView  # noqa: F401
 from .layouts import (  # noqa: F401
     ListLayoutsView,

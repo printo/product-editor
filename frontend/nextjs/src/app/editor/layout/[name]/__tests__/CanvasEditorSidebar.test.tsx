@@ -31,8 +31,11 @@ function setup(
     onUploadWarning: jest.fn(),
     ...overrides,
   };
-  render(<CanvasEditorSidebar {...props} />);
-  return props;
+  const view = render(<CanvasEditorSidebar {...props} />);
+  return Object.assign(props, {
+    unmount: view.unmount,
+    rerender: (next: Partial<CanvasEditorSidebarProps>) => view.rerender(<CanvasEditorSidebar {...props} {...next} />),
+  });
 }
 
 describe('CanvasEditorSidebar — a product printed on a transparent background', () => {
@@ -445,4 +448,55 @@ describe('CanvasEditorSidebar — deleting one item', () => {
     expect(props.debouncedRender).toHaveBeenCalledWith(expect.objectContaining({ overlays: [] }));
     expect(props.setSelectedLayer).not.toHaveBeenCalled();
   });
+});
+
+describe('CanvasEditorSidebar — a picture converted to line art', () => {
+  it('is added to the card as it is when the conversion ends, not as it was', async () => {
+    let finish!: (r: Response) => void;
+    global.fetch = jest.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+    const props: Partial<CanvasEditorSidebarProps> = {
+      layout: { canvas: { width: 600, height: 400 }, frames: [], vectorOutput: true },
+      getImageMetadata: jest.fn(async () => ({ width: 10, height: 10 })) as never,
+    };
+    const first = setup([], { type: 'canvas', index: -1 }, canvasWith([]), props);
+    fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
+    const input = screen.getByLabelText(/Add extra image/);
+    fireEvent.change(input, { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    expect(await screen.findByRole('status')).toHaveTextContent('line art');
+    // An edit made while the server works (undo by key, say).
+    first.rerender({ editingCanvas: canvasWith([lost]) });
+    finish(new Response('png', { status: 200 }));
+    await waitFor(() => expect(first.debouncedRender).toHaveBeenCalled());
+    const next = (first.debouncedRender as jest.Mock).mock.calls[0][0] as CanvasItem;
+    expect(next.overlays.map(o => o.type === 'image' && o.label)).toEqual(['logo.png', 'logo.png']);
+    expect(next.overlays[1]).toMatchObject({ isLineArt: true });
+  });
+
+  it('adds nothing once the editor has closed', async () => {
+    let finish!: (r: Response) => void;
+    global.fetch = jest.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+    const view = setup([], { type: 'canvas', index: -1 }, canvasWith([]), {
+      layout: { canvas: { width: 600, height: 400 }, frames: [], vectorOutput: true },
+      getImageMetadata: jest.fn(async () => ({ width: 10, height: 10 })) as never,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
+    fireEvent.change(screen.getByLabelText(/Add extra image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    view.unmount();
+    finish(new Response('png', { status: 200 }));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(view.debouncedRender).not.toHaveBeenCalled();
+  });
+});
+
+it('covers the editor on a phone too while a picture converts', async () => {
+  window.matchMedia = jest.fn(() => ({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() })) as never;
+  global.fetch = jest.fn(() => new Promise<Response>(() => {}));
+  setup([], { type: 'canvas', index: -1 }, canvasWith([]), {
+    layout: { canvas: { width: 600, height: 400 }, frames: [], vectorOutput: true },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
+  fireEvent.change(screen.getByLabelText(/Add extra image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+  expect(await screen.findByRole('status')).toHaveTextContent('line art');
 });

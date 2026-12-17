@@ -6,7 +6,7 @@ from .views import (
     RenderStatusView, CeleryMonitoringView, RenderJobDownloadView,
     CanvasStateView, CalendarStylesView, HolidaysView,
     ChunkedUploadInitView, ChunkedUploadChunkView, ChunkedUploadCompleteView, UploadFromUrlView, PhotoPreviewView,
-    OrientationDetectView, HeicConvertView,
+    OrientationDetectView, HeicConvertView, VectorLineArtView,
     IconSvgView, IconSearchView,
     EditorRenderView, EditorInitView, CSPReportView, ClientErrorReportView,
     TemplatesListView, TemplateDetailView, TemplateManagementView, TemplateCandidatesView, DesignImportArtworkView, DesignImportFontView,
@@ -37,6 +37,7 @@ urlpatterns = [
     path("csp-report", CSPReportView.as_view(), name="csp-report"),
     path("client-errors", ClientErrorReportView.as_view(), name="client-errors"),
     path("orientation/detect", OrientationDetectView.as_view(), name="orientation-detect"),
+    path("vector/line-art", VectorLineArtView.as_view(), name="vector-line-art"),
     path("heic/convert", HeicConvertView.as_view(), name="heic-convert"),
     path("exports/<path:file_path>", SecureExportDownloadView.as_view(), name="export-download"),
 
