@@ -870,7 +870,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         if (o[SAFE_KEY]) {
           const _safeOpacity = isTransforming ? SAFE_GUIDE_DRAG_OPACITY : SAFE_GUIDE_OPACITY;
           if (_DEV) log(`  [SafeZone update] Frame[${o.__frameIdx ?? '?'}] opacity=${_safeOpacity}`);
-          o.set({ visible: true, opacity: _safeOpacity });
+          o.set({ visible: !layout?.vectorOutput, opacity: _safeOpacity });
         }
       });
 
@@ -1089,7 +1089,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       // that edge, its outer half would be under the paper overlay.
       const sr = guideOutline(
         g.visible, g.visibleRadius, safeStroke, SAFE_ZONE_COLOR, [6 * guideScale, 6 * guideScale], g.bleedPx <= 0,
-        { opacity: isTransforming ? SAFE_GUIDE_DRAG_OPACITY : SAFE_GUIDE_OPACITY },
+        // A vector layout takes no photo, so there is no safe area to mark.
+        { opacity: isTransforming ? SAFE_GUIDE_DRAG_OPACITY : SAFE_GUIDE_OPACITY, visible: !layout?.vectorOutput },
       );
       sr.__safeLayer = true;
       sr.__frameIdx = frameIdx;
