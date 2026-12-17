@@ -241,3 +241,36 @@ describe('useCanvasGeneration — whole-design Fit/Cover and Blur', () => {
     expect(draw).toHaveBeenCalledWith(expect.anything(), card('front').def, expect.any(Function), { thumbnail: true, layoutOverride: card('front').def });
   });
 });
+
+// A card laid out again for a side of another shape (a swap). The test photo is
+// landscape, so a tall print area turns it to fill and a square one does not.
+describe('useCanvasGeneration — laying a card out again for another shape', () => {
+  const tall = LAYOUT;
+  const squareArea = { canvas: { width: 1500, height: 1500 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] };
+  const file = photo('a.jpg');
+  const old = (rotation: number) => [{
+    id: 0, overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: 'data:old',
+    frames: [{ id: 0, originalFile: file, fileId: 'f-a', offset: { x: 90, y: 0 }, scale: 2, rotation, fitMode: 'cover', caption: 'Goa' }],
+  }] as unknown as CanvasItem[];
+  const relaid = async (from: unknown, to: unknown, rotation: number) => {
+    const { result } = setup({ fitMode: 'contain' });
+    const [card] = await result.current.generateCanvasesForLayout(to, [file], 'contain', old(rotation), from);
+    return card.frames[0];
+  };
+
+  it('does not carry the turn the app made to fill the old print area', async () => {
+    expect(expectedRotation()).toBe(90);
+    expect((await relaid(tall, squareArea, 90)).rotation).toBe(0);
+  });
+
+  it('turns to fill the new print area a photo the customer had not turned', async () => {
+    expect((await relaid(squareArea, tall, 0)).rotation).toBe(90);
+  });
+
+  it('keeps a turn the customer made, with their Fit or Cover and caption, and crops afresh', async () => {
+    const moved = await relaid(tall, squareArea, 180);
+    expect(moved).toMatchObject({ rotation: 180, fitMode: 'cover', caption: 'Goa', fileId: 'f-a', scale: 1, offset: { x: 11, y: -4 } });
+    // Blur was off on the card, and new photos get it on by default.
+    expect(moved.fillStyle).toBeUndefined();
+  });
+});

@@ -147,3 +147,25 @@ describe('cardForSide', () => {
     expect(moved.bgColor).toBe('#ffe0e0');
   });
 });
+
+describe('cardForSide — onto a page of another shape', () => {
+  const side = (key: string, width: number, height: number) => ({ key, def: { canvas: { width, height }, frames: [] } }) as never;
+  // A 2:3 picture 360×540 px on a square page.
+  const picture = { id: 'i', type: 'image', x: 50, y: 50, width: 30, height: 45 };
+  const words = { id: 't', type: 'text', text: 'Hi', x: 50, y: 50, fontSize: 60 };
+  const card = { id: 0, frames: [], overlays: [picture, words], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null } as never;
+  const moved = (w: number, h: number) => cardForSide(card, side('a', 1200, 1200), side('b', w, h), null).overlays as never as Array<{ width: number; height: number }>;
+
+  it.each([[1800, 1200], [1200, 1800], [600, 400]])('keeps a picture’s shape on %s×%s, and swapping back gives its size back', (w, h) => {
+    const [o, t] = moved(w, h);
+    expect((o.width * w) / (o.height * h)).toBeCloseTo(360 / 540, 3);
+    expect(t).toBe(words);
+    const [back] = cardForSide({ id: 0, overlays: [o] } as never, side('b', w, h), side('a', 1200, 1200), null).overlays as never as Array<{ width: number; height: number }>;
+    expect(back.width).toBeCloseTo(picture.width, 2);
+    expect(back.height).toBeCloseTo(picture.height, 2);
+  });
+
+  it('leaves the card alone on a page of the same size', () => {
+    expect(cardForSide(card, side('a', 1200, 1200), side('b', 1200, 1200), null)).toBe(card);
+  });
+});
