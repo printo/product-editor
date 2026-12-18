@@ -188,15 +188,15 @@ For a text of graphemes `g1..gn` with advances `a1..an` (font units scaled to pr
 1. Total length `L = Σ(ai + s)` (minus the trailing `s`).
 2. The text is centred on the angle `centerAngle`: the start is `centerAngle − (L / radius) / 2` in radians, going the way `reading` says.
 3. Each grapheme's **advance midpoint** sits at arc distance `d_i = start_distance + Σ_{j<i}(aj+s) + ai/2`; its angle is `θ_i = d_i / radius`; its position is `centre + radius·(sin θ, −cos θ)`; it is turned by `θ_i` (for `cw`) or `θ_i + 180°` mirrored direction for `ccw` so tops point inward; its **baseline** is on the circle.
-4. **No kerning** (decision proposed): each letter uses its plain advance plus `s`. Kerning across a curve is ill-defined (the pair no longer lies on a line), the three engines kern differently (browser GPOS vs Pillow basic layout vs HarfBuzz, CLAUDE.md "The print has no font fallback" says kerning moves English by tens of px **[read]**), and dropping it makes the advances comparable. Trade-off: a pair like "AV" sits slightly looser than on a straight line. Letter spacing can compensate.
+4. **Kerned advances, from HarfBuzz** (revised 2026-12-17 after the step-0 spike, section 16; it replaces the earlier "no kerning" proposal). Each letter uses its HarfBuzz kerned advance plus `s`. Measured: Fabric 7.4's kerned totals equal HarfBuzz's kerned totals to 0.00 px in all 18 cases, so the browser and the vector PDF already agree with HarfBuzz kerning. Dropping kerning would have made the browser disagree with the rule, since Fabric always kerns (`_measureChar`, `kernedWidth` = measureText(pair) − measureText(prev)). Pillow's basic layout does not kern, so the raster arc path must place letters from HarfBuzz positions (see 6.2, Advance widths).
 
-Fabric does 3 by itself (`Text.ts:958-969` **[read]**) but with the browser's kerned widths and its own `charSpacing`; so the browser renderers should be given the rule's numbers (set `charSpacing` so total length agrees, or place graphemes ourselves) — step 0 decides which.
+Fabric does its own arc layout (`_measureLine` from `index.mjs:15719`, `_setGraphemeOnPath` at `15774`, dist 7.4.0, **[read]**): each grapheme's centre is at its kerned width's midpoint along the path, and its kerned width is measureText(prev+cur) minus measureText(prev) (`15670`, `15686`). A likely cause of the per-letter residual, **unverified hypothesis**: Fabric puts each pair's kern on the later letter, HarfBuzz on the earlier one, a half-kern offset per kerned pair. The browser could be fed the rule's advances only by a different formula, which this change does not test. The spike showed the totals agree with the rule, but the per-letter positions do not: max position error 0.5 to 3.6 px, max angle error 0.13 to 0.87 degrees (section 16). **Recommendation (proposed, owner to confirm; the spike did not test this placement):** the browser renderers place each grapheme themselves on the rule's arc positions (one object per letter, rotated), and do not rely on Fabric's path layout. Setting `charSpacing` cannot fix a per-letter error.
 
 ### 6.2 Where each place can disagree
 
 | Risk | Detail | Why it matters on an arc |
 |---|---|---|
-| **Advance widths** | Browser `measureText` (Fabric) vs FreeType `getlength` (Pillow, `overlay_renderer.py:292`, basic layout for English) vs HarfBuzz `x_advance` (`vector_print.py:255-268`). CLAUDE.md already records "a line within a few px of the box edge can still break differently, GPOS kerning applies in the browser only" **[read]**. | An error `e` px in total length becomes an angle error `e / radius`. At a 40 mm round stamp (about 470 px across at 300 DPI) a 3 px error on a 150 px radius is about 1.1 degrees at the end of the text; letters are 20-30 px wide, so it is visible against the ring but small. Worse for long text on a small radius. **Measure in step 0.** |
+| **Advance widths** | Browser `measureText` (Fabric) vs FreeType `getlength` (Pillow, `overlay_renderer.py:292`, basic layout for English) vs HarfBuzz `x_advance` (`vector_print.py:255-268`). CLAUDE.md already records "a line within a few px of the box edge can still break differently, GPOS kerning applies in the browser only" **[read]**. | An error `e` px in total length becomes an angle error `e / radius`. At a 40 mm round stamp (about 470 px across at 300 DPI) a 3 px error on a 150 px radius is about 1.1 degrees at the end of the text; letters are 20-30 px wide, so it is visible against the ring but small. **Measured in step 0 (section 16):** Pillow basic (no kerning) vs HarfBuzz (no kerning) differs by at most 5.5 px in total (0.67 degrees at 20 mm radius); HarfBuzz kerned vs unkerned differs by up to 22.6 px, so the print must use HarfBuzz kerned advances, not Pillow's, for arc text. |
 | **Font file** | The editor draws from the print's own font file then a blank font (`overlayFontStack`, `lib/overlay-fonts.ts`; CLAUDE.md "Editor and thumbnail draw from the print's own font file" **[read]**), and pins the bundled Inter to `opsz 14` (`vector_print.py:244-252` mirrors it **[read]**). Arc text must go through the same stack. | A different optical size changes every advance. |
 | **Rounding** | Pillow `draw.text` takes whole-pixel positions (`round(...)`, `overlay_renderer.py:301`); the vector PDF has none. A per-glyph strip rotated by `_composite_rotated` resamples, is pasted at a whole pixel, and is not turned at all under 0.5 degrees. | The raster print and the PDF will differ by sub-pixel amounts per glyph even when right. The parity test needs a tolerance (propose 0.5 px at print size; reusing the existing helper as it is would miss by up to about 1 px, so step 0 must either place letters at fractions of a pixel or loosen the figure **[inferred]**) and the golden print test pixel-compares only the raster. |
 | **Start angle / direction** | `reading` cw vs ccw; whether `centerAngle` means the middle of the text or its start. | A sign error puts the text at the wrong end of the ring. Tested by the shared fixture. |
@@ -225,7 +225,7 @@ Fabric does 3 by itself (`Text.ts:958-969` **[read]**) but with the browser's ke
 ### 6.5 Editor control and handles (Q6: its own section in the Text tab is decided; the rest is a recommendation)
 
 - The Text tab today has font, size, colour, left/centre/right alignment, delete and a text box (`CanvasEditorSidebar.tsx:940-983` **[read]**). Arc text gets the same plus **Radius**, **Position on ring** (a slider 0-360 degrees, or "Top" / "Bottom" quick buttons that set `centerAngle` and `reading`), **Letter spacing**. No left/centre/right (it is always centred on its angle).
-- **Selection:** with a full-circle path, the selection box is the circle's square, which would sit over everything inside a stamp (the logo, straight lines) and take their clicks. Options: per-pixel hit testing as the template artwork uses (`perPixelTargetFind`, `FabricEditor.tsx:1349` **[read]**), or a small drag handle on the text itself. Not decided; step 0 should try per-pixel.
+- **Selection:** with a full-circle path, the selection box is the circle's square, which would sit over everything inside a stamp (the logo, straight lines) and take their clicks. Options: per-pixel hit testing as the template artwork uses (`perPixelTargetFind`, `FabricEditor.tsx:1349` **[read]**), or a small drag handle on the text itself. Not decided. Step 0 (section 16): per-pixel hit testing rejects a click in the blank centre of a full-circle text; a click on a letter was not tested.
 - **Handles:** whole-object drag moves the centre (`x,y`); corner scaling scales radius and font size together (a new `arcFromObject` beside `textBoxFromObject`, `lib/overlay-geometry.ts:137-152` **[read]**); no side handles (as for text, `hideTextBoxVerticalHandles`, `:158`). Rotating = changing `centerAngle`; the existing rotate handle is hidden for this type.
 
 ---
@@ -269,7 +269,7 @@ Numbered, testable. "R" is required for the first release; "F" is a follow-up.
 **Placement**
 - R1. When a customer adds curved text and types "SUPREMO", it appears on a ring around the centre of the print area, reading clockwise, tops outward, in the live editor and on the card thumbnail.
 - R2. When the customer chooses "Bottom arc", the text reads left to right along the bottom of the ring with the letter tops pointing at the centre (as the sample's "www.supremo.web").
-- R3. When the customer changes radius, size, letter spacing or position on the ring, the live editor, thumbnail, raster print and vector PDF all show the change with each letter's angle within **a tolerance fixed in step 0** (proposal: 0.5 degrees; 0.5 px position error at print size).
+- R3. When the customer changes radius, size, letter spacing or position on the ring, the live editor, thumbnail, raster print and vector PDF all show the change with each letter's angle within **a tolerance fixed in step 0**: **proposed: 0.5 degrees and 0.5 px position error at print size (not yet tested for per-letter placement; the spike measured only Fabric's own layout, section 16).** Fabric's own path layout misses 0.5 degrees (0.87 degrees worst case), so the proposal holds only if the browser places each letter itself (see 6.1, Fabric paragraph). The 0.5 px figure is not measured for Pillow's whole-pixel raster either (6.2, Rounding). The tolerance is a rule about each letter, not about the total length, which the spike showed agrees.
 - R4. When the customer moves a group that contains a ring, the ring keeps its shape and moves by the same distance as the others (shifts `x,y` only).
 - R5. When the design is saved and the page reloaded, or restored from the embedding page **as a design**, the ring is exactly as left. (A "photos only" restore drops it, as it drops all text; a typed-only stamp cannot be reordered today.)
 
@@ -297,7 +297,7 @@ Numbered, testable. "R" is required for the first release; "F" is a follow-up.
   - How it could be read and built (proposals, not part of the owner's decision): "touches" means a **letter** overlaps the grid block, month heading included, so a big ring that goes round a grid without crossing it is fine. One photo card prints on several months, a month can have its grid elsewhere, and adding or removing photos changes which months a card serves, so test each ring against **every month's grid** together. The editor must keep a small margin wider than the browser/server drift (6.2), or it will save a ring the server then refuses. A saved ring on a layout whose grid ops have since moved is refused at submit; the message must say which card to open. Feasible from what the code already holds (section 7); **[not checked]** in a browser.
 - R20. When curved text, or any text on a vector (stamp) layout, has a capital height under the stamp operator's minimum, the editor warns in millimetres and does not block, however the size was set (size box or dragging). The number is not yet known (Q3).
 
-**Not requirements** (stated so nobody assumes them): kerning on the curve; justify-to-arc; several lines on one arc; on-canvas typing for arc text; arbitrary paths; Indian scripts (F, later; Q1); ready-made stamp templates (F, Q2); a free-form ring drawing tool.
+**Not requirements** (stated so nobody assumes them): justify-to-arc; several lines on one arc; on-canvas typing for arc text; arbitrary paths; Indian scripts (F, later; Q1); ready-made stamp templates (F, Q2); a free-form ring drawing tool.
 
 ---
 
@@ -372,7 +372,7 @@ Designs saved with a ring stay in `editor_state` and reappear when the code retu
 
 | Step | What | Size |
 |---|---|---|
-| 0 | **Spike, no product code**: in a scratch page, draw a ring with Fabric 7.4's path text, compare letter positions with Pillow and HarfBuzz placements of the same rule for 3 fonts, 3 sizes; also draw one Hindi and one Tamil word on a ring, to inform when Indian scripts follow (Q1); measure the angle error; decide how browser renderers are fed the rule's advances; try per-pixel selection and the full-circle path. Output: tolerances for R3 and the fixture. | S |
+| 0 | **Spike, no product code** — **done 2026-12-17, section 16.** Results: kerned HarfBuzz is the rule's advance; Fabric's own layout misses 0.5 degrees, so per-letter browser placement is proposed; R3 0.5 degrees and 0.5 px remain proposals. | S |
 | 1 | **Safety first, still off**: the new type is known to every checker (section 7), the stricter unknown-type rule, the placeOverlay branch; no renderer yet, so a ring sent to this release **fails the order** (this makes it the oldest safe rollback target, section 10). Deploy workers first. | M |
 | 2 | **Print**: raster `_draw_arc_text` and vector `_arc_text`, fixture, real-engine and golden tests. Verifiable by itself with hand-written JSON. | M |
 | 3 | **Browser renderers**: Fabric branch in the editor and thumbnail, in-place update, undo, group move, handles; parity tests. | L |
@@ -380,15 +380,15 @@ Designs saved with a ring stay in `editor_state` and reappear when the code retu
 | 5 | **Switch to `vector`**, real stamp check; then test every kind in section 2A and switch to `all`. | M |
 | 6 (F) | Indian scripts on a curve; ready-made templates; justify-to-arc. | L |
 
-The step-0 spike is the gate: if the engines cannot be brought within a tolerable angle error without kerning rules, steps 2-3 change shape.
+The step-0 spike is the gate: if the engines cannot be brought within a tolerable angle error with the kerned HarfBuzz rule and per-letter browser placement, steps 2-3 change shape.
 
 ---
 
 ## 14. Risks (summary)
 
-- **Drift between engines** (section 6.2): mitigated by one rule, no kerning, fixture, step-0 measurement.
+- **Drift between engines** (section 6.2): mitigated by one rule (kerned HarfBuzz advances), fixture, step-0 measurement.
 - **Older worker meets a ring** (5.2): mitigated by type, strict unknown-type rule, deploy order, switch.
-- **Fabric text-on-path is BETA** and my reading was of 7.2.0, not the locked 7.4.0: mitigated by step 0 and a Jest test that pins the Fabric behaviour we rely on (the same idea as `lib/__tests__/fabric-gesture.test.ts`, which CLAUDE.md says fails first on a Fabric upgrade **[read]**).
+- **Fabric text-on-path is BETA**; the spike (2026-12-17) measured 7.4.0 in Chromium, not 7.2.0, and found it misses the letter tolerance: mitigated by placing letters ourselves, and a Jest test that pins the Fabric behaviour we rely on (the same idea as `lib/__tests__/fabric-gesture.test.ts`, which CLAUDE.md says fails first on a Fabric upgrade **[read]**).
 - **Selection box covers the stamp's other items** (6.5).
 - **Memory/time per side** (R10, step 4).
 - **Safari** is the browser most likely to differ (no canvas `filter`, different text measurement): thumbnail and editor must be checked there.
@@ -397,7 +397,7 @@ The step-0 spike is the gate: if the engines cannot be brought within a tolerabl
 
 ## 15. What I could not verify
 
-- Fabric **7.4.0** behaviour (read 7.2.0; the lockfile says 7.4.0). Direction of `pathSide` on a clockwise circle, on-path editing, and whether the selection box is the path's box in practice: not run in a browser.
+- Fabric 7.4.0 was run in Chromium only (scratch harness, section 16). Still not run: Safari, the live editor's own build, on-path editing, a clockwise `pathSide` check, and the cause of Fabric's per-letter residual (not identified). Whether a click on a letter hits it with per-pixel selection: not tested.
 - Production data (layout sizes, number of vector layouts): the database read was refused.
 - Stored overlay types in production layouts and templates (needed before tightening the unknown-type rule, 5.3).
 - That an old editor round-trips an unknown overlay type unchanged (read its build and Layers code, did not run it).
@@ -405,6 +405,27 @@ The step-0 spike is the gate: if the engines cannot be brought within a tolerabl
 - On a real screen, per layout kind: what a side swap between different shapes does to text (read, not run), and whether the old design tool has curved text.
 - The real minimum text size for rubber (Q3) and the stamp operator's acceptance: need the operator.
 - Second review (2026-12-16): section 2A checked row by row against the code; still nothing run.
-- Update of 2026-12-17 (against `b94fd07`): line references re-checked by reading; still nothing run. The new swap behaviour (#504) and the imposition gaps are **[read, not run]**. Fabric line numbers are from 7.2.0.
+- Update of 2026-12-17 (against `b94fd07`): line references re-checked by reading; still nothing run. The new swap behaviour (#504) and the imposition gaps are **[read, not run]**. Fabric line numbers in this entry are from 7.2.0; section 16 measured 7.4.0 in Chromium, and section 4's code reading was not re-checked against 7.4.0.
 - Third check (2026-12-17): the ring-size fault on a side swap, the vector side-swap loss and where the calendar grid boxes come from were traced in code. Still **[read]**, not run.
-- No code was run; no tests were executed. Review additions were read-only checks of the worktree; Fabric 7.4.0 is not installed anywhere reachable (only 7.2.0), so section 4 stays unverified for 7.4.0.
+- No code was run; no tests were executed. Review additions were read-only checks of the worktree; Fabric 7.4.0 is not installed anywhere reachable (only 7.2.0), so section 4 was not re-checked against 7.4.0.
+
+---
+
+## 16. Step-0 spike results (2026-12-17)
+
+Scratch work only, no product code (scripts in the scratch folder: measure.py, gen.py, web/index.html). Angle convention: the figure is the angle at one end of a centred text, half the total length difference over the radius. Method: HarfBuzz 0.57 and Pillow 13.0 in Python; Fabric **7.4.0** (npm tarball) run in Chromium, with a 1400 px canvas, a full-circle path of radius 236 px (20 mm at 300 DPI), `textAlign` left, `pathStartOffset` 0. Fonts: Inter (variable file, optical size pinned to 14 with the editor's `variationSettings` descriptor, and a static opsz-14 instance for comparison), Parisienne. Sizes 2.5, 4 and 6 mm em. Two texts per font and size.
+
+| Measured | Result | Decision it feeds |
+|---|---|---|
+| Pillow basic vs HarfBuzz, both unkerned | total differs by at most 5.5 px (0.67 degrees at 20 mm) | Pillow's advances are close enough for total length, but per-letter raster placement should still come from HarfBuzz |
+| HarfBuzz kerned vs unkerned | total differs by up to 22.6 px (up to 2.7 degrees at each end) | Kerning must be used (6.1 item 4) |
+| Fabric 7.4 kerned total vs HarfBuzz kerned total | 0.00 px, all 18 cases | Browser and PDF agree on kerned advances |
+| Fabric per-letter position vs HarfBuzz kerned rule | max 0.5 to 3.6 px; max angle 0.13 to 0.87 degrees; worst Parisienne 6 mm | Fabric's path layout misses R3; browser places each letter (6.1) |
+| Variable Inter, optical size not pinned | totals off by up to 85 px (up to about 10 degrees at each end) | The pin must stay on arc text; production editor pins it (checked) |
+| Selection box of the full-circle path text | 473 x 473 px, the circle's square | Per-pixel hit testing or a handle is still needed (6.5) |
+| Per-pixel hit test, blank centre | no hit | Works for the centre; a click on a letter not tested |
+| Devanagari "नमस्ते" and Tamil "தமிழ்" (fixture fonts) | Fabric 3 graphemes each; HarfBuzz 3 clusters each | Counts agree on these two words; reordering and Q1 scope not decided by this |
+
+Tolerances proposed (not fixed by the spike): **R3 angle 0.5 degrees per letter, position 0.5 px at print size**, to be tested for per-letter browser placement and for Pillow's raster rounding before they are fixed. Not checked: Safari, the cause of Fabric's residual error, the Hindi and Tamil fixtures beyond two words, and the real stamp.
+
+Open for the owner: whether the browser places letters itself (recommended above) or accepts Fabric's layout with a looser tolerance (about 1 degree).
