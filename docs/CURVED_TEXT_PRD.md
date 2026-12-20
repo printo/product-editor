@@ -1,6 +1,6 @@
 # PRD — Curved text (text laid along an arc)
 
-**Status:** proposal, 2026-12-15, second CTO review 2026-12-16. For **any layout where a customer can add text**, not only stamps (section 2A). Nothing built. Written after PR #495; re-checked and updated 2026-12-17 against `main` at `b94fd07` (after PR #506: side swaps fixed in #504, frame captions removed in #505/#506).
+**Status:** decisions recorded (2026-12-17 and 2026-12-19), step 0 spike done (section 16), build not started. First written 2026-12-15, second CTO review 2026-12-16. For **any layout where a customer can add text**, not only stamps (section 2A). Written after PR #495; re-checked and updated 2026-12-17 against `main` at `b94fd07` (after PR #506: side swaps fixed in #504, frame captions removed in #505/#506).
 **Owner:** Kannan. **Phase:** 2 of vector output (phase 1 is `services/vector_print.py`, PR #495).
 **How to read the evidence tags:** **[read]** = verified by reading the code at the cited `path:line`. **[inferred]** = my reasoning, not checked in code or in a browser. **[not checked]** = I could not look; what would settle it is said.
 
@@ -25,7 +25,7 @@ The owner answered all six on 2026-12-17, going with the recommendations; Q3 and
 
 **Reading note:** sections 5 to 13 are written on these answers. Where they still say "recommendation" or "(Proposal.)" about something not in the table above (for example the handles in 6.5 or R17), that detail is still open.
 
-Two things I am **not** asking, but you should know: (a) I could not query the production database (the read was refused by the permission system), so I do not know how many stamp layouts exist or their real canvas sizes; the test values in section 12 are illustrative. (b) The Fabric copy I could read is 7.2.0, but the lockfile says 7.4.0 (section 4).
+Two things I am **not** asking, but you should know: (a) I could not query the production database (the read was refused by the permission system), so I do not know how many stamp layouts exist or their real canvas sizes; the test values in section 12 are illustrative. (b) The Fabric copy I could read is 7.2.0 (section 16 ran 7.4.0), but the lockfile says 7.4.0 (section 4).
 
 ---
 
@@ -39,7 +39,7 @@ Two things I am **not** asking, but you should know: (a) I could not query the p
 
 **Biggest design choices (1 and 3 decided in section 0; 2 open for review; kerned spacing and per-letter placement decided 2026-12-19, see 6.1):**
 1. **A new overlay type, not a new field on text.** An older worker that meets an unknown *field* on a text overlay silently prints straight text (section 5.2, **[read]**). An unknown *type* is at least not mistaken for text. Even so, the raster print only logs and skips an unknown type, so the real protection is deploy order plus a switch (sections 5.3 and 10).
-2. **One placement rule, written once and tested four times.** Each letter is centred on its own advance width and turned to the circle's tangent, baseline on the circle (this is also what Fabric does, section 4). Pinned by one fixture file read by the TypeScript and Python tests, the same way `calendar-grid.json` and `shape-catalog.json` are.
+2. **One placement rule, written once and tested four times.** Each letter is centred on its own advance width and turned to the circle's tangent, baseline on the circle (this is also what Fabric does, section 4), using the font's kerned advances from HarfBuzz (6.1, item 4). Pinned by one fixture file read by the TypeScript and Python tests, the same way `calendar-grid.json` and `shape-catalog.json` are.
 3. **Latin first** (Q1), **warn not block** on size (Q3), **off by default behind one switch, then stamp layouts, then every layout** (Q4, section 10).
 
 **Size:** a medium-to-large change, spread over about six steps (section 13). The core risk is front-loaded: step 0 is a small spike that measures how far the three engines disagree before anything else is built.
@@ -111,7 +111,7 @@ No existing code lays text along a circle in any of the four places. **[read]** 
 
 ## 4. What Fabric 7 offers (verified from its source)
 
-Read in `frontend/nextjs/node_modules/fabric` in the **main checkout**. This worktree has no `node_modules`, and the installed copy there is **version 7.2.0**, while `package.json` asks for `^7.4.0` and `pnpm-lock.yaml` pins `fabric@7.4.0` **[read]**. Everything below must be re-checked on 7.4.0 (a diff of `Text.ts` between the two would settle it).
+Read in `frontend/nextjs/node_modules/fabric` of a checkout that had it installed, as **version 7.2.0**, while `package.json` asks for `^7.4.0` and `pnpm-lock.yaml` pins `fabric@7.4.0` **[read]**. The step 0 spike (section 16) ran 7.4.0 in Chromium, but the code reading below was not re-checked against it: do that before relying on it (a diff of `Text.ts` between the two would settle it).
 
 | Question | Finding |
 |---|---|
@@ -409,7 +409,7 @@ The step-0 spike is the gate: if the engines cannot be brought within a tolerabl
 - Second review (2026-12-16): section 2A checked row by row against the code; still nothing run.
 - Update of 2026-12-17 (against `b94fd07`): line references re-checked by reading; still nothing run. The new swap behaviour (#504) and the imposition gaps are **[read, not run]**. Fabric line numbers in this entry are from 7.2.0; section 16 measured 7.4.0 in Chromium, and section 4's code reading was not re-checked against 7.4.0.
 - Third check (2026-12-17): the ring-size fault on a side swap, the vector side-swap loss and where the calendar grid boxes come from were traced in code. Still **[read]**, not run.
-- No code was run; no tests were executed. Review additions were read-only checks of the worktree; Fabric 7.4.0 is not installed anywhere reachable (only 7.2.0), so section 4 was not re-checked against 7.4.0.
+- No code was run; no tests were executed. Review additions were read-only checks of the worktree; Fabric 7.4.0 was run from its npm tarball in the spike (section 16), but section 4's `Text.ts` reading is from the 7.2.0 copy and was not re-checked against 7.4.0.
 
 ---
 
