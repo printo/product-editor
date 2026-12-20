@@ -247,7 +247,10 @@ class FontFileView(APIView):
         summary="Download the font file the print uses",
         description=(
             "The TrueType file `services/google_fonts.py` draws a text overlay "
-            "with, byte for byte. A browser's copy of the same family from Google "
+            "with. The bundled Inter comes with its weight and optical size "
+            "fixed (Safari picks a variable font's optical size from the text "
+            "size on a canvas, which the print does not); every other family "
+            "is the print's file byte for byte. A browser's copy of the same family from Google "
             "is cut into pieces by script and leaves out characters the file has "
             "(the bundled Inter draws ♥ and →; Google's Inter in a browser does "
             "not), so an editor that draws from Google's copy disagrees with the "
@@ -262,10 +265,10 @@ class FontFileView(APIView):
     )
     def get(self, request, family):
         from django.http import HttpResponse
-        from services.google_fonts import FontUnavailable, print_font_data
+        from services.google_fonts import FontUnavailable, browser_font_data
 
         try:
-            data = print_font_data(family, 400)
+            data = browser_font_data(family)
         except FontUnavailable as exc:
             logger.warning("Font file: %r unavailable: %s", family, exc)
             return Response({'detail': 'Font unavailable, try again.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
