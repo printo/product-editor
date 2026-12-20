@@ -135,6 +135,39 @@ def print_font_data(family: Optional[str], weight: int = 400) -> bytes:
     return font_bytes(name, weight)
 
 
+def _pinned_inter() -> bytes:
+    """The bundled Inter with every axis fixed (weight 400, the rest at their
+    default, as the print holds them), made once per process from the same
+    file. A canvas that is not on the page picks a variable font's optical
+    size from the text size in Safari and ignores a CSS pin, so the browser
+    is given a file with nothing left to pick."""
+    global _PINNED_INTER
+    if _PINNED_INTER is None:
+        from fontTools.ttLib import TTFont
+        from fontTools.varLib.instancer import instantiateVariableFont
+
+        data = bundled_font_data()
+        pins = {tag: (400 if tag == "wght" else None) for tag, *_ in axis_records(data)}
+        font = instantiateVariableFont(TTFont(io.BytesIO(data)), pins)
+        out = io.BytesIO()
+        font.save(out)
+        _PINNED_INTER = out.getvalue()
+    return _PINNED_INTER
+
+
+def browser_font_data(family: Optional[str]) -> bytes:
+    """The file the editor draws `family` with in a browser: what the print
+    draws with (print_font_data), except that the bundled Inter comes with its
+    axes fixed. The print never reads this. Raises FontUnavailable."""
+    data = print_font_data(family, 400)
+    if _fetched_family(family) is not None:
+        return data
+    try:
+        return _pinned_inter()
+    except OSError as exc:
+        raise FontUnavailable(f"bundled {DEFAULT_FONT} is missing: {exc}") from exc
+
+
 def font_available(family: Optional[str]) -> bool:
     """True when the print could load `family` if it were on the fonts list:
     Google serves it as a TrueType or OpenType file at the regular weight (or
@@ -420,6 +453,7 @@ def _snap_weight(weight) -> int:
 
 
 _BYTES_CACHE: dict[str, bytes] = {}
+_PINNED_INTER: Optional[bytes] = None
 _FONT_CACHE: dict[tuple[str, int, int, bool], ImageFont.ImageFont] = {}
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -435,3 +469,5 @@ def clear_caches() -> None:
     _BYTES_CACHE.clear()
     _FONT_CACHE.clear()
     _LISTED.clear()
+    global _PINNED_INTER
+    _PINNED_INTER = None

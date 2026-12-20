@@ -113,8 +113,10 @@ class FontFileTest(TestCase):
         self.assertEqual(listed['Content-Type'], 'font/ttf')
         self.assertIn('max-age=86400', listed['Cache-Control'])
         self.assertEqual(listed.content, b'\x00\x01\x00\x00 pacifico bytes')
-        self.assertEqual(default.content, bundled_font_data())
-        self.assertEqual(unlisted.content, bundled_font_data())
+        pinned = gf.browser_font_data('Inter')
+        self.assertEqual(default.content, pinned)
+        self.assertEqual(unlisted.content, pinned)
+        self.assertNotEqual(pinned, bundled_font_data())
 
     def test_a_font_that_cannot_be_read_is_a_503(self):
         with mock.patch.object(gf, 'allowed_families', lambda: ['Pacifico', gf.DEFAULT_FONT]), \

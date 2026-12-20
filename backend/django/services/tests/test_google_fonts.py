@@ -513,6 +513,28 @@ def test_font_available_says_whether_a_name_could_be_printed_before_it_is_listed
         fetch.assert_not_called()
 
 
+def test_the_browser_gets_inter_with_its_axes_fixed_and_the_print_is_untouched():
+    import io
+    from unittest import mock
+
+    from fontTools.ttLib import TTFont
+    from services.fonts import axis_records, bundled_font_data
+
+    gf.clear_caches()
+    pinned = gf.browser_font_data("Inter")
+    assert "fvar" not in TTFont(io.BytesIO(pinned)), "no axis left for Safari to pick"
+    # Same characters as the print's file, so the editor still shows what prints.
+    assert TTFont(io.BytesIO(pinned)).getBestCmap() == TTFont(io.BytesIO(bundled_font_data())).getBestCmap()
+    # Not-listed and generic names are Inter too; the print's own bytes are the variable file.
+    assert gf.browser_font_data("Not On The List") == pinned
+    assert gf.print_font_data("Inter", 400) == bundled_font_data()
+    assert any(tag == "opsz" for tag, *_ in axis_records(bundled_font_data()))
+    # A fetched family is the print's file untouched.
+    with mock.patch.object(gf, "_listed_cached", lambda name: True), \
+            mock.patch.object(gf, "font_bytes", lambda name, weight: b"fetched bytes"):
+        assert gf.browser_font_data("Pacifico") == b"fetched bytes"
+
+
 if __name__ == "__main__":
     import sys
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
