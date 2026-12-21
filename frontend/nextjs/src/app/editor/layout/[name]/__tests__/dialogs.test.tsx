@@ -206,6 +206,12 @@ describe('DownloadOptionsDialog', () => {
     expect(props.onDownloadZip).toHaveBeenCalledTimes(1);
   });
 
+  it('offers no print sheet when none is given (a vector layout)', () => {
+    setup({ onImposition: undefined, disclaimerChecked: true });
+    expect(screen.getByRole('button', { name: /ZIP Archive/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Imposition/ })).toBeNull();
+  });
+
   it('reports the disclaimer and the include-uploads checkbox', () => {
     const { props } = setup();
     const [disclaimer, uploads] = screen.getAllByRole('checkbox');
