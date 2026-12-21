@@ -861,7 +861,7 @@ export default function LayoutEditorPage() {
               qtyNeeded={qtyNeeded}
               onClose={() => setShowDownloadModal(false)}
               onDownloadZip={executeBatchDownload}
-              onImposition={() => { setShowDownloadModal(false); setShowImpositionModal(true); }}
+              onImposition={layout?.vectorOutput ? undefined : () => { setShowDownloadModal(false); setShowImpositionModal(true); }}
             />
           )}
 

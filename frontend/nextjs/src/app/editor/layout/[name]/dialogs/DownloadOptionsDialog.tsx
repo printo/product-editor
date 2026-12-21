@@ -14,10 +14,11 @@ type Props = PreSubmitNoticeData & {
   onIncludeUploadsChange: (checked: boolean) => void;
   onClose: () => void;
   onDownloadZip: () => void;
-  onImposition: () => void;
+  /** Absent on a vector layout: its print sheet would be a browser picture, not the vector file. */
+  onImposition?: () => void;
 };
 
-/** Dashboard: the disclaimer and download options (ZIP or imposition), with
+/** Dashboard: the disclaimer and download options (ZIP, and imposition where it is offered), with
  *  the pre-submit notices. */
 export function DownloadOptionsDialog({
   disclaimerChecked, onDisclaimerChange, includeUploads, onIncludeUploadsChange,
@@ -109,7 +110,7 @@ export function DownloadOptionsDialog({
               <div className="text-xs text-slate-500 mt-0.5">All files packed</div>
             </div>
           </button>
-          <button
+          {onImposition && <button
             onClick={onImposition}
             disabled={!disclaimerChecked}
             className="flex-1 group flex flex-col items-center gap-3 p-5 rounded-lg border-2 transition-all duration-150 disabled:opacity-35 disabled:cursor-not-allowed border-slate-100 bg-slate-50/50 enabled:hover:border-emerald-300 enabled:hover:bg-emerald-50 enabled:hover:shadow-md enabled:hover:shadow-emerald-100/60"
@@ -121,7 +122,7 @@ export function DownloadOptionsDialog({
               <div className="text-sm font-bold text-slate-800 tracking-tight">Imposition</div>
               <div className="text-xs text-slate-500 mt-0.5">Print sheet layout</div>
             </div>
-          </button>
+          </button>}
         </div>
       </div>
     </div>

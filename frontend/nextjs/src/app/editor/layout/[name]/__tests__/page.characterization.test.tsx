@@ -515,6 +515,18 @@ describe('editor page — dashboard mode', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(download).toHaveFocus();
   });
+
+  it('a vector layout offers the ZIP alone: its print sheet would be a picture, not the vector file', async () => {
+    backend.layout = { ...LAYOUT_4X6, vectorOutput: true };
+    renderEditor();
+    const user = userEvent.setup();
+    const download = await screen.findByRole('button', { name: 'Download' });
+    await waitFor(() => expect(download).toBeEnabled());
+    await user.click(download);
+    await screen.findByText('Ready to Download?');
+    expect(screen.getByText('ZIP Archive')).toBeInTheDocument();
+    expect(screen.queryByText('Imposition')).toBeNull();
+  });
 });
 
 describe('editor page — calendar layouts', () => {
