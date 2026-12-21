@@ -55,7 +55,7 @@ code, **the code is right**.
 | Doc | Status |
 |---|---|
 | [`BOOK_LAYOUT_PRD.md`](BOOK_LAYOUT_PRD.md) | ✅ Shipped: backend materializer 2026-08-14, ops Book Editor and customer page count since (see CLAUDE.md → Book). Kept for the design reasoning; D1–D7 are answered in the code. The row below is the pre-ship text:  Covers any bound page-ordered product (photobook, booklet, brochure), not just photobooks. Updated 2026-08-14: **D2, D2a and D4 answered** (customer-entered page count auto-populates inner pages; author one cover + one inner-page template; covers sit outside the count). **D1, D3, D5, D6 and the new D7** (cover and inner pages may differ in size) still open. |
-| [`CURVED_TEXT_PRD.md`](CURVED_TEXT_PRD.md) | 🟡 Build spec, rewritten as one clean document 2026-12-21; measuring spike done, no product code built. Phase 2 of vector output: text laid along an arc, on any layout (round rubber stamps first), in all three renderers plus the vector PDF. The owner's decisions, the release-1 cuts and the five open questions are at the top; claims are tagged read / measured / inferred / not checked; dated history is in its Change log. |
+| [`CURVED_TEXT_PRD.md`](CURVED_TEXT_PRD.md) | 🟡 Build spec, rewritten as one clean document 2026-12-21; measuring spike done, no product code built. Phase 2 of vector output: text laid along an arc, on any layout (round rubber stamps first), in all three renderers plus the vector PDF. The owner's decisions (every owner question answered 2026-12-21) and the release-1 cuts are at the top; what stays open waits on a printed test ring or is settled during the build; claims are tagged read / measured / inferred / not checked; dated history is in its Change log. |
 
 ## Removed
 

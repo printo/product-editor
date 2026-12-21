@@ -1,6 +1,6 @@
 # PRD — Curved text (text laid along an arc)
 
-**Status (2026-12-21):** build spec. Decisions and open questions are in section 0. A measuring spike is done (section 15); no product code is written.
+**Status (2026-12-21):** build spec. Every owner question is answered (section 0.1); what stays open waits on the printed test ring (0.4) or is settled during the build (0.5). A measuring spike is done (section 15); no product code is written.
 **Owner:** Kannan. **Phase:** 2 of vector output (phase 1 is `services/vector_print.py`, PR #495). For **any layout where a customer can add text**; round rubber stamps are the first use.
 **Evidence tags:** **[read]** = checked by reading the code at the place named (line numbers re-checked 2026-12-21 against `main` at `8297e16`). **[measured]** = run in a scratch spike, not product code. **[inferred]** = reasoning, not checked. **[not checked]** = could not look; what would settle it is said.
 **History:** how this document got here is in the Change log at the end. Everything above it is the current state.
@@ -19,7 +19,12 @@
 | D6 | **A "Curve" section in the Text tab**, with presets **Top arc**, **Bottom arc**, **Full ring** and sliders **Radius**, **Letter spacing**, **Position on ring**. Full ring starts at the top, centred. | 2026-12-19 |
 | D7 | **Long text shrinks to fit, never below 9 pt; then the box stops taking more letters.** Text never wraps round onto itself. | 2026-12-19 |
 | D8 | **Kerned spacing** (the font's own letter-pair adjustments), and **the browser places each letter itself** rather than relying on Fabric's own path layout. | 2026-12-19 |
-| D9 | **No curved text on a calendar's date grid; allowed everywhere else.** How to honour it is open (O1). | 2026-12-17, 2026-12-20 |
+| D9 | **No curved text on a calendar's date grid; allowed everywhere else.** How: D10. | 2026-12-17, 2026-12-20 |
+| D10 | **Calendars: no Curve section on month pages and the whole-year poster; cover sheets keep it.** The server refuses an `arcText` on a calendar canvas that is not a cover. Cost accepted: no curved text on the photo part of a month page either. Blocking only the grid area ("option A") is a follow-up. | 2026-12-21 |
+| D11 | **Kerned widths come from the browser's own measuring**, each pair's kern attached to the first letter, as measured in 15.3. The ligature check (5.2) stays a gate on the browser step. | 2026-12-21 |
+| D12 | **The Bottom arc preset sits about one capital height further out than Top arc**, so both lines share one band (the owner: this is how the market designs it). Exact preset numbers are set in the controls step. | 2026-12-21 |
+| D13 | **Arcs are not limited to their half of the ring.** A longer line may simply stop next to the other one; do not make it complex. Instead **the editor warns at Save changes when two rings' letters run into each other; it warns, it does not block** (R22). No largest-span field. | 2026-12-21 |
+| D14 | **Shrink-to-fit remembers the size the customer chose.** The chosen size and the size actually used are both saved; deleting letters lets the text grow back up to the chosen size (4.1). | 2026-12-21 |
 
 ### 0.2 Cut from release 1 (owner approved 2026-12-21)
 
@@ -33,15 +38,9 @@
 
 All five are on the follow-up list (2.3).
 
-### 0.3 Open for the owner (not decided; recommendation and cost given)
+### 0.3 Open for the owner
 
-| # | Question | Recommendation | Cost of each choice |
-|---|---|---|---|
-| O1 | **Calendar date grid (D9): how?** **A:** block only the grid's own area. **B:** no Curve section on month pages and the whole-year poster; cover sheets keep it. | **B in release 1**, A later if customers ask for a ring on a month's photo. | **A:** an outline of every grid in the canvas editor (it draws none today), a server check that needs the font and the grid code at submit, and the likeliest source of "saved, then refused at submit". The costliest item in this spec. **B:** one yes/no in the editor plus one plain server check (a ring on a calendar canvas that is not a cover is refused). Customers cannot put a ring on a month page at all. |
-| O2 | **Kerned widths from the browser's own measuring: confirm.** | **Confirm.** Measured within 0.1 px of the print's widths in three browsers (15.3). | **Yes:** no server call, no new library. **No:** either the server sends the widths (one more request the editor depends on) or HarfBuzz is added to the editor bundle. Either way it must be settled before the browser step (section 14). |
-| O3 | **Bottom arc sits about one capital height further out than Top arc: confirm.** | **Confirm.** The letters stand on the circle, so top letters stand outside it and bottom letters inside it; without the offset the two arcs are one letter height apart instead of in one band as on the sample stamp **[inferred]**. | **Yes:** the Bottom arc preset starts with a larger radius. **No:** the customer evens them with the Radius slider. Exact preset values are still to be set either way. |
-| O4 | **What does "Full ring" mean?** In the data today it is identical to Top arc (same direction, same starting angle), and two arcs on one ring can run into each other (a long top line meets the bottom line) with nothing noticing. | **Top arc and Bottom arc shrink to stay inside their own half of the ring; Full ring gets the whole circle.** | **Yes:** one more saved field, a largest span in degrees (for example `maxSpan`: 180 or a little under for the arcs, 360 for Full ring), and D7's shrink works against that span. The field and its numbers are **not decided**. **No:** the three presets differ only in starting values, and a long top line can overlap the bottom line. |
-| O5 | **Does shrink-to-fit remember the size the customer chose?** As first written the shrunk size overwrites the chosen one, so deleting letters never grows the text back. | **Remember it:** save the chosen size and, beside it, the size actually used; every renderer reads the used size from the design. | **Remember:** one more saved field (4.1). **Do not:** declare shrink one-way and say so in the editor; the customer raises the size by hand after deleting letters. |
+Nothing. The five questions that were here (O1 to O5) were answered on 2026-12-21 and are D10 to D14 above; what each was is in the Change log.
 
 ### 0.4 Open until the test ring is printed (owner decides then)
 
@@ -51,6 +50,7 @@ All five are on the follow-up list (2.3).
 ### 0.5 Open engineering points (settled during the build)
 
 - **How a ring is selected.** Its box is the circle's square and covers everything inside it (the logo, the straight lines), so it could take their clicks. With C2 there are no handles, so only clicking matters. Options: per-pixel hit testing, as template artwork uses (`FabricEditor.tsx:1350`) **[read]**, or a small drag handle on the text. Recommendation: per-pixel first. Measured so far only on Fabric's own path object: a click in the blank centre does not hit; a click on a letter, and the subclass, are **[not checked]**.
+- **The preset starting values** (D6, D12): radius, size and starting angle for Top arc, Bottom arc and Full ring. Set in the controls step.
 - **The limit numbers** (R10, R12): characters per ring, ring letters per side, radius floor, spacing floor, per-letter size caps, and the "fits" tolerance (R11). Set in the limits step from measurements (section 14).
 - **Production data.** How many vector layouts exist and their real sizes are **[not checked]** (the read was refused when this was first written); the test sizes in section 13 are illustrative.
 
@@ -80,7 +80,7 @@ Freehand or non-circular paths; right-to-left scripts (already unprintable, `tex
 
 ### 2.3 Follow-ups (not release 1)
 
-Indian scripts on a curve; ready-made stamp templates; curved text in templates and layout files, with the template "place on another layout" branch (C1); resize and rotate handles (C2); the "outside what prints" warning (C4); Top / Bottom buttons (C5); spreading text to fill an arc (justify); a warning when a ring's two ends nearly meet; calendar option A if B is chosen (O1).
+Indian scripts on a curve; ready-made stamp templates; curved text in templates and layout files, with the template "place on another layout" branch (C1); resize and rotate handles (C2); the "outside what prints" warning (C4); Top / Bottom buttons (C5); spreading text to fill an arc (justify); a warning when one ring's own two ends nearly meet; **calendar option A** (block only the date grid's area, so a ring can sit on a month page's photo). A is the costliest item considered: the canvas editor would have to outline every grid (it draws none today) and stop Save while a ring's letters touch one, and the server would need the font, the placement rule and the grid code at submit (`materialize_surfaces`, `services/calendar_layout.py:151`; the customer's `calendarType` passed in; storage faults handled), with a margin wider than the browser/server drift or the editor saves what the server refuses. The poster's per-month overrides (`calendar_layout.py:279-288`) and one photo card serving several months make every ring a test against every month's grid.
 
 ## 3. Where curved text works, by layout kind
 
@@ -91,7 +91,7 @@ A ring is a layer on **one card**, like straight text, so it works wherever a ca
 | Generic, one or many print areas | Yes | The ring sits on the whole sheet, not inside one print area. With several cards the customer adds it to each. A generic layout has no card until a photo is added, so no text before that. |
 | Front/back, magnet sets, sides of different sizes | Yes, **one code path to teach** | Sides of the same shape swap whole cards, ring included. Between sides of different shapes, everything that is not straight text has its `width` and `height` rescaled (`keepShape`, `side-cards.ts:69-76`) **[read]**; a ring has neither, so without its own branch it gains not-a-number `width` / `height` (null once saved) and its radius is not refitted to the new page (section 7). The branch is needed even after C1 and C2: a side swap is a customer action. |
 | Vector PDF layouts | Yes | Letters as outlines. Calendars and books cannot be vector (`layout_admin.py:431-432`) **[read]**. A typed-only design (no photo) cannot be reordered today. |
-| Calendar month pages and whole-year poster | **Depends on O1** | Month *i* prints photo card *(i mod N)* with its text (`engine.py:1424-1427`) **[read]**, so one ring repeats on every month that reuses the card. The date grid prints **over** text (overlays at `engine.py:890-900`, the grid after, `:918-944`) **[read]**, and the canvas editor draws no grid, so a customer could place a ring under it unseen. Under option B the Curve section is not offered here. |
+| Calendar month pages and whole-year poster | **No (D10)** | Month *i* prints photo card *(i mod N)* with its text (`engine.py:1424-1427`) **[read]**, so one ring repeats on every month that reuses the card. The date grid prints **over** text (overlays at `engine.py:890-900`, the grid after, `:918-944`) **[read]**, and the canvas editor draws no grid, so a customer could place a ring under it unseen. Hence no Curve section here, and the server refuses a ring on these canvases (R19). |
 | Calendar cover sheets | Yes | No date grid, no repeat. A calendar mask set to print lies over the cover's text **[read for the draw order, inferred for covers]**. |
 | Book cover and inner pages | Yes | Customer text is not moved by the gutter shift; only the layout's own built-in items are (`book_layout.py:473-476`) **[read]**. A back cover with no print area has no card, so no text **[inferred]**. |
 | Text built into a layout file (any kind), book and calendar overrides | **No (C1)** | Refused at layout save. |
@@ -123,7 +123,8 @@ A new overlay beside `text | shape | image` (the union is at `editor/layout/[nam
   "reading": "cw",            // "cw": reads clockwise, letter tops outward (top arc)
                               // "ccw": reads left to right along the bottom, tops towards the centre
   "letterSpacing": 0,         // fraction of the font size; negative allowed down to a floor (R12)
-  "fontSize": 40,             // print pixels, as straight text
+  "fontSize": 40,             // print pixels: the size ACTUALLY USED (after any shrink-to-fit)
+  "chosenFontSize": 48,       // print pixels: the size the customer chose (proposed name)
   "fontFamily": "Inter", "color": "#000000" }
 ```
 
@@ -132,8 +133,12 @@ A new overlay beside `text | shape | image` (the union is at `editor/layout/[nam
 - **No `rotation` field.** `centerAngle` is the turn. Two ways to turn one thing would disagree.
 - **Radius in % of canvas width**, so the ring is a true circle. Starting values and limits come from the **shorter** side (R16).
 - **Baseline on the circle.**
-- **The three presets as data:** Top arc = `cw`, `centerAngle` 0. Bottom arc = `ccw`, `centerAngle` 180, a larger radius if O3 is confirmed. Full ring = `cw`, `centerAngle` 0, which is the same as Top arc until O4 is answered.
-- **Two fields that depend on open questions, not decided:** a largest span in degrees (O4), and a second size field so the chosen size and the size actually used are both saved (O5). If O5 is "remember", every renderer draws with the used size and reads it **from the design**; no renderer works the shrink out for itself.
+- **The three presets as data:** Top arc = `cw`, `centerAngle` 0. Bottom arc = `ccw`, `centerAngle` 180, with a radius about one capital height larger than Top arc's so both lines share one band (D12). Full ring = `cw`, `centerAngle` 0. **Full ring and Top arc are the same in the saved data** (same direction, same starting angle); they differ only in whatever starting values the controls step gives them, which is still to be set (section 0.5). There is **no largest-span field** (D13): every ring may use the whole circle.
+- **Two sizes (D14; the field names are a proposal).** `fontSize` stays **the size used**, so anything that already reads that key stays right; `chosenFontSize` is the size the customer chose. Who reads which:
+  - **All four renderers and the server's checks read `fontSize` only**, from the design. No renderer works the shrink out for itself.
+  - **The editor alone reads and writes `chosenFontSize`**: the size box shows and sets it, and whenever the text, font, radius or spacing changes the editor sets `fontSize` to the chosen size or, if that does not fit the circle, the largest size that fits. So deleting letters lets the text grow back up to the chosen size.
+  - **The 9 pt rules:** shrink-to-fit never takes `fontSize` below 9 pt (R11); the small-text warning (R20) judges `fontSize`, which is under 9 pt only when the customer chose it so.
+  - A ring without `chosenFontSize` is treated as chosen = used.
 
 ### 4.2 Why a new type and not a field on text
 
@@ -163,7 +168,7 @@ For letters `g1..gn` with kerned advances `a1..an` (print px) and extra spacing 
 - **Per place:**
   - *Vector PDF:* HarfBuzz with the feature set above.
   - *Raster print:* positions from HarfBuzz, **not** from Pillow's own measuring, which does not kern (15.1). `uharfbuzz` is already a dependency (`requirements.txt:27`) **[read]**.
-  - *Editor and thumbnail:* each cluster drawn on its own, so no ligature can form; kerning from the widths settled by O2. The code must never set `fontKerning = 'none'`.
+  - *Editor and thumbnail:* each cluster drawn on its own, so no ligature can form; kerning from the browser's own measuring, each pair's kern attached to the first letter (D11). The code must never set `fontKerning = 'none'`.
   - **Ligatures in the browser's measuring: a real risk, not measured, and a gate on the browser step** (section 14). When the browser measures a pair such as "fi" to find its kern, a font with ligatures may answer with the ligature's width; the spike ran with `liga` / `clig` off, so it never saw this. The canvas 2D context has `fontKerning` and `letterSpacing` but, as far as known, no ligature switch, and CSS on a canvas that is not on the page is the trap PR #520 hit. Likely fixes: a `featureSettings` descriptor on the FontFace, or a served font with those lookups stripped, as `_pinned_inter` does for axes. **The 10-minute check:** with HarfBuzz find a listed font whose "fi" shapes to one glyph; in Chrome and simulator Safari, on an attached and a detached canvas, compare `measureText('fi')` with the ligatures-off advance sum; then again with the descriptor.
 
 ### 5.3 "Latin only" (D1), defined by the existing check
@@ -201,7 +206,7 @@ No existing code lays text along a circle in any of the four **[read]** (searche
   2. Fabric's per-letter drawing and the object's size are switched on by a path being set, so a path must still be set, or those two methods overridden too.
   3. `_measureLine` and `__charBounds` are **private**: a Fabric upgrade can break this. A Jest test must pin what is relied on, as `lib/__tests__/fabric-gesture.test.ts` does for the gesture code.
   (Read in the Fabric 7.4.0 build during the spike. The copy installed in the main checkout is 7.2.0 while the lockfile pins 7.4.0, so these were **not re-read on 2026-12-21**; re-read them in 7.4.0 before building.)
-- **Where the widths come from: O2.** Recommended: the browser's own measuring, each pair's kern attached to the first letter. Fallbacks: HarfBuzz in the page, or the server sends the widths.
+- **Where the widths come from (D11):** the browser's own measuring, each pair's kern attached to the first letter; no server call and no new library. If the ligature check (5.2) fails for some fonts, the fallbacks for those are HarfBuzz in the page or widths sent by the server.
 - **Not checked under the subclass:** selection, hit testing, typing on the canvas (not offered), Safari.
 
 ### 6.3 Where the places can disagree
@@ -234,7 +239,7 @@ Nothing can make an already-old program fail. The protection against it is the d
 5. **The submit checks rings before anything is stored**, on raster layouts too, so a bad ring is refused with a message rather than failing later in the worker:
    - **On raster layouts the new check looks at `arcText` overlays only.** Straight text, shapes and images on those layouts behave **exactly as today**: no new caps, no new refusals.
    - **The 5,000-characters-per-side and 100-items-per-side caps exist only on vector layouts** (`check_overlays`, `vector_print.py:158-160`) and stay there. On a vector layout a ring simply counts towards them like any other item.
-   - What is checked on a ring: its values are numbers in range (R12), no weight other than 400 (4.1), its own caps (R10), Latin only (5.3), that it fits (R11), and the calendar rule (R19).
+   - What is checked on a ring: its values are numbers in range (R12), no weight other than 400 (4.1), its own caps (R10), Latin only (5.3), that it fits the whole circle at its `fontSize` (R11), and the calendar rule (R19). Whether two rings run into each other is **not** checked by the server; that is an editor warning only (R22).
 6. **`inks_something` must learn the type** (`vector_print.py:192-214`): it has branches for image, shape and text only, so a vector design holding **only** rings would be refused as "nothing to print" **[read]**.
 
 Existing designs are unaffected: none contains an `arcText`, and nothing rewrites saved overlays **[inferred]**.
@@ -254,20 +259,20 @@ Where each place is was **[read]** on 2026-12-21. Paths under `editor/layout/[na
 | `LayersPanel.tsx:107-109` | an unknown type falls into the image branch (label "Icon"); a ring needs its own row |
 | `group-selection.ts:126` `groupAlignments` | tests `type === 'text'`; a ring must count as text there (Centre and Middle only). The group move itself needs no change |
 | `lib/fabric-selection.ts:25-26`, the sidebar's selected-layer type | recognise the new kind of layer |
-| `CanvasEditorSidebar.tsx` | the Curve section (R1, R2, D6); hidden where the setting, the page (C1) or the calendar rule (O1) says so |
+| `CanvasEditorSidebar.tsx` | the Curve section (R1, R2, D6); hidden where the setting, the page (C1) or the calendar rule (D10) says so; the canvas editor already knows the product type and the open side, so D10 is one yes/no passed in |
+| `CanvasEditorModal.tsx` Save changes | the collision warning (R22): warn, never block |
 | `editor/layouts/templates/[layout]/[id]/page.tsx:666` | pass "no Curve" to the canvas editor (C1) |
 | `services/vector_print.py` | `_KINDS`, `_STRINGS`, `_NUMBERS` (`:152-157`), `inks_something`, new `_arc_text`, the dispatch in `render_vector_pdf` (`:636-647`) |
 | `services/overlay_renderer.py` | dispatch (`:110-117`), new `_draw_arc_text`, the dedicated error re-raised (`:118-123`) |
 | `layout_engine/engine.py` | re-raise at `:897-900`; the three wrappers (`:1304`, `:1469`, `:1591`); the vector preview's shaped drawing (`:1149`) |
 | `api/tasks.py:636` | catch the dedicated error, fail without retry |
-| `api/views/render.py:31-48`, `:750` | the ring checks of 6.4 item 5, on raster submits too; the calendar refusal (R19) |
+| `api/views/render.py:31-48`, `:750` | the ring checks of 6.4 item 5, on raster submits too; the calendar refusal (R19): an `arcText` on a calendar canvas whose `surface_key` is not `cover_front` or `cover_back`, a plain type check with no font or grid code |
 | Layout save (`api/views/layout_admin.py`; `api/validators.py:134` `_check_overlays` runs for calendars and books only and reads `x, y, width, height`, no `type`) | refuse `arcText` in a layout definition, every product type (C1) |
 | `services/template_decoration.py:83-84` | **no change**: it already refuses the type (C1) |
 | `layout-template.ts:185` `placeOverlay` | **no change in release 1.** Its only callers place template decoration (`placeSideOverlays`, `:214`, called from `templateOverlays` `:237` and `template-authoring.ts:41`) **[read]**, and a template cannot hold a ring (C1), so nothing can carry an `arcText` through it. When templates gain rings it needs a branch: its generic branch would set `width` / `height` from fields a ring does not have |
 | `services/book_layout.py` gutter shift | **no change**: it moves only the layout's own items, which cannot be rings (C1) |
 | `useImposition.ts:302` | no drawing code of its own, but the ring's font must be loaded before the sheet is drawn |
 | `services/restore_manifest.py:104-107`, the webhook payload | **no change**: the first reads only `image` overlays, the second carries no overlays |
-| Calendar, **only if option A** (O1) | Editor: outline every date grid the card prints under (a guide only, never in a print) and stop Save while a ring's letters touch one; `calendarCardPages` (`lib/calendar.ts:324`) gives each month's block for one-month-a-page layouts but nothing for the poster. Server: `materialize_surfaces` (`services/calendar_layout.py:151`) for each month's grid, plus the ring's letter positions, so the web server needs the font and the rule at submit. **Details that make A costly:** "touches" means a **letter** overlaps a grid block, month heading included (a ring round a grid is fine); one photo card prints on several months, so each ring is tested against every month's grid; on the poster the twelve blocks are `calendars[]` except where `surfaceOverrides["month_MM"].calendars` replaces one, and which month a block is depends on the customer's English or Financial choice (`services/calendar_layout.py:279-288`, merged for the poster at `layout_engine/engine.py:1355-1364`; the month from `resolve_surface_month`, `calendar_layout.py:263-265`) **[read]**; the customer's `calendarType` (sent with the submit, `useServerRender.ts:352`) must reach the server check; `materialize_surfaces` also reads theme, holiday and palette files, so a storage fault at submit needs handling **[inferred]**; the editor must keep a margin wider than the browser/server drift, or it saves a ring the server refuses; a ring on a layout whose grid ops moved later is refused at submit, and the message must name the card to open |
 | The setting | `CURVED_TEXT` on `GET /api/config`, read through `lib/runtime-config.ts` (section 11) |
 | `CLAUDE.md`, `docs/` | the drift-trap list gains arc text and its fixture |
 
@@ -292,18 +297,19 @@ Numbered and testable. Numbers are the original ones; R14, R15 and R17 are not i
 
 **Limits**
 - **R10.** A ring holds at most N characters, and a side at most G ring letters in total (numbers set in the limits step; first proposals 100 and 400). These two caps apply on every layout. Nothing else is capped on raster layouts (6.4).
-- **R11.** When the text is too long for its allowed span (the whole circle; or its half, if O4 is answered so) the editor shrinks the letters to fit, never below 9 pt; past that the box takes no more letters. The print uses the size saved in the design (O5), never one worked out again. The server's "does it fit" check allows **a small tolerance**, or a ring the editor saved would be refused at submit over a rounding difference.
+- **R11.** When the text is too long for the whole circle (every preset, D13) the editor shrinks the letters to fit, never below 9 pt; past that the box takes no more letters. When letters are deleted the text grows back, up to the size the customer chose (D14). The print uses the used size saved in the design (`fontSize`, 4.1), never one worked out again. The server's "does it fit" check allows **a small tolerance**, or a ring the editor saved would be refused at submit over a rounding difference.
 - **R12.** Radius, size and spacing are bounded: a radius floor so letters cannot fold in on themselves, a spacing floor, and caps on letter size against the sheet (each letter is drawn on its own picture in memory). A value outside the bounds is refused at the submit with a message, never clamped in one place only. Numbers set in the limits step.
 - **R13.** Latin only (D1), by the rule in 5.3.
 
 **Every layout kind**
 - **R16.** When a ring is added on any sheet (square, wide, tall, tiny, huge) it starts fully inside it: centred on what the layout prints, radius and letter size taken from the **shorter** side.
 - **R18.** On a phone every ring control is reachable in the canvas editor's bottom sheet; a ring is **moved by touch and resized by the sliders** (C2).
-- **R19.** No curved text on a calendar's date grid (D9), by option A or B (O1). Under B: the Curve section is absent on month pages and the poster and present on cover sheets, and the server refuses an `arcText` on a calendar canvas whose `surface_key` is not `cover_front` or `cover_back`, whatever the setting says (hiding the control alone would let a direct submit print a ring under the grid). Straight text on calendars is unchanged.
+- **R19.** No curved text on a calendar's date grid (D9, D10): the Curve section is absent on month pages and the poster and present on cover sheets, and the server refuses an `arcText` on a calendar canvas whose `surface_key` is not `cover_front` or `cover_back`, whatever the setting says (hiding the control alone would let a direct submit print a ring under the grid). Straight text on calendars is unchanged.
 - **R20.** When a ring, or any text on a vector layout, is under 9 pt (5.4), the editor warns and does not block, however the size was set (straight text on a vector layout can still be dragged by a corner to under 9 pt). For a ring being shrunk to fit, R11's floor applies instead.
 
-**Controls (D6, C2, C5)**
-- **R21.** The Curve section offers Top arc, Bottom arc, Full ring and the sliders Radius, Letter spacing and Position on ring. A ring has no left / centre / right alignment, no handles, and is edited in the sidebar, not typed on the canvas.
+**Controls (D6, D12, D13, C2, C5)**
+- **R21.** The Curve section offers Top arc, Bottom arc, Full ring and the sliders Radius, Letter spacing and Position on ring. Bottom arc starts about one capital height further out than Top arc, so a top line and a bottom line share one band (D12). A ring has no left / centre / right alignment, no handles, and is edited in the sidebar, not typed on the canvas.
+- **R22.** When the customer presses Save changes in the canvas editor and two rings' letters run into each other, the editor says so and names what to do (shorten a line, make it smaller, or move it round the ring). **It warns and does not block**: the customer can save as it is, and the submit is never refused for it (D13). *How "run into each other" could be judged (a proposal):* for two rings on the same card whose centres are the same within a small distance, their **angle ranges overlap, compared round the circle (modulo 360, so a ring crossing the top is judged rightly)** (each range is `centerAngle` ± half the text's length over its radius) **and their letter bands overlap** (each band runs from the baseline one capital height outward for `cw`, inward for `ccw`). Rings with different centres are not judged in release 1.
 
 ## 9. Edge cases
 
@@ -311,9 +317,10 @@ Numbered and testable. Numbers are the original ones; R14, R15 and R17 are not i
 |---|---|
 | Empty text | Not drawn, not an error, as straight text (`overlay_renderer.py:261-263`) **[read]**. The editor removes an empty ring when its text box is left, as it does for text **[inferred]**. |
 | One letter | Placed at `centerAngle`. |
-| Longer than its span | R11. |
+| Longer than the whole circle | R11. |
+| Letters deleted after a shrink | The text grows back, up to the chosen size (D14). |
 | Radius made smaller while the text is already at the 9 pt floor | Not specified yet: either the Radius slider stops where the text still fits, or the ring is refused with a message. An open engineering point, settled with the limits (section 0.5). |
-| Two rings on one circle | Can run into each other today; O4. |
+| Two rings on one circle | Allowed, even when a long line reaches the other one. If their letters run into each other the editor warns at Save changes and does not block (R22). A Top arc and a Bottom arc that share one band (D12) and only stop next to each other do not warn. |
 | Line break in the text | Not supported: removed in the editor; two rings are two overlays. |
 | Spaces | Count in the length. Leading and trailing spaces are trimmed on save, or they shift the centring. |
 | Emoji, unprintable characters | Left out everywhere, same remaining letters (R8). |
@@ -358,18 +365,19 @@ Numbered and testable. Numbers are the original ones; R14, R15 and R17 are not i
 - **A ring's box covers what is inside it** (section 0.5).
 - **Memory and time per side** (R10, R12).
 - **Safari** is the browser most likely to differ; state in 15.4.
-- **Two rings colliding, and a shrink that never grows back** (O4, O5), if left unanswered.
+- **Two rings colliding** is only warned about, by the owner's choice (D13): a customer who ignores the warning gets overlapping letters in print.
+- **Fonts that join letters** ("fi"): the browser's measuring (D11) is unproven for them until the check in 5.2 is run.
 
 ## 13. Test plan
 
 1. **Fixture** `storage/parity-fixtures/arc-text.json`, read by a Jest test and a Python test (the pattern of `shape-catalog.json`). Each case gives inputs and the expected place and angle of every letter. Cases: top arc, bottom arc, one letter, a text filling about 300 degrees, negative spacing, a non-square canvas, a scaled canvas (the thumbnail multiplier), a layout above 300 DPI (the 9 pt rule), a word with "fi" (no ligature), an accented letter (one cluster). Sizes are illustrative until real stamp sizes are known (section 0.5): a 40 mm stamp at 300 DPI is about 472 px across, ring radius about 150 px, font 36 to 48 px.
 2. **Python, real engine** `services/tests/test_arc_text.py`: each letter's ink on the circle within tolerance; bottom-arc letters not mirrored; clean alpha on a see-through sheet; the PDF's paths read back and compared with the raster at the same points.
 3. **Fail-loud tests:** a ring that cannot be drawn fails the job on a generic layout, a calendar and a book (not printed without it); an unknown *other* type is still skipped; a vector design with only rings is accepted. **Refusals (C1):** layout save and template save each refuse an `arcText`; the Curve section is absent on the template authoring page. **Old-worker check:** run a vector design with a ring against a worker built from the commit before this work: it must refuse or fail the job, never print straight text. A raster layout cannot pass this (an old worker skips the ring), so there the protection is the deploy rule only; settle it by running, it was only read.
-4. **Submit tests:** a bad ring is refused on a raster layout; **straight text of any length and any number of items on a raster layout is accepted exactly as before**; a ring the editor shrank to fit is accepted (the tolerance of R11).
+4. **Submit tests:** a bad ring is refused on a raster layout; **straight text of any length and any number of items on a raster layout is accepted exactly as before**; a ring the editor shrank to fit is accepted (the tolerance of R11); two rings that run into each other are **accepted** (R22 is a warning only).
 5. **Golden print** case for a ring on a round badge, beside `round_badge_with_bleed` in `test_print_golden.py`.
-6. **Jest:** the subclass's placement against the fixture; the Fabric pinning test; `keepShape` for a ring (no not-a-number); the Curve controls; a ring in the hand during the in-place update; undo; group move (R4); the font loading for a ring.
+6. **Jest:** the subclass's placement against the fixture; the Fabric pinning test; `keepShape` for a ring (no not-a-number); the Curve controls; shrink and grow-back (a long text shrinks, deleting letters returns it to the chosen size and no further, `fontSize` never under 9 pt by shrinking; D14); the collision warning (R22: a long top line over a bottom line in the same band warns and Save still works; two lines that stop next to each other, a top and a bottom line in different bands, and two rings with different centres do not warn); a ring in the hand during the in-place update; undo; group move (R4); the font loading for a ring.
 7. **Browser:** a Playwright check that the card's ring and the real print file agree at chosen points (as `e2e/wrap.spec.ts` does), in Chromium and in Safari on the iOS simulator; the dashboard print sheet's ring against the server print of the same card.
-8. **Calendar (R19).** Option B: Curve absent on month and poster pages, present on covers; a ring sent directly on a month canvas is refused. Option A instead: grids outlined, a ring over one cannot be saved, the same ring sent directly is refused, a ring clear of the letters is accepted; include a month with its own grid position, a poster, a financial-year order and fewer photos than months.
+8. **Calendar (R19).** Curve absent on month and poster pages, present on cover sheets; a ring sent directly on a month or poster canvas is refused, with the setting on and off; a ring on a cover prints; straight text on a month page is unchanged.
 9. **Setting:** with `off`, a saved design holding a ring still opens, submits and prints.
 10. **Printed test ring** at 9, 12 and 18 pt from the PDF, and **a real stamp** made by the operator from a sample-style design. Not replaceable by tests; they settle section 0.4.
 11. **Per layout kind, before `all`:** one real render of each "Yes" row of section 3, including a swapped pair of sides (same and different shapes), a wrap, a see-through sheet and a turned layout.
@@ -379,9 +387,9 @@ Numbered and testable. Numbers are the original ones; R14, R15 and R17 are not i
 | Step | What | Size |
 |---|---|---|
 | 0 | Measuring spike. **Done** (section 15). | S |
-| 1 | **Print and safety together (C3):** the type known to every checker (section 7), the fail-loud rule, the submit checks (except the fit check, which waits on O4, and the calendar refusal, which waits on O1; both land in step 3), raster `_draw_arc_text`, vector `_arc_text`, the fixture, real-engine and golden tests. Verifiable alone with hand-written JSON. **Then print the test ring.** | L |
-| 2 | **Browser renderers.** Gates: O2 answered and shown within tolerance; the ligature check of 5.2 done. The subclass in the editor and thumbnail, in-place update, undo, group move, selection (section 0.5), the pinning test. | L |
-| 3 | **Controls and limits:** the Curve section, presets (needs O3, O4), shrink-to-fit (needs O5), the limit numbers measured on the worker, messages, the small-text warning, unprintable text, the phone sheet, the calendar rule (needs O1; must be in before `all`). | M |
+| 1 | **Print and safety together (C3):** the type known to every checker (section 7), the fail-loud rule, the submit checks (the fit check against the whole circle and the calendar refusal included, now that D10 and D13 are settled; the limit numbers arrive in step 3), raster `_draw_arc_text`, vector `_arc_text`, the fixture, real-engine and golden tests. Verifiable alone with hand-written JSON. **Then print the test ring.** | L |
+| 2 | **Browser renderers.** Gate: the ligature check of 5.2 done (widths otherwise come from the browser's own measuring, D11). The subclass in the editor and thumbnail, in-place update, undo, group move, selection (section 0.5), the pinning test. | L |
+| 3 | **Controls and limits:** the Curve section, the presets and their starting values (D12), shrink-to-fit with the two sizes (D14), the collision warning (R22), the limit numbers measured on the worker, messages, the small-text warning, unprintable text, the phone sheet, hiding Curve on calendar month and poster pages (D10; must be in before `all`). | M |
 | 4 | **Switch on:** `vector`, real stamp; then every layout kind, then `all`. | M |
 | Later | The follow-ups of 2.3. | |
 
@@ -410,7 +418,7 @@ Method: HarfBuzz 0.57 and Pillow 13.0 in Python; Fabric 7.4.0 run in Chromium on
 | Selection box of a full-circle text | 473 × 473 px, the circle's square; per-pixel hit test in the blank centre: no hit | 0.5 |
 | Hindi "नमस्ते" and Tamil "தமிழ்" | Fabric 3 groups each, HarfBuzz 3 clusters each | Counts agree on two words only; decides nothing for D1 |
 
-### 15.3 The browser's own kerned widths (2026-12-20) — evidence for O2
+### 15.3 The browser's own kerned widths (2026-12-20) — the evidence behind D11
 
 Each letter's advance taken as its own width plus its pair's kern, attached to the first letter, read from the browser's `measureText`; compared with HarfBuzz (kerning on, ligatures off). 16 cases: 2 fonts, 4 texts, 2 sizes (6 mm and 3.2 mm).
 
@@ -421,7 +429,7 @@ Each letter's advance taken as its own width plus its pair's kern, attached to t
 | iOS simulator Safari 27.2, Parisienne | 0.000 px | 0.000 px | 0 |
 | iOS simulator Safari 27.2, Inter, with the optical size held at 14 | 0.000 px | 0.000 px | 0 |
 
-- **Tested: within 0.1 px in Chromium, the owner's Chrome and the iOS simulator's Safari.** Open: the owner's confirmation (O2).
+- **Tested: within 0.1 px in Chromium, the owner's Chrome and the iOS simulator's Safari.** The owner chose this route on 2026-12-21 (D11).
 - Kerning is real: Inter "AVATAR To You" at 6 mm carries 32.7 px of it in both the browser and HarfBuzz, and the sum of the pairs equals the whole string's width to 0.000 px in all three browsers. With `fontKerning = 'none'` Chrome loses all of it (7.9 degrees), so the code must never set that.
 - The 3.2 mm size was 37.80 px on both sides, not 37.5.
 
@@ -435,7 +443,8 @@ Each letter's advance taken as its own width plus its pair's kern, attached to t
 
 - **Nothing in this spec is built or run as product code.** The code facts are **[read]**; the numbers in section 15 are from scratch spikes.
 - **Browsers:** Firefox, Android, desktop Safari and a real iPhone for anything; the subclass outside Chromium; a phone for the controls.
-- **Widths (O2):** fonts with ligatures (5.2, a gate), letter spacing, other fonts, sizes below 37.8 px, Indian scripts.
+- **The collision rule (R22):** the way of judging it is a proposal; nothing has been drawn or tried.
+- **Widths (D11):** fonts with ligatures (5.2, a gate), letter spacing, other fonts, sizes below 37.8 px, Indian scripts.
 - **Fabric:** the reading behind 6.2 against 7.4.0 on 2026-12-21 (installed copy is 7.2.0); a click on a letter with per-pixel hit testing; which side of a clockwise path Fabric calls "outside" (not needed if the rule's own angles are used).
 - **An older editor** keeping an unknown overlay in the saved design unchanged (read, not run).
 - **A swap between sides of different shapes** with text on the card (read, not run).
@@ -455,16 +464,18 @@ Dated history only. Nothing here overrides the sections above.
 | 2026-12-20 | Spike reproduced independently. Browser kerned widths measured in three browsers (15.3). Safari optical-size fault found. Owner's answer on the date grid: disabled there, allowed everywhere else. Rounding of the raster turn-and-paste measured. Independent validation applied (PR #519); wording changed to "vector layouts" (PR #521). |
 | 2026-12-20/21 | PR #520 merged: Inter served to the browser with fixed axes; the Safari notes updated (15.4). |
 | 2026-12-21 | This rewrite: one statement per fact, history moved here. Owner approved cuts C1 to C5. New open questions O4 (Full ring) and O5 (shrink remembers the size). Added: the fixed font-feature set and clusters (5.2), "Latin only" through the existing check (5.3), 9 pt worked out per layout (5.4), a tolerance on the server's fit check (R11), raster submit checks for rings only (6.4), ring selection on the open list (section 0.5). CTO review applied the same day: no `fontWeight` on a ring, the ligature gate (5.2), the `__cause__` alternative (6.4), the option A cost detail and the old-worker test restored. |
+| 2026-12-21 | **Owner answered all five open questions; they are now D10 to D14.** O1 (calendar date grid, A or B) → **B** (D10); option A moved to the follow-ups with its cost notes (2.3). O2 (where the browser gets kerned widths) → **the browser's own measuring** (D11). O3 (Bottom arc one capital height further out) → **yes** (D12). O4 (what Full ring means; arcs held to their half) → **no half limit; a warning at Save changes when two rings' letters run into each other** (D13, new R22); the proposed largest-span field was dropped, and Full ring and Top arc are the same in the saved data. O5 (shrink remembers the chosen size) → **yes** (D14): `fontSize` is the size used, a second field holds the chosen size. |
 
 **Requirements: what moved**
 
 | Old | Now |
 |---|---|
-| R1 to R13, R16, R18, R19, R20 | Same numbers. R10 and R11 reworded (caps for rings only on raster; fit tolerance; span and saved size depend on O4, O5). R18 is now "move by touch, resize by sliders" (C2). |
+| R1 to R13, R16, R18, R19, R20 | Same numbers. R10 and R11 reworded (caps for rings only on raster; fit tolerance; fit is against the whole circle, D13; the text grows back to the chosen size, D14). R19 is option B (D10). R18 is now "move by touch, resize by sliders" (C2). |
 | R14 (a template's ring placed on another layout) | Follow-up (C1) |
 | R15 (ops save a template or layout holding a ring) | Removed; release 1 refuses both (C1) |
 | R17 (warning when part of a ring will not print) | Follow-up (C4) |
-| — | R21 added: states the decided controls (D6) with cuts C2 and C5 |
+| — | R21 added: states the decided controls (D6, D12) with cuts C2 and C5 |
+| — | R22 added: the collision warning at Save changes (D13) |
 
 **Superseded and removed, so nobody looks for them**
 
