@@ -20,7 +20,7 @@ import tempfile
 from PIL import Image
 
 from layout_engine.engine import LayoutEngine
-from services.image_loader import open_source_rgba, srgb_profile_bytes
+from services.image_loader import open_source_preview, open_source_rgba, srgb_profile_bytes
 
 
 # ─── Minimal Display-P3 ICC v2 profile builder ──────────────────────────────
@@ -194,6 +194,19 @@ def test_exif_orientation_applied():
         path = _save(d, "exif.png", (1, 2, 3), exif_orientation=6, size=(64, 48))
         out = open_source_rgba(path)
         assert out.size == (48, 64), f"EXIF orientation 6 must transpose, got {out.size}"
+
+
+def test_unwritable_exif_tag_does_not_fail_the_photo():
+    """A turned photo whose GPSAltitudeRef is stored as the rational 0/0:
+    Pillow reads it but cannot write it back (seen on production)."""
+    ifd0 = struct.pack("<HHHIHHHHIII", 2, 0x0112, 3, 1, 6, 0, 0x8825, 4, 1, 38, 0)
+    gps = struct.pack("<HHHIII", 1, 5, 5, 1, 56, 0) + struct.pack("<II", 0, 0)
+    exif = b"Exif\0\0II*\0" + struct.pack("<I", 8) + ifd0 + gps
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "nan.jpg")
+        Image.new("RGB", (64, 48), (1, 2, 3)).save(path, "JPEG", exif=exif)
+        assert open_source_rgba(path).size == (48, 64)
+        assert open_source_preview(path, 32).size == (24, 32)
 
 
 def test_output_png_is_tagged_srgb():
