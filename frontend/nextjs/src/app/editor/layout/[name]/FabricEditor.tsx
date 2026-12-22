@@ -32,7 +32,8 @@ import {
 import type { LayerSelection } from './LayersPanel';
 import { objectForLayer } from '@/lib/fabric-selection';
 import { getShapeDef } from '@/lib/shape-catalog';
-import { canvasText, loadOverlayFonts, overlayFontStack } from '@/lib/overlay-fonts';
+import { ArcTextObject, type ArcDrawing } from '@/lib/arc-text-object';
+import { canvasText, loadOverlayFonts, loadRingFonts, overlayFontStack, ringFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
 import { ownIconUrl } from '@/lib/icon-source';
 import { hideTextBoxVerticalHandles, shapeBoxFromObject, shapeRepresentation, shapeScaleForBox, textBoxFromObject } from '@/lib/overlay-geometry';
@@ -226,6 +227,15 @@ function makeShapeObject(
   return createShapeFromOverlay(overlay, canvasW, canvasH, INTERACTIVE_SHAPE_OPTS);
 }
 
+/** What a ring is drawn from: its overlay, the card's size and the ring font. */
+function ringDrawing(overlay: Extract<CanvasItem['overlays'][number], { type: 'arcText' }>, canvasW: number, canvasH: number): ArcDrawing {
+  return {
+    text: canvasText(overlay.text), x: overlay.x, y: overlay.y, radius: overlay.radius, centerAngle: overlay.centerAngle,
+    reading: overlay.reading, letterSpacing: overlay.letterSpacing, fontSize: overlay.fontSize,
+    color: overlay.color || '#000000', fontStack: ringFontStack(overlay.fontFamily), canvasW, canvasH,
+  };
+}
+
 // ─── Helper: apply overlay state to an existing Fabric object in-place ───────
 
 function applyOverlayToObject(
@@ -251,6 +261,8 @@ function applyOverlayToObject(
       top: (overlay.y / 100) * canvasH,
       angle: overlay.rotation || 0,
     });
+  } else if (overlay.type === 'arcText') {
+    (obj as ArcTextObject).setDrawing(ringDrawing(overlay, canvasW, canvasH));
   } else if (overlay.type === 'shape') {
     const sx = (overlay.x / 100) * canvasW;
     const sy = (overlay.y / 100) * canvasH;
@@ -349,14 +361,15 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   // them for the text on this card and, when that changes what a text would
   // be drawn with, run the sync below once more.
   const [fontsTick, setFontsTick] = React.useState(0);
-  const textFonts = editingCanvas.overlays.map(o => (o.type === 'text' ? o.fontFamily ?? '' : '')).join('\u0001');
+  const textFonts = editingCanvas.overlays.map(o => (o.type === 'text' ? o.fontFamily ?? '' : o.type === 'arcText' ? `ring:${o.fontFamily ?? ''}` : '')).join('\u0001');
   useEffect(() => {
     const texts = editingCanvas.overlays.filter((o): o is Extract<CanvasItem['overlays'][number], { type: 'text' }> => o.type === 'text');
-    if (texts.length === 0) return;
-    const drawnWith = () => texts.map(o => overlayFontStack(o.fontFamily)).join('|');
+    const rings = editingCanvas.overlays.filter((o): o is Extract<CanvasItem['overlays'][number], { type: 'arcText' }> => o.type === 'arcText');
+    if (texts.length === 0 && rings.length === 0) return;
+    const drawnWith = () => texts.map(o => overlayFontStack(o.fontFamily)).concat(rings.map(o => ringFontStack(o.fontFamily))).join('|');
     const before = drawnWith();
     let cancelled = false;
-    void loadOverlayFonts(texts).then(() => {
+    void Promise.all([loadOverlayFonts(texts), loadRingFonts(rings)]).then(() => {
       if (!cancelled && drawnWith() !== before) setFontsTick(t => t + 1);
     });
     return () => { cancelled = true; };
@@ -1326,6 +1339,9 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         });
         hideTextBoxVerticalHandles(fabricObj as Textbox);
         fabricObj.__fabricEditor = 'text';
+      } else if (overlay.type === 'arcText') {
+        fabricObj = new ArcTextObject(ringDrawing(overlay, canvasW, canvasH), { borderColor: '#f97316' });
+        fabricObj.__fabricEditor = 'arcText';
       } else if (overlay.type === 'shape') {
         fabricObj = makeShapeObject(overlay, canvasW, canvasH);
         if (fabricObj) {
@@ -1597,6 +1613,10 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         const rotation = Math.round(target.angle ?? 0);
         const newOverlays = current.overlays.map((o, i) => {
           if (i !== idx) return o;
+          if (o.type === 'arcText') {
+            // A ring is only moved: its place is its centre, nothing else is read back.
+            return { ...o, x: Math.round(((target.left ?? 0) / canvasW) * 1000) / 10, y: Math.round(((target.top ?? 0) / canvasH) * 1000) / 10 };
+          }
           if (o.type === 'text') {
             const t = target as Textbox;
             return { ...o, ...textBoxFromObject({ ...geom, fontSize: t.fontSize ?? o.fontSize }, canvasW, canvasH), rotation, text: t.text || o.text };
@@ -1661,7 +1681,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const type = selected.__fabricEditor;
       if (type === 'frame' && typeof selected.__frameIdx === 'number') {
         onLayerSelectRef.current({ type: 'frame', index: selected.__frameIdx });
-      } else if ((type === 'text' || type === 'shape' || type === 'image') && typeof selected.__overlayIdx === 'number') {
+      } else if ((type === 'text' || type === 'arcText' || type === 'shape' || type === 'image') && typeof selected.__overlayIdx === 'number') {
         onLayerSelectRef.current({ type, index: selected.__overlayIdx });
       }
     };

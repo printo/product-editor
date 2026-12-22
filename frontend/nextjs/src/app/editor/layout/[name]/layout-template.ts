@@ -203,6 +203,8 @@ export function placeOverlay(o: Overlay, from: SideGeometry | null | undefined, 
     const width = typeof o.width === 'number' ? o.width : DEFAULT_TEXT_BOX_WIDTH_PCT;
     return { ...o, ...at, fontSize: round(o.fontSize * pxScale), width: round(sizeX(width)) };
   }
+  // A template cannot hold a ring in release 1 (PRD C1); one reaching here is left as it is.
+  if (o.type === 'arcText') return o;
   if (o.type === 'shape') {
     return { ...o, ...at, width: round(sizeX(o.width)), height: round(sizeY(o.height)), strokeWidth: round(o.strokeWidth * pxScale) };
   }

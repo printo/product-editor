@@ -32,6 +32,16 @@ const BLANK_FONT_URL = '/fonts/pe-blank.ttf';
 // weight at its default (services/fonts.py), so pin the same here.
 const PRINT_FONT_DESCRIPTORS = { weight: '400', variationSettings: '"opsz" 14' } as FontFaceDescriptors & { variationSettings: string };
 
+// A ring places each letter itself from the browser's own widths, so no
+// letters may join ("fi" measuring as one glyph, a script font swapping
+// shapes): its copy of the file turns those features off (the print's ring
+// does the same, services/arc_text.py FEATURES). A font face descriptor does
+// it on a canvas that is not on the page, in Chrome and in iOS Safari
+// (measured 2026-12-22 on Hind: "fi" 51.4 joined, 56.2 with this).
+const RING_FONT_DESCRIPTORS = {
+  ...PRINT_FONT_DESCRIPTORS, featureSettings: '"liga" 0, "clig" 0, "calt" 0, "dlig" 0',
+} as FontFaceDescriptors & { variationSettings: string };
+
 const quoted = (family: string) => `"${family}"`;
 const unquoted = (family: string) => family.replace(/^["']|["']$/g, '');
 
@@ -52,6 +62,11 @@ function faceLoaded(family: string): boolean {
     if (face.status === 'loaded' && unquoted(face.family) === family) loaded = true;
   });
   return loaded;
+}
+
+/** The name the ring copy of a family's print font file is registered under. */
+export function ringFontName(name: string | null | undefined): string {
+  return `${overlayFontFamily(name)} (print, ring)`;
 }
 
 /** Whether a text in this family can be drawn as the print draws it right
@@ -81,6 +96,20 @@ export function overlayFontsReady(name: string | null | undefined): boolean {
 export function overlayFontStack(name: string | null | undefined): string {
   return overlayFontsReady(name)
     ? `${quoted(printFontName(name))}, ${quoted(BLANK_FONT)}`
+    : quoted(overlayFontFamily(name));
+}
+
+/** Whether a ring in this family can be drawn as the print draws it. */
+export function ringFontsReady(name: string | null | undefined): boolean {
+  if (typeof document === 'undefined' || !document.fonts?.forEach) return false;
+  return faceLoaded(BLANK_FONT) && faceLoaded(ringFontName(name));
+}
+
+/** What a ring is drawn with: the print's file with joined letters off, then
+ *  the blank font. Until both are loaded, Google's copy (see overlayFontStack). */
+export function ringFontStack(name: string | null | undefined): string {
+  return ringFontsReady(name)
+    ? `${quoted(ringFontName(name))}, ${quoted(BLANK_FONT)}`
     : quoted(overlayFontFamily(name));
 }
 
@@ -135,15 +164,28 @@ export function loadBlankFont(): Promise<void> {
   return register(BLANK_FONT, () => Promise.resolve(`url(${BLANK_FONT_URL})`));
 }
 
-/** Fetch the font file the print draws `family` with. Resolves either way. */
-function loadPrintFont(family: string): Promise<void> {
+/** Fetch the font file the print draws `family` with, and register it as
+ *  `name` with these descriptors. Resolves either way. */
+function loadPrintFile(family: string, name: string, descriptors: FontFaceDescriptors): Promise<void> {
   const source = fontSource;
   if (!source) return Promise.resolve();
-  return register(printFontName(family), async () => {
+  return register(name, async () => {
     const res = await fetch(`${source.apiBase}/fonts/file/${encodeURIComponent(family)}`, { headers: source.getAuthHeaders() });
     if (!res.ok) throw new Error(`Font file ${res.status}`);
     return res.arrayBuffer();
-  }, PRINT_FONT_DESCRIPTORS);
+  }, descriptors);
+}
+
+const loadPrintFont = (family: string) => loadPrintFile(family, printFontName(family), PRINT_FONT_DESCRIPTORS);
+
+/**
+ * Load what these rings are drawn with: the blank font and each family's
+ * print file with joined letters off. Resolves either way; ask
+ * `ringFontsReady` after.
+ */
+export async function loadRingFonts(rings: readonly { fontFamily?: string | null }[]): Promise<void> {
+  const families = new Set(rings.map(t => overlayFontFamily(t.fontFamily)));
+  await Promise.all([loadBlankFont(), ...[...families].map(f => loadPrintFile(f, ringFontName(f), RING_FONT_DESCRIPTORS))]);
 }
 
 /**

@@ -341,7 +341,7 @@ export function CanvasEditorSidebar({
     return ov?.type === 'image' && ov.source === 'local';
   };
   const tabForSelection = (sel: LayerSelection): TabKey | null => {
-    if (sel.type === 'text') return 'text';
+    if (sel.type === 'text' || sel.type === 'arcText') return 'text';
     if (sel.type !== 'image') return null;
     return isAddedImage(sel) ? null : 'icon';
   };

@@ -20,7 +20,7 @@ export interface UnprintableText {
 }
 
 const item = (o: Overlay): PrintableItem | null =>
-  o.type === 'text' && textNeedsCheck(o.text) ? { text: checkedChars(o.text), fontFamily: o.fontFamily } : null;
+  (o.type === 'text' || o.type === 'arcText') && textNeedsCheck(o.text) ? { text: checkedChars(o.text), fontFamily: o.fontFamily } : null;
 
 /**
  * Text the print can't draw (an emoji in a script font, Hindi in a Latin
@@ -133,7 +133,7 @@ export function useUnprintableText({ surfaceStates, canvases, editingCanvas, set
   /** The pieces of this overlay's text that won't print; [] when all will, or not yet known. */
   const unprintableFor = useCallback((o: Overlay): string[] => {
     const it = item(o);
-    if (!it || o.type !== 'text') return [];
+    if (!it || (o.type !== 'text' && o.type !== 'arcText')) return [];
     return unprintableGraphemes(o.text, known.get(coverageKey(it)) ?? []);
   }, [known]);
 
@@ -145,7 +145,7 @@ export function useUnprintableText({ surfaceStates, canvases, editingCanvas, set
     let changed = false;
     const overlays = editingCanvas.overlays.map(o => {
       const it = item(o);
-      if (!it || o.type !== 'text') return o;
+      if (!it || (o.type !== 'text' && o.type !== 'arcText')) return o;
       const unprintable = known.get(coverageKey(it));
       if (!unprintable || unprintable.length === 0) return o;
       const text = withoutUnprintable(o.text, unprintable);

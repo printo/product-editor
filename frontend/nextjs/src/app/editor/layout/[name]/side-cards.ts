@@ -70,8 +70,13 @@ function keepShape(o: Overlay, from: PageSize, to: PageSize): Overlay {
   if (o.type === 'text') return o;
   const [fw, fh, tw, th] = [from?.width, from?.height, to?.width, to?.height].map(Number);
   if (!(fw > 0 && fh > 0 && tw > 0 && th > 0) || fw * th === fh * tw) return o;
-  const k = Math.sqrt((fw * th) / (fh * tw));
   const round = (v: number) => Math.round(v * 1000) / 1000;
+  if (o.type === 'arcText') {
+    // A ring has no box: its radius follows the shorter side of the page it moves to
+    // (the letters stay the same size in print pixels), so it still sits inside it.
+    return { ...o, radius: round(o.radius * (fw / Math.min(fw, fh)) / (tw / Math.min(tw, th))) };
+  }
+  const k = Math.sqrt((fw * th) / (fh * tw));
   return { ...o, width: round(o.width * k), height: round(o.height / k) };
 }
 
