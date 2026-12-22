@@ -16,6 +16,10 @@ import { type LayerSelection } from './LayersPanel';
 import type { FabricEditorHandle } from './FabricEditor';
 import { CanvasEditorSidebar } from './CanvasEditorSidebar';
 import { ToastStack } from '@/components/ui/Toast';
+import { collidingPairs } from '@/lib/arc-text-fit';
+import { ringFootprint } from '@/lib/arc-text-edit';
+import { ringEditEnv } from '@/lib/arc-text-env';
+import { curveAvailable, type CurvedTextMode } from '@/lib/curved-text';
 import { GroupRefusedToast, TextRemovedToast, UploadWarningToast } from './EditorNotices';
 import {
   groupAlignShift, groupAlignments, groupIndices, placesOf, shiftOverlays, type GroupBox, type GroupRefusal, type OverlayId,
@@ -33,6 +37,8 @@ const FabricEditor = dynamic(
 );
 
 // ─── Props ───────────────────────────────────────────────────────────────────
+
+export const RINGS_COLLIDE_TEXT = 'Two curved texts run into each other. Shorten a line, make it smaller, or move it round the ring.';
 
 export interface CanvasEditorModalProps {
   activeCanvasIdx: number;
@@ -72,6 +78,10 @@ export interface CanvasEditorModalProps {
    *  box so far (useUnprintableText.ts); a rise while this editor is open
    *  shows the explanation. */
   textRemovals?: number;
+  /** The backend's `CURVED_TEXT` setting (lib/curved-text.ts); off when absent, which is what the Templates page leaves it as: a template cannot hold a ring. */
+  curvedTextMode?: CurvedTextMode;
+  /** A warning that does not block the save (two curved texts run into each other); shown by the page, since this editor closes. */
+  onWarn?: (message: string) => void;
 }
 
 // ─── Items selected together ─────────────────────────────────────────────────
@@ -86,7 +96,7 @@ const sameBox = (a: GroupBox | null, b: GroupBox | null): boolean =>
 export function CanvasEditorModal({
   activeCanvasIdx, editingCanvas, canvases, surfaceStates, activeSurfaceKey, layout, selectedFonts, fontLanguages,
   setEditingCanvas, setCanvases, onClose, onOpenCanvas,
-  getFileUrl, loadGoogleFont, expandPdfPages, serverHeicConvert, unprintableFor, textRemovals = 0,
+  getFileUrl, loadGoogleFont, expandPdfPages, serverHeicConvert, unprintableFor, textRemovals = 0, curvedTextMode, onWarn,
   apiBase, getAuthHeaders,
 }: CanvasEditorModalProps) {
   // Keyboard focus moves into the editor when it opens, stays in it, and
@@ -237,6 +247,21 @@ export function CanvasEditorModal({
     return () => window.removeEventListener('keydown', handler);
   }, [handleUndo, handleRedo]);
 
+  // ── Curved text ───────────────────────────────────────────────────────────
+  const curveEnabled = curveAvailable({
+    mode: curvedTextMode ?? 'off', vectorLayout: layout?.vectorOutput === true,
+    productType: layout?.productType, surfaceKey: activeSurfaceKey,
+  });
+  /** Two rings whose letters run into each other: say so and save anyway (D13, R22). */
+  const warnIfRingsCollide = () => {
+    const env = ringEditEnv(layout?.canvas);
+    if (!env || !editingCanvas || !onWarn) return;
+    const rings = editingCanvas.overlays.flatMap(o => (o.type === 'arcText' ? [o] : []));
+    if (rings.length < 2) return;
+    const colliding = collidingPairs(rings.map(r => ringFootprint(r, env)), Math.min(env.canvas.width, env.canvas.height));
+    if (colliding.length) onWarn(RINGS_COLLIDE_TEXT);
+  };
+
   // ── Editor save ───────────────────────────────────────────────────────────
   const handleSaveChanges = async () => {
     if (!editingCanvas) return;
@@ -250,6 +275,7 @@ export function CanvasEditorModal({
     // The off-screen render always produces a clean, exactly-sized thumbnail.
     // Drawn as every other card is (a thumbnail, with the frame picture): an
     // export-style render left the mug or frame off the card until a refresh.
+    warnIfRingsCollide();
     const freshDataUrl = await renderCanvasCore(editingCanvas, layout, getFileUrl, { thumbnail: true });
     const updated = [...canvases];
     const overlays = markEditedTemplateOverlays(canvases[activeCanvasIdx]?.overlays ?? [], editingCanvas.overlays);
@@ -601,6 +627,7 @@ export function CanvasEditorModal({
         onUploadWarning={setUploadWarning}
         unprintableFor={unprintableFor}
         textRemoved={textRemovals > removalsAtOpen}
+        curveEnabled={curveEnabled}
         apiBase={apiBase}
         getAuthHeaders={getAuthHeaders}
       />

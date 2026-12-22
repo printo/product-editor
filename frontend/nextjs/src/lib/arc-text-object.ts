@@ -14,7 +14,7 @@
 // (perPixelTargetFind): the box itself is a large square.
 
 import { FabricObject, type FabricObjectProps } from 'fabric';
-import { arcLayout, type ArcLayout, type ArcSpec } from './arc-text';
+import { arcLayout, clusterAdvances, ringLength, ringText, splitClusters, type ArcLayout, type ArcSpec } from './arc-text';
 
 export interface ArcDrawing extends ArcSpec {
   color: string;
@@ -35,6 +35,23 @@ function measurer(): CanvasRenderingContext2D | null {
   return measuringContext;
 }
 
+/** A ring's text length at a font size of 1 px (advances plus the spacing, which scales
+ *  with the size), measured at 100 px so the browser's rounding stays small. The length
+ *  at any size is this times the size, which is what shrink-to-fit needs. */
+export function measureRingUnit(text: string, fontStack: string, letterSpacing: number): number {
+  const ctx = measurer();
+  const REFERENCE = 100;
+  const clusters = splitClusters(ringText(text));
+  if (clusters.length === 0) return 0;
+  const measure = (t: string) => {
+    if (!ctx) return t.length * REFERENCE * 0.55;
+    ctx.font = `${REFERENCE}px ${fontStack}`;
+    ctx.fontKerning = 'normal';
+    return ctx.measureText(t).width;
+  };
+  return ringLength(clusterAdvances(clusters, measure), letterSpacing * REFERENCE) / REFERENCE;
+}
+
 export class ArcTextObject extends FabricObject {
   static override type = 'ArcText';
 
@@ -44,7 +61,8 @@ export class ArcTextObject extends FabricObject {
   constructor(drawing: ArcDrawing, options: Partial<FabricObjectProps> = {}) {
     super({
       originX: 'center', originY: 'center', objectCaching: true, perPixelTargetFind: true,
-      hasControls: false, lockScalingX: true, lockScalingY: true, lockRotation: true,
+      // No border: it would be the whole circle's square, which runs past the sheet. The sidebar shows the selection.
+      hasControls: false, hasBorders: false, lockScalingX: true, lockScalingY: true, lockRotation: true,
       ...options,
     });
     this.setDrawing(drawing);

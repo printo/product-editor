@@ -202,7 +202,8 @@ def test_a_good_ring_is_accepted_and_a_design_without_rings_is_left_alone():
 
 def test_bad_rings_are_refused_with_a_message():
     for bad in (ring(reading="sideways"), ring(radius=0), ring(fontWeight=700), ring(letterSpacing=50),
-                ring("x" * 101), ring(centerAngle=float("nan")), ring(fontSize=500)):
+                ring("x" * 101), ring(centerAngle=float("nan")), ring(fontSize=500),
+                ring("A", fontSize=W // 2 + 1, radius=300)):
         assert refuse([bad]), bad
 
 

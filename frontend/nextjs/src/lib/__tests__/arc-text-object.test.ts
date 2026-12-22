@@ -25,8 +25,8 @@ describe('ArcTextObject', () => {
 
   it('is moved and nothing else: no handles, no scaling, no turning, a click only on a letter', () => {
     const ring = new ArcTextObject(drawing());
-    expect([ring.hasControls, ring.lockScalingX, ring.lockScalingY, ring.lockRotation, ring.perPixelTargetFind])
-      .toEqual([false, true, true, true, true]);
+    expect([ring.hasControls, ring.hasBorders, ring.lockScalingX, ring.lockScalingY, ring.lockRotation, ring.perPixelTargetFind])
+      .toEqual([false, false, true, true, true, true]);
   });
 
   it('draws each letter on its own, turned about its place on the circle', () => {

@@ -478,6 +478,23 @@ if _SERVER_PHOTO_COPIES_RAW not in ("webkit", "all", "off"):
     )
     _SERVER_PHOTO_COPIES_RAW = "webkit"
 SERVER_PHOTO_COPIES = _SERVER_PHOTO_COPIES_RAW
+
+# Curved text: who may ADD a new ring (docs/CURVED_TEXT_PRD.md section 11).
+# - "off":    nobody (the default)
+# - "vector": layouts marked for vector PDF output
+# - "all":    every layout (a calendar only on its covers)
+# It never controls PRINTING: a ring already in a saved design or a queued job
+# is drawn whatever this says, or switching it off would fail those orders.
+# Surfaced through GET /api/config, so a change needs a backend restart.
+_CURVED_TEXT_RAW = os.getenv("CURVED_TEXT", "off").lower().strip()
+if _CURVED_TEXT_RAW not in ("off", "vector", "all"):
+    import warnings
+    warnings.warn(
+        f"CURVED_TEXT={_CURVED_TEXT_RAW!r} not recognised; falling back to 'off'. Valid: off|vector|all.",
+        stacklevel=2,
+    )
+    _CURVED_TEXT_RAW = "off"
+CURVED_TEXT = _CURVED_TEXT_RAW
 # Django spools files to disk when they exceed FILE_UPLOAD_MAX_MEMORY_SIZE;
 # it does NOT reject uploads at this size (files just move from memory to disk).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB — non-file request body limit

@@ -8,6 +8,8 @@ export interface RuntimeConfig {
   /** `webkit` | `all` | `off`: which pages keep a server copy of each photo
    *  (lib/server-copy.ts). Absent on a backend that predates it. */
   serverPhotoCopies?: string;
+  /** `off` | `vector` | `all`: who may add curved text (lib/curved-text.ts). Absent on a backend that predates it. */
+  curvedText?: string;
 }
 
 let runtimeConfigPromise: Promise<RuntimeConfig | null> | null = null;
