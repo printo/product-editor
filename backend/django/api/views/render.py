@@ -16,6 +16,7 @@ from services.layout_orientation import apply_orientation
 from services.print_sheet import any_transparent_background
 from services.order_qty import calendar_qty_summary, count_placed_photos, qty_summary, qty_violation
 from services.restore_manifest import normalise_restore_payload
+from services.arc_text import refuse_rings
 from services.vector_print import check_overlays, inks_something, is_vector_layout
 from ..permissions import IsAuthenticatedWithAPIKey, CanGenerateLayouts
 from ..authentication import APIKeyUser
@@ -756,6 +757,9 @@ class EditorRenderView(APIView):
         )
         if refused is not None:
             return refused
+        ring_refusal = refuse_rings(canvases_payload, layout_def)
+        if ring_refusal:
+            return Response({'detail': ring_refusal}, status=status.HTTP_400_BAD_REQUEST)
         order_qty_summary = calendar_qty_summary(
             placed, layout_def, request.data.get('qty_shortfall_acknowledged'),
         )

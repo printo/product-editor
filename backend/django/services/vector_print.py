@@ -44,7 +44,7 @@ from fontTools.svgLib.path import SVGPath, parse_path
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageChops, ImageFilter
 
-from services import icon_store
+from services import arc_text, icon_store
 from services.google_fonts import FontUnavailable, print_font_data
 from services.image_loader import open_source_rgba
 from services.overlay_renderer import (
@@ -149,12 +149,13 @@ def _turned(x: float, y: float, degrees: float) -> Transform:
 
 # -- Checks on what the browser sent -------------------------------------------
 
-_NUMBERS = ("x", "y", "width", "height", "fontSize", "fontWeight", "rotation", "opacity", "strokeWidth")
+_NUMBERS = ("x", "y", "width", "height", "fontSize", "fontWeight", "rotation", "opacity", "strokeWidth",
+            "radius", "centerAngle", "letterSpacing", "chosenFontSize")
 _MAX_NUMBER = 1e6  # percentages and print pixels: far past anything real
 
 
-_STRINGS = ("text", "fontFamily", "shapeType", "svgPath", "color", "fill", "stroke", "src", "fileId", "textAlign")
-_KINDS = ("text", "shape", "image")
+_STRINGS = ("text", "fontFamily", "shapeType", "svgPath", "color", "fill", "stroke", "src", "fileId", "textAlign", "reading")
+_KINDS = ("text", "shape", "image", arc_text.KIND)
 MAX_TEXT_CHARS = 2000  # as for a template's text
 MAX_ITEMS_PER_SIDE = 100
 MAX_TEXT_PER_SIDE = 5000  # all the texts of one side together: 100 full texts took 23 s and 0.9 GB
@@ -202,7 +203,7 @@ def inks_something(overlays: list) -> bool:
             stroked = float(o.get("strokeWidth") or 0) > 0 and seen(_parse_color(o.get("stroke") or "#000000"))
             if stroked or seen(_parse_color(o.get("fill") or "transparent")):
                 return True
-        if kind == "text" and seen(_parse_color(o.get("color") or "#000000")):
+        if kind in ("text", arc_text.KIND) and seen(_parse_color(o.get("color") or "#000000")):
             try:
                 text = printable_text(o.get("fontFamily"), str(o.get("text") or ""), int(o.get("fontWeight") or 400))
             except FontUnavailable:
@@ -290,6 +291,37 @@ def _text(page: _Page, o: dict, cw: int, ch: int) -> None:
     for line, dx, dy in layout_text(lines, size, box, str(o.get("textAlign") or "center").lower(), measure):
         for name, gx, gy in font.shape(line)[0]:
             to_canvas = turn.translate(x + dx + gx * scale, y + dy - gy * scale).scale(scale, -scale)
+            font.glyphs[name].draw(TransformPen(_PdfPen(page.ops, font.glyphs), to_canvas))
+    if len(page.ops) > drawn:
+        page.ops.append("f")
+
+
+def _arc_text(page: _Page, o: dict, cw: int, ch: int) -> None:
+    """A ring: each cluster's glyphs outlined, turned about the point on the
+    circle where its advance midpoint sits (services/arc_text.py)."""
+    family = o.get("fontFamily")
+    text = arc_text.ring_text(o)
+    colour = _parse_color(o.get("color") or "#000000")
+    if not text or colour[3] == 0:
+        return
+    size = max(1, int(round(_cap(float(o.get("fontSize") or 14), cw, ch, _MAX_FONT_FACTOR))))
+    radius = float(o.get("radius") or 0) * cw / 100.0
+    if radius <= 0:
+        raise arc_text.ArcTextError("Curved text has no radius.")
+    font = _Font(family, 400)
+    scale = size / font.upem
+    placed = arc_text.clusters(font, text, size)
+    centre = (float(o.get("x") or 0) * cw / 100.0, float(o.get("y") or 0) * ch / 100.0)
+    angles = arc_text.place([a for _, a in placed], radius, float(o.get("centerAngle") or 0.0),
+                            str(o.get("reading") or arc_text.CW), float(o.get("letterSpacing") or 0.0) * size)
+
+    page.ink(colour)
+    drawn = len(page.ops)
+    for (cluster, advance), (theta, turn) in zip(placed, angles):
+        px, py = arc_text.point_on(centre, radius, theta)
+        at = Transform().translate(px, py).rotate(math.radians(turn))
+        for name, gx, gy in font.shape(cluster)[0]:
+            to_canvas = at.translate(gx * scale - advance / 2.0, -gy * scale).scale(scale, -scale)
             font.glyphs[name].draw(TransformPen(_PdfPen(page.ops, font.glyphs), to_canvas))
     if len(page.ops) > drawn:
         page.ops.append("f")
@@ -639,6 +671,8 @@ def render_vector_pdf(
         kind = o.get("type")
         if kind == "text":
             _text(page, o, cw, ch)
+        elif kind == arc_text.KIND:
+            _arc_text(page, o, cw, ch)
         elif kind == "shape":
             _shape(page, o, cw, ch)
         elif kind == "image":

@@ -376,6 +376,12 @@ class LayoutManagementView(APIView):
                     msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
                     return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
 
+            # Curved text belongs to a customer's design, never to a layout
+            # (PRD C1): an old worker would print it without the ring.
+            from services.arc_text import holds_ring
+            if holds_ring(layout_data):
+                return Response({"detail": "A layout cannot hold curved text."}, status=status.HTTP_400_BAD_REQUEST)
+
             # A canvas too large to draw kills the worker mid-render: the job
             # stays in `processing` and nobody is told. Refused here, by size,
             # before anything is stored (services/layout_size.py).

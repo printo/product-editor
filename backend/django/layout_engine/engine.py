@@ -9,6 +9,7 @@ from typing import List, Optional
 
 from PIL import Image, ImageOps, ImageDraw, ImageChops, ImageFilter
 
+from services.arc_text import ArcTextError
 from services.google_fonts import FontUnavailable
 from services.layout_frames import LayoutHasNoFrames
 from services.text_coverage import shaping_available
@@ -896,6 +897,8 @@ class LayoutEngine:
                 )
             except FontUnavailable:
                 raise  # retried by the render task — never print in another font
+            except ArcTextError:
+                raise  # a curved text is never printed without, or as straight text
             except Exception:
                 logger.exception("Overlay rendering failed; continuing without overlays")
 
