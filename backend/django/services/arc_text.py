@@ -35,14 +35,17 @@ CW, CCW = "cw", "ccw"
 # letter at a time and a PDF shaped here agree (PRD 5.2).
 FEATURES = {"kern": True, "liga": False, "clig": False, "calt": False, "dlig": False}
 
-# PROVISIONAL limits (PRD R10, R12): the numbers are proposals until the limits
-# step measures them on the worker.
+# Limits (PRD R10, R12), measured on the worker image under a 2 GB cap
+# (2026-12-22): 400 letters on a 472 px stamp sheet 0.1 s and 98 MB; 100 letters at
+# size 900 on an 8000 px square (64 MP) 11 s and 0.84 GB. Each letter is drawn on its
+# own strip, so the one number that can hurt is the letter size: capped against the sheet.
 MAX_RING_CHARS = 100
 MAX_RING_LETTERS_PER_SIDE = 400
 MIN_LETTER_SPACING = -0.1       # of the font size
 MAX_LETTER_SPACING = 2.0
 MIN_RADIUS_PCT, MAX_RADIUS_PCT = 1.0, 300.0   # of the canvas width
 MAX_ANGLE = 720.0
+MAX_RING_FONT_OF_LONG_SIDE = 0.5   # a letter's strip is about size x 1.3 size, so size 16000 would be 1 GB
 FIT_TOLERANCE = 1.005           # a ring the editor saved must not be refused over rounding (R11)
 
 CALENDAR_COVERS = ("cover_front", "cover_back")
@@ -136,7 +139,7 @@ def check_ring(o: Mapping[str, Any], cw: int, ch: int, font=None) -> int:
     radius_pct = _number(o, "radius", MIN_RADIUS_PCT, MAX_RADIUS_PCT, "its radius")
     _number(o, "centerAngle", -MAX_ANGLE, MAX_ANGLE, "its position on the ring")
     spacing = _number(o, "letterSpacing", MIN_LETTER_SPACING, MAX_LETTER_SPACING, "its letter spacing")
-    size = _number(o, "fontSize", 1, 2 * max(cw, ch), "its letter size")
+    size = _number(o, "fontSize", 1, MAX_RING_FONT_OF_LONG_SIDE * max(cw, ch), "its letter size")
 
     raw = str(o.get("text") or "")
     if len(raw) > MAX_RING_CHARS:

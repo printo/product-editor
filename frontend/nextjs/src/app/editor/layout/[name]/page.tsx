@@ -19,6 +19,8 @@ import type { NormalizedLayout } from '@/lib/layout-utils';
 import { collectDuplicateFills } from '@/lib/submit-guards';
 import { getRuntimeConfig } from '@/lib/runtime-config';
 import { parseServerCopyMode, wantsServerCopies, type ServerCopyMode } from '@/lib/server-copy';
+import { parseCurvedTextMode, type CurvedTextMode } from '@/lib/curved-text';
+import { Toast, ToastStack } from '@/components/ui/Toast';
 import { DEFAULT_OVERLAY_FONT } from '@/lib/overlay-fonts';
 import type { FitMode, CanvasItem, SurfaceState } from './types';
 import { applyTemplateToCards, surfaceGeometry, type LayoutTemplate } from './layout-template';
@@ -327,10 +329,15 @@ export default function LayoutEditorPage() {
   // Who keeps them, and the off switch, come from the backend (SERVER_PHOTO_COPIES
   // in /api/config); the narrow default stands until it has answered.
   const [serverCopyMode, setServerCopyMode] = useState<ServerCopyMode>('webkit');
+  // Who may add curved text (CURVED_TEXT in /api/config): nobody until the backend says.
+  const [curvedTextMode, setCurvedTextMode] = useState<CurvedTextMode>('off');
+  const [ringWarning, setRingWarning] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     void getRuntimeConfig(apiBase, getAuthHeaders()).then(cfg => {
-      if (alive) setServerCopyMode(parseServerCopyMode(cfg?.serverPhotoCopies));
+      if (!alive) return;
+      setServerCopyMode(parseServerCopyMode(cfg?.serverPhotoCopies));
+      setCurvedTextMode(parseCurvedTextMode(cfg?.curvedText));
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -914,8 +921,13 @@ export default function LayoutEditorPage() {
           serverHeicConvert={serverHeicConvert}
           unprintableFor={unprintableFor}
           textRemovals={textRemovals}
+          curvedTextMode={curvedTextMode}
+          onWarn={setRingWarning}
         />
       )}
+      <ToastStack placement="center">
+        <Toast message={ringWarning} tone="warning" duration={10000} onDismiss={() => setRingWarning(null)} />
+      </ToastStack>
       {pdfPickerElement}
     </div>
   );

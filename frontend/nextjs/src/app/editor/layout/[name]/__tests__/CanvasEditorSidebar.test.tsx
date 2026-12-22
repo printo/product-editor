@@ -169,6 +169,20 @@ describe('CanvasEditorSidebar — the phone sheet', () => {
     expect(screen.queryByRole('button', { name: 'Add New Text' })).toBeNull();
   });
 
+  it('a curved text selected on a phone opens its settings in the sheet, the Curve section included (R18)', () => {
+    const phoneRing = {
+      type: 'arcText', id: 'r1', text: 'HELLO', x: 50, y: 50, radius: 30, centerAngle: 0, reading: 'cw', letterSpacing: 0,
+      fontSize: 60, chosenFontSize: 60, fontFamily: 'Inter', color: '#000000',
+    } as Overlay;
+    setup([phoneRing], { type: 'arcText', index: 0 }, canvasWith([phoneRing]), {
+      layout: { canvas: { width: 1200, height: 1800 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] }, curveEnabled: true,
+    });
+    expect(screen.getByLabelText('Content')).toHaveValue('HELLO');
+    for (const name of ['Radius', 'Letter spacing', 'Position on ring']) expect(screen.getByLabelText(name)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bottom arc' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Text' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('shows one section at a time', () => {
     setup([], { type: 'frame', index: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'Text' }));
@@ -499,4 +513,93 @@ it('covers the editor on a phone too while a picture converts', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
   fireEvent.change(screen.getByLabelText(/Add extra image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
   expect(await screen.findByRole('status')).toHaveTextContent('line art');
+});
+
+describe('CanvasEditorSidebar — curved text (the Curve section)', () => {
+  const ring = (over: Record<string, unknown> = {}) => ({
+    type: 'arcText', id: 'r1', text: 'HELLO', x: 50, y: 50, radius: 30, centerAngle: 0, reading: 'cw', letterSpacing: 0,
+    fontSize: 60, chosenFontSize: 60, fontFamily: 'Inter', color: '#000000', ...over,
+  }) as Overlay;
+  const layout = { canvas: { width: 1200, height: 1800, widthMm: 101.6 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] };
+  const lastRendered = (props: CanvasEditorSidebarProps) => (props.debouncedRender as jest.Mock).mock.calls.at(-1)![0] as CanvasItem;
+
+  it('offers no Curve section until the setting, the layout and the side allow it', () => {
+    setup([], { type: 'frame', index: 0 }, canvasWith([]), { layout });
+    fireEvent.click(screen.getByRole('button', { name: 'Text' }));
+    expect(screen.getByRole('button', { name: /Add New Text/ })).toBeInTheDocument();   // the Text tab is showing
+    expect(screen.queryByRole('button', { name: 'Top arc' })).toBeNull();
+  });
+
+  it('offers Top arc, Bottom arc and Full ring beside Add New Text when it is allowed', () => {
+    setup([], { type: 'frame', index: 0 }, canvasWith([]), { layout, curveEnabled: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Text' }));
+    for (const name of ['Top arc', 'Bottom arc', 'Full ring']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add New Text/ })).toBeInTheDocument();
+  });
+
+  it('a preset adds a ring centred, inside the sheet, and selects it', async () => {
+    const props = setup([], { type: 'frame', index: 0 }, canvasWith([]), { layout, curveEnabled: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Text' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bottom arc' }));
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    const added = lastRendered(props).overlays[0] as Extract<Overlay, { type: 'arcText' }>;
+    expect(added).toMatchObject({ type: 'arcText', x: 50, y: 50, reading: 'ccw', centerAngle: 180 });
+    expect((added.radius / 100) * 1200 + 0.73 * added.fontSize).toBeLessThan(600);
+    expect(props.setSelectedLayer).toHaveBeenCalledWith({ type: 'arcText', index: 0 });
+    expect(props.pushUndo).toHaveBeenCalled();
+  });
+
+  it('a selected ring shows its settings: the text, size, three presets and the three sliders', () => {
+    setup([ring()], { type: 'arcText', index: 0 }, canvasWith([ring()]), { layout, curveEnabled: true });
+    expect(screen.getByLabelText('Content')).toHaveValue('HELLO');
+    for (const name of ['Radius', 'Letter spacing', 'Position on ring']) expect(screen.getByLabelText(name)).toBeInTheDocument();
+    for (const name of ['Top arc', 'Bottom arc', 'Full ring']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+  });
+
+  it('a ring already in the design is still editable when the setting is off', () => {
+    setup([ring()], { type: 'arcText', index: 0 }, canvasWith([ring()]), { layout, curveEnabled: false });
+    expect(screen.getByLabelText('Content')).toHaveValue('HELLO');
+  });
+
+  it('changing the text saves it through shrink-to-fit', async () => {
+    const props = setup([ring()], { type: 'arcText', index: 0 }, canvasWith([ring()]), { layout, curveEnabled: true });
+    fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'ACME STAMP CO' } });
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    expect(lastRendered(props).overlays[0]).toMatchObject({ type: 'arcText', text: 'ACME STAMP CO', chosenFontSize: 60 });
+  });
+
+  it('the Bottom arc preset on a ring changes its direction, place and radius, not its text or size', async () => {
+    const props = setup([ring()], { type: 'arcText', index: 0 }, canvasWith([ring()]), { layout, curveEnabled: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Bottom arc' }));
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    expect(lastRendered(props).overlays[0]).toMatchObject({ reading: 'ccw', centerAngle: 180, text: 'HELLO', fontSize: 60 });
+  });
+
+  it('leaves Indian-script letters out of a ring and says why, since the print takes English letters only', async () => {
+    const props = setup([ring()], { type: 'arcText', index: 0 }, canvasWith([ring()]), { layout, curveEnabled: true });
+    fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'ACME \u0928\u092E\u0938\u094D\u0924\u0947' } });
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    expect(lastRendered(props).overlays[0]).toMatchObject({ text: 'ACME ' });
+    expect(await screen.findByText(/English letters for now/)).toBeInTheDocument();
+  });
+
+  it('adds no ring to a side that already holds the most curved letters, and says so', async () => {
+    const full = [0, 1, 2, 3].map(i => ring({ id: `r${i}`, text: 'A'.repeat(100) }));
+    const props = setup(full, { type: 'frame', index: 0 }, canvasWith(full), { layout, curveEnabled: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Text' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Top arc' }));
+    expect(await screen.findByText(/as many curved letters as it can print/)).toBeInTheDocument();
+    expect(props.debouncedRender).not.toHaveBeenCalled();
+  });
+
+  it('warns, never blocks, below 9 pt', () => {
+    setup([ring({ fontSize: 20, chosenFontSize: 20 })], { type: 'arcText', index: 0 }, canvasWith([ring({ fontSize: 20, chosenFontSize: 20 })]), { layout, curveEnabled: true });
+    expect(screen.getByText(/under 9 pt/)).toBeInTheDocument();
+  });
+
+  it('says the letters were made smaller when they were', () => {
+    const shrunk = ring({ fontSize: 44, chosenFontSize: 60 });
+    setup([shrunk], { type: 'arcText', index: 0 }, canvasWith([shrunk]), { layout, curveEnabled: true });
+    expect(screen.getByText(/made smaller \(44\)/)).toBeInTheDocument();
+  });
 });

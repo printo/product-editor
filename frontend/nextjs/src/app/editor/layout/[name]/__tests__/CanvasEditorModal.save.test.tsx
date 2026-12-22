@@ -100,3 +100,45 @@ describe('pictures drawn on an editor canvas', () => {
     },
   );
 });
+
+describe('CanvasEditorModal: two curved texts that run into each other', () => {
+  const ring = (over: Record<string, unknown>) => ({
+    type: 'arcText', id: 'a', text: 'ACME STAMP COMPANY', x: 50, y: 50, radius: 30, centerAngle: 0, reading: 'cw',
+    letterSpacing: 0, fontSize: 60, chosenFontSize: 60, fontFamily: 'Inter', color: '#000000', ...over,
+  });
+  const ringLayout = { name: 'stamp', canvas: { width: 1000, height: 1000, widthMm: 84.67 } };
+  const withRings = (rings: Array<Record<string, unknown>>) =>
+    ({ frames: [], overlays: rings, dataUrl: 'data:old' } as unknown as CanvasItem);
+
+  it('warns, and still saves and closes (it never blocks)', async () => {
+    // Two lines on the same circle and band, both reading round the top, their angles overlapping.
+    const colliding = withRings([ring({ id: 'a' }), ring({ id: 'b', centerAngle: 20, text: 'SECOND LINE' })]);
+    const p = props({ editingCanvas: colliding, canvases: [colliding], layout: ringLayout, onWarn: jest.fn() });
+    render(<CanvasEditorModal {...p} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(p.onClose).toHaveBeenCalled());
+    expect(p.onWarn).toHaveBeenCalledWith(expect.stringMatching(/run into each other/));
+    expect(p.setCanvases).toHaveBeenCalled();
+  });
+
+  it('says nothing for a top line and a bottom line that only stop next to each other', async () => {
+    const apart = withRings([
+      ring({ id: 'a', text: 'TOP' }),
+      ring({ id: 'b', text: 'BOTTOM', centerAngle: 180, reading: 'ccw', radius: 30 + (0.73 * 60 / 1000) * 100 }),
+    ]);
+    const p = props({ editingCanvas: apart, canvases: [apart], layout: ringLayout, onWarn: jest.fn() });
+    render(<CanvasEditorModal {...p} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(p.onClose).toHaveBeenCalled());
+    expect(p.onWarn).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for one ring, or for none', async () => {
+    const one = withRings([ring({})]);
+    const p = props({ editingCanvas: one, canvases: [one], layout: ringLayout, onWarn: jest.fn() });
+    render(<CanvasEditorModal {...p} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(p.onClose).toHaveBeenCalled());
+    expect(p.onWarn).not.toHaveBeenCalled();
+  });
+});
