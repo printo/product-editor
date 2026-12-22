@@ -123,7 +123,7 @@ export const GROUP_REFUSED_TEXT: Record<Exclude<GroupRefusal, 'other'>, string> 
  * for that reason, and so does a group that holds a text.
  */
 export function groupAlignments(overlays: readonly Overlay[], indices: readonly number[]): OverlayAlignment[] {
-  return indices.some(idx => overlays[idx]?.type === 'text')
+  return indices.some(idx => overlays[idx]?.type === 'text' || overlays[idx]?.type === 'arcText')
     ? ['center', 'middle']
     : ['left', 'center', 'right', 'top', 'middle', 'bottom'];
 }
