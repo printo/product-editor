@@ -96,6 +96,17 @@ def _convert_to_srgb(img: Image.Image) -> Image.Image:
 REDUCED_DECODE_MIN_PIXELS = 60_000_000
 
 
+def apply_exif_orientation(img: Image.Image) -> None:
+    """Turn `img` upright in place. Use this, never ImageOps.exif_transpose."""
+    img.getexif()  # parsed and cached before the raw copy is dropped
+    # exif_transpose re-serialises the raw EXIF, and Pillow cannot write back
+    # some camera tags it can read (a 0/0 rational raises ValueError). Nothing
+    # here keeps the metadata, so drop it rather than fail the photo.
+    for key in ("exif", "Raw profile type exif"):
+        img.info.pop(key, None)
+    ImageOps.exif_transpose(img, in_place=True)
+
+
 def open_source_rgba(path: str, fit_to: tuple[int, int] | None = None) -> Image.Image:
     """
     Open a customer source image the way every render path must:
@@ -120,7 +131,7 @@ def open_source_rgba(path: str, fit_to: tuple[int, int] | None = None) -> Image.
             src.draft(None, (side, side))
         # Match the browser's display orientation (frame.rotation from the
         # editor is relative to the displayed-upright pixels).
-        ImageOps.exif_transpose(src, in_place=True)
+        apply_exif_orientation(src)
         return _convert_to_srgb(src)
 
 
@@ -168,7 +179,7 @@ def open_source_preview(path: str, max_side: int) -> Image.Image:
         elif src.width * src.height > PREVIEW_MAX_DECODE_PIXELS:
             raise ValueError('image is too large to preview')
         has_alpha = src.mode in ('RGBA', 'LA', 'PA') or 'transparency' in src.info
-        ImageOps.exif_transpose(src, in_place=True)
+        apply_exif_orientation(src)
         src.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
         converted = _convert_to_srgb(src)
         return converted if has_alpha else converted.convert('RGB')

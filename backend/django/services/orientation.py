@@ -538,7 +538,8 @@ def detect_rotation(image_path: str, label: str = "") -> Optional[RotationSugges
 
     try:
         # PIL is already a backend dep; numpy comes with mediapipe.
-        from PIL import Image, ImageOps  # type: ignore
+        from PIL import Image  # type: ignore
+        from services.image_loader import apply_exif_orientation
     except ImportError:
         logger.info("[orientation] %s: declined — PIL import failed", tag)
         return None
@@ -549,7 +550,7 @@ def detect_rotation(image_path: str, label: str = "") -> Optional[RotationSugges
             # in the wild are EXIF=1 anyway, but cameras sometimes flag
             # orientation, and we want the model to see the same "display
             # upright" view the customer expects to see.
-            src = ImageOps.exif_transpose(src)
+            apply_exif_orientation(src)
             rgb = src.convert("RGB")
     except Exception as e:
         logger.warning("[orientation] %s: declined — failed to read image: %s", tag, e)
