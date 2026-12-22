@@ -84,7 +84,7 @@ def test_the_worker_does_not_retry_it():
     from api import tasks
 
     src = inspect.getsource(tasks)
-    own = src.index("except LayoutHasNoFrames")
+    own = src.index("except (LayoutHasNoFrames")
     general = src.index("except Exception as exc:\n        # Determine whether we have retries left.")
     assert own < general
     branch = src[own:src.index("except SoftTimeLimitExceeded")]

@@ -53,6 +53,7 @@ from typing import Optional
 
 from PIL import Image, ImageDraw, ImageOps
 
+from services import arc_text
 from services.google_fonts import FontUnavailable, get_overlay_font
 from services.image_loader import open_source_rgba
 from services.shape_catalog import UnsupportedPath, flatten_path, path_bbox, shape_def, shape_path
@@ -109,6 +110,8 @@ def render_overlays(
             otype = o.get("type")
             if otype == "text":
                 _draw_text(rgba, o, canvas_w_px, canvas_h_px, keep_alpha)
+            elif otype == arc_text.KIND:
+                _draw_arc_text(rgba, o, canvas_w_px, canvas_h_px, keep_alpha)
             elif otype == "shape":
                 _draw_shape(rgba, o, canvas_w_px, canvas_h_px, keep_alpha)
             elif otype == "image":
@@ -119,8 +122,14 @@ def render_overlays(
             # Not skippable: printing without the text, or in another font,
             # is a wrong print. The render task retries.
             raise
-        except Exception:  # noqa: BLE001 — one bad overlay shouldn't kill the render
+        except arc_text.ArcTextError:
+            raise  # a ring is never printed without, or as straight text
+        except Exception as exc:  # noqa: BLE001
+            if isinstance(o, dict) and o.get("type") == arc_text.KIND:
+                logger.exception("Curved text could not be drawn: %r", o)
+                raise arc_text.ArcTextError("Curved text could not be drawn.") from exc
             logger.exception("Failed to render overlay: %r", o)
+            continue
 
     if rgba is not canvas:
         # Flatten back to RGB. The caller then runs mask compositing on
@@ -326,6 +335,37 @@ def _draw_text(canvas: Image.Image, o: dict, cw: int, ch: int, keep_alpha: bool 
             strip_draw.text((round(dx - ox), round(dy - oy)), line, font=font, fill=color, anchor="ls")
     _composite_rotated(canvas, strip, (-ox, -oy), (x_f, y_f), rotation, keep_alpha)
     strip.close()
+
+
+def _draw_arc_text(canvas: Image.Image, o: dict, cw: int, ch: int, keep_alpha: bool = False) -> None:
+    """Render an `ArcTextOverlay`: each cluster on its own strip, turned about
+    the point on the circle where its advance midpoint sits (services/arc_text.py)."""
+    text = arc_text.ring_text(o)
+    if not text:
+        return
+    size = max(1, int(round(_cap(float(o.get("fontSize") or 14), cw, ch, _MAX_FONT_FACTOR))))
+    color = _parse_color(o.get("color") or "#000000")
+    placed = arc_text.clusters(arc_text.load_font(o.get("fontFamily")), text, size)
+    radius = float(o.get("radius") or 0) * cw / 100.0
+    if radius <= 0:
+        raise arc_text.ArcTextError("Curved text has no radius.")
+    spacing = float(o.get("letterSpacing") or 0.0) * size
+    centre = (float(o.get("x") or 0) * cw / 100.0, float(o.get("y") or 0) * ch / 100.0)
+    angles = arc_text.place([a for _, a in placed], radius, float(o.get("centerAngle") or 0.0),
+                            str(o.get("reading") or arc_text.CW), spacing)
+    font = get_overlay_font(o.get("fontFamily"), size, weight=400, shaped=False)
+    pad = max(4, size // 4)
+    strip_fill = (*color[:3], 0) if keep_alpha else (0, 0, 0, 0)
+    for (cluster, advance), (theta, turn) in zip(placed, angles):
+        if not cluster.strip():
+            continue
+        left, top, right, bottom = font.getbbox(cluster, anchor="ls")
+        ox, oy = math.floor(min(left, 0)) - pad, math.floor(top) - pad
+        strip = Image.new("RGBA", (math.ceil(max(right, advance)) - ox + pad, math.ceil(bottom) - oy + pad), strip_fill)
+        ImageDraw.Draw(strip).text((-ox, -oy), cluster, font=font, fill=color, anchor="ls")
+        pivot = (advance / 2.0 - ox, -oy)
+        _composite_rotated(canvas, strip, pivot, arc_text.point_on(centre, radius, theta), turn, keep_alpha)
+        strip.close()
 
 
 # ── Shape ───────────────────────────────────────────────────────────────────

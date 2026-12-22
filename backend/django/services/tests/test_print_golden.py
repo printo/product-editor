@@ -205,6 +205,21 @@ def _round_badge_with_bleed(work):
     return layout, [_photo(work, "a.png", (600, 600), 1)], {}
 
 
+def _a_ring_on_a_round_badge(work):
+    """A 48 mm round badge with a top and a bottom curved text sharing one band
+    (PRD D12): the print draws the ring each letter on its own place of the circle."""
+    layout = {"name": "badge_ring", "canvas": _canvas(52, 52),
+              "frames": [_area(2, 2, 48, 48, bleed_mm=2, radius_mm=24, canvas_mm=(52, 52))],
+              "printSheet": {"mode": "bleed"}}
+    ring = {"type": "arcText", "x": 50, "y": 50, "letterSpacing": 0.05, "fontSize": 14, "fontFamily": "Inter",
+            "color": "#ffffff"}
+    overlays = [[
+        {**ring, "text": "ACME STAMP CO", "radius": 33, "centerAngle": 0, "reading": "cw"},
+        {**ring, "text": "EST. 2026", "radius": 36, "centerAngle": 180, "reading": "ccw"},
+    ]]
+    return layout, [_photo(work, "a.png", (600, 600), 1)], {"overlays_per_canvas": overlays}
+
+
 def _rounded_photo_with_bleed_on_paper(work):
     """A 60 x 40 mm photo with a 6 mm corner and 3 mm bleed on a coloured paper
     mat: the hole in the mat and the bleed edge are rounded at corner + bleed,
@@ -291,6 +306,7 @@ CASES = {
     "two_print_areas_one_sheet": _two_print_areas_one_sheet,
     "round_badge": _round_badge,
     "round_badge_with_bleed": _round_badge_with_bleed,
+    "a_ring_on_a_round_badge": _a_ring_on_a_round_badge,
     "rounded_photo_with_bleed_on_paper": _rounded_photo_with_bleed_on_paper,
     "front_and_back": _front_and_back,
     "see_through_print": _see_through_print,
