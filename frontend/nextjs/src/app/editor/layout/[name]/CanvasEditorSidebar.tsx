@@ -2,7 +2,7 @@
 
 import { transparentBackground, wrapGuidesPx } from '@/lib/print-sheet';
 import React, { useEffect, useId, useState, useRef } from 'react';
-import { Minus, Plus, AlignLeft, AlignCenter, AlignRight, Trash2, Type, ImagePlus, Image, Sparkles, RotateCw, AlignCenterHorizontal, AlignCenterVertical, CheckCircle2, AlertTriangle, Layers, Palette } from 'lucide-react';
+import { Minus, Plus, AlignLeft, AlignCenter, AlignRight, Trash2, Type, ImagePlus, Image, Sparkles, RotateCw, AlignCenterHorizontal, AlignCenterVertical, CheckCircle2, AlertTriangle, Layers, Palette, Spline } from 'lucide-react';
 import { clsx } from 'clsx';
 import { ColorPicker } from '@/components/ColorPicker';
 import { Dropdown } from '@/components/ui/Dropdown';
@@ -19,10 +19,9 @@ import { useIsPhone } from '@/lib/use-is-phone';
 import { ownIconUrl } from '@/lib/icon-source';
 import { fetchLineArt } from '@/lib/line-art';
 import { DEFAULT_OVERLAY_FONT, fontOptionLabel, loadRingFonts, overlayFontFamily } from '@/lib/overlay-fonts';
-import { editRing, newRing, presetPatch, ringLetters, sideHasRoom, SIDE_FULL, type RingPatch } from '@/lib/arc-text-edit';
+import { editRing, newRing, positionPatch, ringLetters, sideHasRoom, SIDE_FULL, type RingPatch } from '@/lib/arc-text-edit';
 import { ringEditEnv } from '@/lib/arc-text-env';
-import type { CurvePreset } from '@/lib/arc-text-fit';
-import { CurvePanel, CurvePresets } from './CurvePanel';
+import { CurvePanel } from './CurvePanel';
 import type { CanvasItem, FitMode, Overlay, TextOverlay, ImageOverlay } from './types';
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -397,17 +396,20 @@ export function CanvasEditorSidebar({
   // While a ring's font loads (the one wait, so the ring is measured in the font it is drawn in) the
   // controls are locked: nothing from the sidebar can change the card in between.
   const [ringBusy, setRingBusy] = useState(false);
+  // Fetch the ring's font as the editor opens, so the first curved text does not wait for it.
+  const warmRingFamily = selectedFonts[0] || DEFAULT_OVERLAY_FONT;
+  useEffect(() => { if (curveEnabled) void loadRingFonts([{ fontFamily: warmRingFamily }]); }, [curveEnabled, warmRingFamily]);
   const afterRingFont = async (family: string, then: () => void) => {
     setRingBusy(true);
     try { await loadRingFonts([{ fontFamily: family }]); } finally { setRingBusy(false); }
     then();
   };
   // They act on the card as the control found it; the font wait above locks the controls meanwhile.
-  const addRing = (preset: CurvePreset, card: CanvasItem) => {
+  const addRing = (card: CanvasItem) => {
     if (!ringEnv) return;
     if (!sideHasRoom(lettersElsewhere(card))) { setRingRefused(SIDE_FULL); return; }
     pushUndo(card, true);
-    const ring = newRing(preset, selectedFonts[0] || DEFAULT_OVERLAY_FONT, randomId(), ringEnv);
+    const ring = newRing(selectedFonts[0] || DEFAULT_OVERLAY_FONT, randomId(), ringEnv);
     const updated: CanvasItem = { ...card, overlays: [...card.overlays, { type: 'arcText', ...ring }] };
     debouncedRender(updated);
     setRingRefused(null);
@@ -1028,7 +1030,8 @@ export function CanvasEditorSidebar({
                       if (patch.fontFamily) void afterRingFont(patch.fontFamily, () => editRingAt(oIdx, patch, editingCanvas));
                       else editRingAt(oIdx, patch, editingCanvas);
                     }}
-                    onPreset={preset => editRingAt(oIdx, presetPatch(preset, ring, ringEnv.canvas), editingCanvas)}
+                    onPosition={position => editRingAt(oIdx, positionPatch(position, ring, ringEnv.canvas), editingCanvas)}
+                    onShape={shape => editRingAt(oIdx, shape === 'arc' ? { shape, letterSpacing: 0 } : { shape }, editingCanvas)}
                     onDelete={() => deleteOverlay(oIdx)}
                     fonts={selectedFonts} fontLanguages={fontLanguages} loadGoogleFont={loadGoogleFont}
                   />
@@ -1183,7 +1186,8 @@ export function CanvasEditorSidebar({
                 );
               }
               return (
-                <div className="space-y-4">
+                <div className="space-y-2">
+                <div className="flex gap-2">
                 <button onClick={() => {
                   pushUndo(editingCanvas, true);
                   const newOverlay: Overlay = {
@@ -1196,16 +1200,20 @@ export function CanvasEditorSidebar({
                   const updated = { ...editingCanvas, overlays: [...editingCanvas.overlays, newOverlay] };
                   debouncedRender(updated);
                   setSelectedLayer({ type: 'text', index: updated.overlays.length - 1 });
-                }} className="w-full h-11 flex items-center justify-center gap-3 bg-indigo-600 text-white rounded-lg text-[11px] font-medium uppercase hover:bg-indigo-700 hover:shadow-lg transition-all motion-safe:active:scale-[0.98]">
-                  <Type className="w-4 h-4" /> Add New Text
+                }} className="flex-1 min-w-0 h-11 flex items-center justify-center gap-2 bg-indigo-600 text-white rounded-lg text-[11px] font-medium uppercase hover:bg-indigo-700 hover:shadow-lg transition-all motion-safe:active:scale-[0.98]">
+                  <Type className="w-4 h-4 shrink-0" /> {curveEnabled && ringEnv ? 'Add text' : 'Add New Text'}
                 </button>
                 {curveEnabled && ringEnv && (
-                  <CurvePresets busy={ringBusy} refused={ringRefused} onPick={preset => {
+                  <button type="button" disabled={ringBusy} onClick={() => {
                     // Measured in the print's font, so wait for it first.
                     const family = selectedFonts[0] || DEFAULT_OVERLAY_FONT;
-                    void afterRingFont(family, () => addRing(preset, editingCanvas));
-                  }} />
+                    void afterRingFont(family, () => addRing(editingCanvas));
+                  }} className={clsx('flex-1 min-w-0 h-11 flex items-center justify-center gap-2 bg-indigo-600 text-white rounded-lg text-[11px] font-medium uppercase hover:bg-indigo-700 hover:shadow-lg transition-all motion-safe:active:scale-[0.98]', ringBusy && 'opacity-60')}>
+                    <Spline className="w-4 h-4 shrink-0" /> Add curved text
+                  </button>
                 )}
+                </div>
+                {ringRefused && <p role="status" className="text-[11px] text-amber-700">{ringRefused}</p>}
                 </div>
               );
             })()}

@@ -1,5 +1,5 @@
 import {
-  editRing, newRing, ringFootprint, sideHasRoom, LATIN_ONLY, MAX_RING_CHARS, MAX_RING_LETTERS_PER_SIDE, NO_MORE_LETTERS, SIDE_FULL, type EditEnv,
+  editRing, newRing, positionOf, positionPatch, ringFootprint, sideHasRoom, LATIN_ONLY, MAX_RING_CHARS, MAX_RING_LETTERS_PER_SIDE, NO_MORE_LETTERS, SIDE_FULL, type EditEnv,
 } from '../arc-text-edit';
 import type { ArcTextOverlay } from '@/app/editor/layout/[name]/types';
 
@@ -108,17 +108,63 @@ describe('editing a ring', () => {
 });
 
 describe('a new ring', () => {
-  it('starts centred and inside the sheet for each preset, text in one line', () => {
-    for (const preset of ['top', 'bottom', 'full'] as const) {
-      const r = newRing(preset, 'Inter', 1, env);
-      expect(r).toMatchObject({ x: 50, y: 50, reading: preset === 'bottom' ? 'ccw' : 'cw' });
-      expect((r.radius / 100) * 1000 + 0.73 * r.fontSize).toBeLessThan(500);
-    }
+  it('starts along the top, centred and inside the sheet', () => {
+    const r = newRing('Inter', 1, env);
+    expect(r).toMatchObject({ x: 50, y: 50, reading: 'cw', centerAngle: 0 });
+    expect((r.radius / 100) * 1000 + 0.73 * r.fontSize).toBeLessThan(500);
   });
   it('its footprint is measured on the same circle', () => {
-    const r = newRing('top', 'Inter', 1, env);
+    const r = newRing('Inter', 1, env);
     const f = ringFootprint(r, env);
     expect(f.radiusPx).toBeCloseTo((r.radius / 100) * 1000, 6);
     expect(f.length).toBeCloseTo(env.unitLength(r) * r.fontSize, 6);
+  });
+});
+
+describe('Position and Shape', () => {
+  // The browser's real model: the letters' widths plus one gap between each pair (lib/arc-text.ts ringLength).
+  const env: EditEnv = {
+    canvas: { width: 1000, height: 1000, widthMm: 84.67 }, minPx: 37.5,
+    unitLength: o => { const n = [...o.text.trim()].length; return n * 0.55 + Math.max(0, n - 1) * o.letterSpacing; },
+  };
+  const base = () => newRing('Inter', 1, env);
+  it('reads a ring from its direction when it carries no position', () => {
+    expect(positionOf({ reading: 'cw' })).toBe('outside');
+    expect(positionOf({ reading: 'ccw' })).toBe('inside');
+    expect(positionOf({ reading: 'cw', position: 'middle' })).toBe('middle');
+  });
+  it('Inside faces the centre and moves to the bottom; the line stays where it was', () => {
+    const r = base();
+    const patch = positionPatch('inside', r, env.canvas);
+    expect(patch).toMatchObject({ reading: 'ccw', centerAngle: 180, position: 'inside', radius: r.radius });
+  });
+  it('Middle moves the letters in by half their height, and Outside puts them back', () => {
+    const r = base();
+    const middle = positionPatch('middle', r, env.canvas);
+    expect(middle.reading).toBe('cw');
+    expect(middle.centerAngle).toBeUndefined();
+    expect((r.radius - middle.radius!) / 100 * env.canvas.width).toBeCloseTo(0.73 * r.fontSize / 2, 0);
+    const back = positionPatch('outside', { ...r, ...middle } as typeof r, env.canvas);
+    expect(back.radius).toBeCloseTo(r.radius, 1);
+  });
+  it('Inside then Outside returns to the top', () => {
+    const r = base();
+    const inside = { ...r, ...positionPatch('inside', r, env.canvas) } as typeof r;
+    expect(positionPatch('outside', inside, env.canvas)).toMatchObject({ reading: 'cw', centerAngle: 0 });
+  });
+  it('Full circle spreads the letters to fill the circle without passing it', () => {
+    const r = editRing(base(), { shape: 'full' }, env).overlay;
+    const length = env.unitLength(r) * r.fontSize;
+    const circle = 2 * Math.PI * (r.radius / 100) * env.canvas.width;
+    expect(r.letterSpacing).toBeGreaterThan(0);
+    expect(length).toBeLessThanOrEqual(circle * 0.999);
+    expect(length + r.letterSpacing * r.fontSize).toBeGreaterThan(circle * 0.97);
+  });
+  it('keeps the circle filled when the text changes, and lets the spacing slider take over', () => {
+    const full = editRing(base(), { shape: 'full' }, env).overlay;
+    const longer = editRing(full, { text: 'A LONGER LINE' }, env).overlay;
+    expect(longer.shape).toBe('full');
+    expect(env.unitLength(longer) * longer.fontSize).toBeLessThanOrEqual(2 * Math.PI * (longer.radius / 100) * env.canvas.width * 0.999);
+    expect(editRing(full, { letterSpacing: 0.1 }, env).overlay).toMatchObject({ shape: 'arc', letterSpacing: 0.1 });
   });
 });

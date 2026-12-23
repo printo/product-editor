@@ -19,21 +19,11 @@ describe('9 pt per layout', () => {
 
 describe('where a new ring starts', () => {
   const canvas = { width: 600, height: 300 };
-  it('is fully inside a wide sheet, sized from the shorter side', () => {
-    const top = ringStart('top', canvas);
+  it('is along the top, fully inside a wide sheet, sized from the shorter side', () => {
+    const top = ringStart(canvas);
     const px = (top.radius / 100) * canvas.width;
     expect(px + 0.73 * top.fontSize).toBeLessThan(150);   // inside the half height
     expect(top).toMatchObject({ centerAngle: 0, reading: 'cw' });
-  });
-  it('puts the bottom arc one capital height further out, so both lines share a band', () => {
-    const top = ringStart('top', canvas);
-    const bottom = ringStart('bottom', canvas);
-    const gap = ((bottom.radius - top.radius) / 100) * canvas.width;
-    expect(gap).toBeCloseTo(0.73 * top.fontSize, 0);
-    expect(bottom).toMatchObject({ centerAngle: 180, reading: 'ccw' });
-  });
-  it('makes a full ring the same in the saved data as a top arc', () => {
-    expect(ringStart('full', canvas)).toEqual(ringStart('top', canvas));
   });
 });
 

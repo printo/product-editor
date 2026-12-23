@@ -104,6 +104,11 @@ export interface ArcTextOverlay {
   /** `cw` reads clockwise with tops outward (a top arc); `ccw` reads left to
    *  right along the bottom with tops towards the centre. */
   reading: 'cw' | 'ccw';
+  /** Where the letters sit against the circle line. Only the editor reads it (the print uses `radius` and
+   *  `reading`); absent means Outside for a `cw` ring and Inside for a `ccw` one. */
+  position?: 'outside' | 'middle' | 'inside';
+  /** `full` spreads the letters evenly round the whole circle. Only the editor reads it; absent means an arc. */
+  shape?: 'arc' | 'full';
   /** Fraction of the font size. */
   letterSpacing: number;
   /** Print pixels: the size actually used (after any shrink to fit). */

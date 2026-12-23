@@ -63,3 +63,32 @@ describe('Fabric\'s quiet selection calls', () => {
     expect(transformTarget(fc)).toBeNull();
   });
 });
+
+// ArcTextObject draws a solid hit band when Fabric asks what is under a click, found by comparing the
+// context it is given with the canvas's `pixelFindContext`. If a Fabric upgrade renames or stops using it,
+// a ring goes back to selecting only on the few pixels of its letters.
+describe('Fabric\'s pixel check for a click', () => {
+  it('renders the object onto the canvas\'s own pixelFindContext', () => {
+    const realGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = (() => new Proxy({}, {
+      get: (_t, k) => {
+        if (k === 'measureText') return () => ({ width: 0 });
+        if (k === 'getImageData') return () => ({ data: new Uint8ClampedArray(4096) });
+        return () => undefined;
+      },
+    })) as unknown as typeof realGetContext;
+    try {
+      const canvas = new Canvas(document.createElement('canvas'), { width: 100, height: 100 });
+      const rect = new Rect({ width: 10, height: 10, perPixelTargetFind: true });
+      canvas.add(rect);
+      const seen: unknown[] = [];
+      rect.render = ((ctx: unknown) => { seen.push(ctx); }) as typeof rect.render;
+      canvas.isTargetTransparent(rect, 5, 5);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toBe((canvas as unknown as { pixelFindContext: unknown }).pixelFindContext);
+      canvas.dispose();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = realGetContext;
+    }
+  });
+});
