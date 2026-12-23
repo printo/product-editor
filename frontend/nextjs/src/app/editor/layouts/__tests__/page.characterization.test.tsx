@@ -413,13 +413,17 @@ describe('edit', () => {
     await loadPage();
     const user = await openEdit('classic_4x6');
     await user.click(screen.getByRole('button', { name: 'Multi-Surface Product' }));
-    expect(screen.queryByRole('checkbox', { name: /One design per order/ })).toBeNull();
+    // Shown ticked and locked, so nobody wonders where it went.
+    const locked = screen.getByRole<HTMLInputElement>('checkbox', { name: /One design per order/ });
+    expect([locked.checked, locked.disabled]).toEqual([true, true]);
     expect(screen.getByText(/Add at least one more surface to save/)).toBeTruthy();
     await clickSave(user);
     await screen.findByText(/needs two or more surfaces/);
     expect(backend.saves()).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Single Canvas' }));
-    await user.click(screen.getByRole('checkbox', { name: /One design per order/ }));
+    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: /One design per order/ });
+    expect([box.checked, box.disabled]).toEqual([false, false]);
+    await user.click(box);
     const save = await saveEditor(user);
     expect(save.layout.type).toBeUndefined();
     expect(save.layout.singleDesign).toBe(true);

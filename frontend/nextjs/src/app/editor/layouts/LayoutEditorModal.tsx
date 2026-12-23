@@ -201,25 +201,24 @@ export function LayoutEditorModal({
                 </div>
 
                 {/* Whole-product rule, so it sits with the name and not under a side's settings.
-                    A product of several sides already takes one design. */}
-                {layoutType === 'single' && (
-                  <label className="flex items-start gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                      checked={!!singleDesign}
-                      onChange={e => setSingleDesign(e.target.checked)}
-                    />
-                    <span>
-                      <span className="block text-xs font-bold text-slate-700">One design per order</span>
-                      <span className="block text-[10px] text-slate-500">
-                        For badges, letterheads, packaging and other products printed with the same design on every piece.
-                        Customers add one design, whatever quantity they order. Leave it off for photo products, where
-                        each piece can have its own photo.
-                      </span>
+                    A multi-surface product always takes one design: shown ticked and locked, never saved. */}
+                <label className={`flex items-start gap-2 ${layoutType === 'product' ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                    checked={layoutType === 'product' || !!singleDesign}
+                    disabled={layoutType === 'product'}
+                    onChange={e => setSingleDesign(e.target.checked)}
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-slate-700">One design per order</span>
+                    <span className="block text-[10px] text-slate-500">
+                      {layoutType === 'product'
+                        ? 'Always on for multi-surface products: customers add one design, with its own photo on each surface, whatever quantity they order.'
+                        : 'For badges, letterheads, packaging and other products printed with the same design on every piece. Customers add one design, whatever quantity they order. Leave it off for photo products, where each piece can have its own photo.'}
                     </span>
-                  </label>
-                )}
+                  </span>
+                </label>
 
                 {/* Layout Type Toggle */}
                 <div>
