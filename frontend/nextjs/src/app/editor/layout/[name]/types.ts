@@ -84,8 +84,39 @@ export interface ImageOverlay {
   opacity: number;
 }
 
+/** Curved text: letters along a circle (docs/CURVED_TEXT_PRD.md 4.1). One
+ *  object per ring, never a field on a text, because a program that predates
+ *  the type would print an unknown field as straight text. Moved by x and y
+ *  alone: no rotation field (`centerAngle` is the turn), no width, no handles. */
+export interface ArcTextOverlay {
+  id: string | number;
+  /** Read by code that treats every overlay alike; a ring is never template decoration in release 1. */
+  templateId?: string;
+  templateEdited?: boolean;
+  text: string;
+  /** The circle's centre, percent of the canvas. */
+  x: number;
+  y: number;
+  /** Percent of the canvas WIDTH, to the letters' baseline. */
+  radius: number;
+  /** Degrees; 0 is the top, clockwise positive; where the middle of the text sits. */
+  centerAngle: number;
+  /** `cw` reads clockwise with tops outward (a top arc); `ccw` reads left to
+   *  right along the bottom with tops towards the centre. */
+  reading: 'cw' | 'ccw';
+  /** Fraction of the font size. */
+  letterSpacing: number;
+  /** Print pixels: the size actually used (after any shrink to fit). */
+  fontSize: number;
+  /** Print pixels: the size the customer chose. Absent means chosen = used. */
+  chosenFontSize?: number;
+  fontFamily: string;
+  color: string;
+}
+
 export type Overlay =
   | ({ type: 'text' } & TextOverlay)
+  | ({ type: 'arcText' } & ArcTextOverlay)
   | ({ type: 'shape' } & ShapeOverlay)
   | ({ type: 'image' } & ImageOverlay);
 

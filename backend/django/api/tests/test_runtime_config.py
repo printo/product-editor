@@ -34,5 +34,14 @@ class RuntimeConfigPhotoCopiesTest(TestCase):
     def test_the_answer_may_be_cached_briefly_and_is_public(self):
         self.assertIn('max-age=30', self._config()['Cache-Control'])
 
-    def test_only_the_two_flags_are_published(self):
-        self.assertEqual(set(self._config().json()), {'autoOrientationMode', 'serverPhotoCopies'})
+    def test_only_the_three_flags_are_published(self):
+        self.assertEqual(set(self._config().json()), {'autoOrientationMode', 'serverPhotoCopies', 'curvedText'})
+
+    def test_curved_text_follows_its_setting_and_is_off_by_default(self):
+        for mode in ('off', 'vector', 'all'):
+            with override_settings(CURVED_TEXT=mode):
+                self.assertEqual(self._config().json()['curvedText'], mode)
+        from django.conf import settings
+        with override_settings():
+            del settings.CURVED_TEXT
+            self.assertEqual(self._config().json()['curvedText'], 'off')

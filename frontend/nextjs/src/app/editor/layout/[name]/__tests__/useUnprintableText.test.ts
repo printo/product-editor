@@ -75,6 +75,21 @@ describe('useUnprintableText', () => {
     expect(result.current.removals).toBe(1);
   });
 
+  it('treats a curved text like a text: asks, takes the characters out of it and counts it', async () => {
+    ask.mockResolvedValue([[MAN_DANCING]]);
+    const ring = { type: 'arcText', id: 'r', text: `ACME ${MAN_DANCING} STAMP`, fontFamily: 'Pacifico', x: 50, y: 50, radius: 30,
+      centerAngle: 0, reading: 'cw', letterSpacing: 0, fontSize: 40, chosenFontSize: 40, color: '#000' } as Overlay;
+    const editing = card(ring);
+    const { result } = renderHook(() => useUnprintableText({ ...base, canvases: [card()], editingCanvas: editing }));
+    await settle();
+    expect(ask.mock.calls[0][2]).toEqual([{ text: MAN_DANCING, fontFamily: 'Pacifico' }]);
+    expect(setEditingCanvas).toHaveBeenCalled();
+    const cleaned = setEditingCanvas.mock.calls.at(-1)![0].overlays[0];
+    expect(cleaned).toMatchObject({ type: 'arcText' });
+    expect(cleaned.text).not.toContain(MAN_DANCING);
+    expect(result.current.removals).toBe(1);
+  });
+
   it('removes a character it already knows about straight away, without asking again', async () => {
     ask.mockResolvedValue([[MAN_DANCING]]);
     const { result, rerender } = renderHook((p: Props) => useUnprintableText(p), {

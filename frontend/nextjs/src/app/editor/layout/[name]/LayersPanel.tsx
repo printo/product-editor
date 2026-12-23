@@ -9,6 +9,7 @@ import { extraImageName, isLostLocalImage, mainPhotoName } from './editor-utils'
 export type LayerSelection =
   | { type: 'frame'; index: number }
   | { type: 'text'; index: number }
+  | { type: 'arcText'; index: number }
   | { type: 'shape'; index: number }
   | { type: 'image'; index: number }
   | { type: 'canvas'; index: number };
@@ -95,7 +96,7 @@ export function LayersPanel({
               >
                 <div className={clsx('shrink-0 flex items-center justify-center transition-all', 
                   isSelected ? 'text-indigo-600' : 'text-slate-500')}>
-                  {overlay.type === 'text' && <Type className="w-3 h-3" />}
+                  {(overlay.type === 'text' || overlay.type === 'arcText') && <Type className="w-3 h-3" />}
                   {overlay.type === 'shape' && <Hexagon className="w-3 h-3" />}
                   {overlay.type === 'image' && (lost
                     ? <AlertTriangle className="w-3 h-3 text-amber-600" />
@@ -104,7 +105,8 @@ export function LayersPanel({
 
                 <span className={clsx('text-[10px] font-bold truncate flex-1 uppercase tracking-tight', 
                   lost ? 'text-amber-700' : isSelected ? 'text-indigo-600' : 'text-slate-500')}>
-                  {overlay.type === 'text' ? (overlay.text.trim() || 'Text') : 
+                  {overlay.type === 'text' ? (overlay.text.trim() || 'Text') :
+                   overlay.type === 'arcText' ? (overlay.text.trim() || 'Curved text') :
                    overlay.type === 'shape' ? (overlay.shapeType.replace(/-/g, ' ')) : 
                    (extraImageName(overlays, oIdx) ?? overlay.label) || 'Icon'}
                   {lost && ' — missing'}

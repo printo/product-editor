@@ -278,7 +278,8 @@ class ConfigView(APIView):
             "Also `serverPhotoCopies` ('webkit' | 'all' | 'off'): which pages "
             "upload each photo to the server as it is added, so a browser "
             "that clears a frame's storage can show it again ('off' is the "
-            "kill switch)."
+            "kill switch). And `curvedText` ('off' | 'vector' | 'all'): who may "
+            "add curved text (it never controls printing)."
         ),
         responses={
             200: inline_serializer(
@@ -286,6 +287,7 @@ class ConfigView(APIView):
                 fields={
                     "autoOrientationMode": drf_serializers.CharField(),
                     "serverPhotoCopies": drf_serializers.ChoiceField(choices=["webkit", "all", "off"]),
+                    "curvedText": drf_serializers.ChoiceField(choices=["off", "vector", "all"]),
                 },
             )
         },
@@ -295,6 +297,7 @@ class ConfigView(APIView):
         response = Response({
             "autoOrientationMode": getattr(_s, "AUTO_ORIENTATION_MODE", "mediapipe"),
             "serverPhotoCopies": getattr(_s, "SERVER_PHOTO_COPIES", "webkit"),
+            "curvedText": getattr(_s, "CURVED_TEXT", "off"),
         })
         # Brief browser cache so the editor doesn't refetch every navigation;
         # operator restart of backend will still propagate within ~30 s.

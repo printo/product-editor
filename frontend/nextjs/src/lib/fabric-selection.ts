@@ -22,7 +22,7 @@ export function objectForLayer<T extends Marked>(objects: readonly T[], layer: L
   if (layer.type === 'frame') {
     return objects.find(o => o.__fabricEditor === 'frame' && o.__frameIdx === layer.index);
   }
-  if (layer.type === 'text' || layer.type === 'shape' || layer.type === 'image') {
+  if (layer.type === 'text' || layer.type === 'arcText' || layer.type === 'shape' || layer.type === 'image') {
     return objects.find(o => o.__overlayIdx === layer.index);
   }
   return undefined;

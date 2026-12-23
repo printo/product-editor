@@ -725,3 +725,69 @@ describe('several items selected together', () => {
     expect(groups.at(-1)).toEqual([]);
   });
 });
+
+describe('a ring (curved text)', () => {
+  const RING: Overlay = {
+    type: 'arcText', id: 'ring', text: 'ACME STAMP', x: 50, y: 50, radius: 30, centerAngle: 0, reading: 'cw',
+    letterSpacing: 0, fontSize: 40, fontFamily: 'Inter', color: '#000000',
+  };
+
+  // The test's canvas draws nothing, so Fabric's per-pixel hit test never finds a letter: switch it
+  // off here to press on the ring. (The hit test itself is checked in a real browser.)
+  const openWithRing = async (extra: Overlay[] = []) => {
+    const opened = await openEditor(card([RING, ...extra]));
+    const ring = opened.find('arcText') as FabricObject;
+    ring.perPixelTargetFind = false;
+    return { ...opened, ring };
+  };
+
+  it('is built as one object centred on its circle, with no handles', async () => {
+    const { ring } = await openWithRing();
+    expect([ring.left, ring.top]).toEqual([600, 900]);
+    expect(ring.__overlayIdx).toBe(0);
+    expect([ring.hasControls, ring.lockScalingX, ring.lockRotation]).toEqual([false, true, true]);
+  });
+
+  it('is moved, held still and let go: only x and y are saved, nothing else about it changes', async () => {
+    const { ring, onScreen, zoom, press, move, release } = await openWithRing();
+    const start = onScreen(600, 900);
+    await press(start);
+    await move(by(start, 60, 40));
+    await release(by(start, 60, 40));
+    const saved = reported.at(-1)!.overlays[0] as Extract<Overlay, { type: 'arcText' }>;
+    expect(saved.x).toBeCloseTo(((600 + 60 / zoom) / 1200) * 100, 1);
+    expect(saved.y).toBeCloseTo(((900 + 40 / zoom) / 1800) * 100, 1);
+    expect({ ...saved, x: RING.x, y: RING.y }).toEqual(RING);
+    expect(ring.left).toBeCloseTo((saved.x / 100) * 1200, 3);   // it sits where it was saved
+  });
+
+  it('a changed radius or text in the design is laid out again without a rebuild', async () => {
+    const { ring, find } = await openWithRing();
+    const before = (ring as unknown as { ringLayout: { radiusPx: number } }).ringLayout.radiusPx;
+    await act(async () => { saveCard(c => ({ ...c, overlays: [{ ...RING, radius: 15, text: 'HI' } as Overlay] })); });
+    await settle();
+    expect(find('arcText')).toBe(ring);   // the same object: updated in place, not rebuilt
+    expect((ring as unknown as { ringLayout: { radiusPx: number; letters: unknown[] } }).ringLayout.radiusPx).toBe(before / 2);
+    expect((ring as unknown as { ringLayout: { letters: unknown[] } }).ringLayout.letters).toHaveLength(2);
+  });
+
+  it('moves with the rest of a group, by the same distance (R4)', async () => {
+    const { onScreen, press, move, release, fc } = await openWithRing([BLUE_BOX]);
+    const box = fc.getObjects().find(o => o.__fabricEditor === 'shape') as FabricObject;
+    const ringAt = onScreen(600, 900);
+    await press(ringAt);
+    await release(ringAt);
+    const boxAt = onScreen(box.left + 120, box.top + 90);
+    await press(boxAt, { shift: true });
+    await release(boxAt, { shift: true });
+    expect(groups.at(-1)).toEqual(['ring', 'box2']);
+    const dragFrom = onScreen(600, 900);
+    await press(dragFrom);
+    await move(by(dragFrom, 40, 20));
+    await release(by(dragFrom, 40, 20));
+    const [movedRing, movedBox] = reported.at(-1)!.overlays;
+    expect(movedRing.x - RING.x).toBeCloseTo(movedBox.x - BLUE_BOX.x, 1);
+    expect(movedRing.y - RING.y).toBeCloseTo(movedBox.y - BLUE_BOX.y, 1);
+    expect(movedRing.x).not.toBe(RING.x);   // and it did move
+  });
+});

@@ -18,7 +18,11 @@ import { convertAndPartitionFiles, type ServerHeicConverter } from '@/lib/heic-c
 import { useIsPhone } from '@/lib/use-is-phone';
 import { ownIconUrl } from '@/lib/icon-source';
 import { fetchLineArt } from '@/lib/line-art';
-import { DEFAULT_OVERLAY_FONT, fontOptionLabel, overlayFontFamily } from '@/lib/overlay-fonts';
+import { DEFAULT_OVERLAY_FONT, fontOptionLabel, loadRingFonts, overlayFontFamily } from '@/lib/overlay-fonts';
+import { editRing, newRing, presetPatch, ringLetters, sideHasRoom, SIDE_FULL, type RingPatch } from '@/lib/arc-text-edit';
+import { ringEditEnv } from '@/lib/arc-text-env';
+import type { CurvePreset } from '@/lib/arc-text-fit';
+import { CurvePanel, CurvePresets } from './CurvePanel';
 import type { CanvasItem, FitMode, Overlay, TextOverlay, ImageOverlay } from './types';
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -64,6 +68,8 @@ export interface CanvasEditorSidebarProps {
   /** Unsupported characters were taken out of a text box while this editor
    *  was open; say so under the text box. */
   textRemoved?: boolean;
+  /** The Curve section is offered (lib/curved-text.ts: the setting, the product and the side). */
+  curveEnabled?: boolean;
   /** The page's API proxy and its auth headers, for the icon search. */
   apiBase?: string;
   getAuthHeaders?: () => Record<string, string>;
@@ -329,7 +335,7 @@ export function CanvasEditorSidebar({
   onUploadWarning,
   unprintableFor,
   textRemoved = false,
-  apiBase,
+  curveEnabled, apiBase,
   getAuthHeaders,
 }: CanvasEditorSidebarProps) {
 
@@ -341,7 +347,7 @@ export function CanvasEditorSidebar({
     return ov?.type === 'image' && ov.source === 'local';
   };
   const tabForSelection = (sel: LayerSelection): TabKey | null => {
-    if (sel.type === 'text') return 'text';
+    if (sel.type === 'text' || sel.type === 'arcText') return 'text';
     if (sel.type !== 'image') return null;
     return isAddedImage(sel) ? null : 'icon';
   };
@@ -377,6 +383,46 @@ export function CanvasEditorSidebar({
     latestCanvas.current = editingCanvas;
     return () => { latestCanvas.current = null; };
   });
+
+  // ── Curved text (docs/CURVED_TEXT_PRD.md): every change goes through editRing,
+  // so a ring is never saved at a size or radius the print would refuse.
+  const [ringRefused, setRingRefused] = useState<string | null>(null);
+  const baseRingEnv = ringEditEnv(layout?.canvas);
+  /** Curved letters on this side in rings other than `except` (the per-side cap is on all rings together). */
+  const lettersElsewhere = (card: CanvasItem, except = -1) =>
+    card.overlays.reduce((n, o, i) => (o.type === 'arcText' && i !== except ? n + ringLetters(o.text) : n), 0);
+  const ringEnv = baseRingEnv && editingCanvas
+    ? { ...baseRingEnv, lettersElsewhere: lettersElsewhere(editingCanvas, selectedLayer.type === 'arcText' ? selectedLayer.index : -1) }
+    : null;
+  // While a ring's font loads (the one wait, so the ring is measured in the font it is drawn in) the
+  // controls are locked: nothing from the sidebar can change the card in between.
+  const [ringBusy, setRingBusy] = useState(false);
+  const afterRingFont = async (family: string, then: () => void) => {
+    setRingBusy(true);
+    try { await loadRingFonts([{ fontFamily: family }]); } finally { setRingBusy(false); }
+    then();
+  };
+  // They act on the card as the control found it; the font wait above locks the controls meanwhile.
+  const addRing = (preset: CurvePreset, card: CanvasItem) => {
+    if (!ringEnv) return;
+    if (!sideHasRoom(lettersElsewhere(card))) { setRingRefused(SIDE_FULL); return; }
+    pushUndo(card, true);
+    const ring = newRing(preset, selectedFonts[0] || DEFAULT_OVERLAY_FONT, randomId(), ringEnv);
+    const updated: CanvasItem = { ...card, overlays: [...card.overlays, { type: 'arcText', ...ring }] };
+    debouncedRender(updated);
+    setRingRefused(null);
+    setSelectedLayer({ type: 'arcText', index: updated.overlays.length - 1 });
+  };
+  const editRingAt = (idx: number, patch: RingPatch, card: CanvasItem) => {
+    const current = card.overlays[idx];
+    if (!ringEnv || !current || current.type !== 'arcText') return;
+    const { type: _type, ...ring } = current;
+    const result = editRing(ring, patch, { ...ringEnv, lettersElsewhere: lettersElsewhere(card, idx) });
+    if (!result.accepted) { setRingRefused(result.reason ?? null); return; }
+    setRingRefused(result.notice ?? null);
+    pushUndo(card, true);
+    debouncedRender({ ...card, overlays: card.overlays.map((o, i) => (i === idx ? { type: 'arcText', ...result.overlay } : o)) });
+  };
   // Opens the icon search and brings it to the top of the sheet's own scroll
   // area. Not scrollIntoView: that also scrolled the sheet itself, which is
   // clipped, and the tabs went off the top with no way to bring them back.
@@ -391,6 +437,7 @@ export function CanvasEditorSidebar({
   };
   if (selectionKey !== lastSelectionKey) {
     setLastSelectionKey(selectionKey);
+    setRingRefused(null);
     const tab = tabForSelection(selectedLayer);
     if (tab) setActiveAddTab(tab);
     // The phone sheet follows a tap on the canvas, except from the Layers
@@ -968,6 +1015,25 @@ export function CanvasEditorSidebar({
 
             {/* ── Text tab ──────────────────────────────────────────────── */}
             {activeAddTab === 'text' && (() => {
+              if (selectedLayer.type === 'arcText' && ringEnv) {
+                const oIdx = selectedLayer.index;
+                const ring = editingCanvas.overlays[oIdx];
+                if (!ring || ring.type !== 'arcText') return null;
+                return (
+                  <CurvePanel
+                    overlay={ring} minPx={ringEnv.minPx} refused={ringRefused}
+                    busy={ringBusy}
+                    onEdit={patch => {
+                      // Measured in the font the ring will be drawn in, so wait for it first.
+                      if (patch.fontFamily) void afterRingFont(patch.fontFamily, () => editRingAt(oIdx, patch, editingCanvas));
+                      else editRingAt(oIdx, patch, editingCanvas);
+                    }}
+                    onPreset={preset => editRingAt(oIdx, presetPatch(preset, ring, ringEnv.canvas), editingCanvas)}
+                    onDelete={() => deleteOverlay(oIdx)}
+                    fonts={selectedFonts} fontLanguages={fontLanguages} loadGoogleFont={loadGoogleFont}
+                  />
+                );
+              }
               if (selectedLayer.type === 'text') {
                 const oIdx = selectedLayer.index;
                 const overlay = editingCanvas.overlays[oIdx];
@@ -1117,6 +1183,7 @@ export function CanvasEditorSidebar({
                 );
               }
               return (
+                <div className="space-y-4">
                 <button onClick={() => {
                   pushUndo(editingCanvas, true);
                   const newOverlay: Overlay = {
@@ -1132,6 +1199,14 @@ export function CanvasEditorSidebar({
                 }} className="w-full h-11 flex items-center justify-center gap-3 bg-indigo-600 text-white rounded-lg text-[11px] font-medium uppercase hover:bg-indigo-700 hover:shadow-lg transition-all motion-safe:active:scale-[0.98]">
                   <Type className="w-4 h-4" /> Add New Text
                 </button>
+                {curveEnabled && ringEnv && (
+                  <CurvePresets busy={ringBusy} refused={ringRefused} onPick={preset => {
+                    // Measured in the print's font, so wait for it first.
+                    const family = selectedFonts[0] || DEFAULT_OVERLAY_FONT;
+                    void afterRingFont(family, () => addRing(preset, editingCanvas));
+                  }} />
+                )}
+                </div>
               );
             })()}
 

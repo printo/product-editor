@@ -5,7 +5,8 @@ import { seeThroughPrintBoxPx, transparentBackground, wrapGuidesPx } from '@/lib
 import type { CanvasItem } from './types';
 import { createShapeFromOverlay, updateRelativeClipPath, changeDpiDataUrl } from '@/lib/fabric-utils';
 import { buildBleedWrap, buildFrameFill, fillStateFor } from './frame-fill';
-import { canvasText, loadOverlayFonts, overlayFontStack } from '@/lib/overlay-fonts';
+import { ArcTextObject } from '@/lib/arc-text-object';
+import { canvasText, loadOverlayFonts, loadRingFonts, overlayFontStack, ringFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
 import { ownIconUrl } from '@/lib/icon-source';
 import { makeCutAwayShade } from './frame-cut-shade';
@@ -494,6 +495,7 @@ export async function renderCanvas(
       // drawn: a canvas doesn't wait for fonts, and without the blank font
       // the thumbnail borrows glyphs the print doesn't have (overlayFontStack).
       await loadOverlayFonts(canvasItem.overlays.filter((o): o is Extract<CanvasItem['overlays'][number], { type: 'text' }> => o.type === 'text'));
+      await loadRingFonts(canvasItem.overlays.filter((o): o is Extract<CanvasItem['overlays'][number], { type: 'arcText' }> => o.type === 'arcText'));
       await document.fonts.ready;
     }
 
@@ -518,6 +520,14 @@ export async function renderCanvas(
             selectable: false, evented: false,
           });
           fabricCanvas.add(textObj);
+        } else if (o.type === 'arcText') {
+          if (!o.text.trim()) continue;
+          // Sizes in print px follow the thumbnail multiplier, as a text's do.
+          fabricCanvas.add(new ArcTextObject({
+            text: canvasText(o.text), x: o.x, y: o.y, radius: o.radius, centerAngle: o.centerAngle, reading: o.reading,
+            letterSpacing: o.letterSpacing, fontSize: o.fontSize * multiplier, color: o.color || '#000000',
+            fontStack: ringFontStack(o.fontFamily), canvasW, canvasH,
+          }, { selectable: false, evented: false }));
         } else if (o.type === 'shape') {
           // strokeWidth is print px; scale it with the canvas like everything else.
           const fabricObj = createShapeFromOverlay({ ...o, strokeWidth: o.strokeWidth * multiplier }, canvasW, canvasH, {
