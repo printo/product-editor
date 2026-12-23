@@ -1,40 +1,41 @@
 'use client';
 
-import React, { useId } from 'react';
-import { AlertTriangle, Minus, Plus, Trash2 } from 'lucide-react';
+import React, { useId, useState } from 'react';
+import { AlertTriangle, Minus, Plus, MoveHorizontal, Radius, RotateCw, Trash2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { ColorPicker } from '@/components/ColorPicker';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { MAX_LETTER_SPACING, MAX_RING_CHARS, MIN_LETTER_SPACING, positionOf, type RingPatch, type RingPosition, type RingShape } from '@/lib/arc-text-edit';
 import { belowMinimum } from '@/lib/arc-text-fit';
 import { fontOptionLabel, overlayFontFamily } from '@/lib/overlay-fonts';
+import { ArcIcon, FullCircleIcon, PositionIcon } from './CurveIcons';
 import type { ArcTextOverlay } from './types';
 
 const label = 'text-[11px] font-medium text-slate-500 uppercase';
-const choiceButton = 'flex-1 h-11 flex items-center justify-center rounded-lg border text-[11px] font-medium shadow-sm transition-all motion-safe:active:scale-[0.98]';
+const choiceButton = 'flex-1 h-10 flex items-center justify-center rounded-lg border shadow-sm transition-all motion-safe:active:scale-[0.98]';
 
-const SHAPES: Array<{ value: RingShape; label: string }> = [
-  { value: 'arc', label: 'Arc' },
-  { value: 'full', label: 'Full circle' },
+const SHAPES: Array<{ value: RingShape; label: string; icon: React.ReactNode }> = [
+  { value: 'arc', label: 'Arc', icon: <ArcIcon /> },
+  { value: 'full', label: 'Full circle', icon: <FullCircleIcon /> },
 ];
-const POSITIONS: Array<{ value: RingPosition; label: string }> = [
-  { value: 'outside', label: 'Outside' },
-  { value: 'middle', label: 'Middle' },
-  { value: 'inside', label: 'Inside' },
+const POSITIONS: Array<{ value: RingPosition; label: string; hint: string; icon: React.ReactNode }> = [
+  { value: 'outside', label: 'Outside', hint: 'Outside the circle line, letters facing out', icon: <PositionIcon where="outside" /> },
+  { value: 'middle', label: 'Middle', hint: 'The circle line through the middle of the letters', icon: <PositionIcon where="middle" /> },
+  { value: 'inside', label: 'Inside', hint: 'Inside the circle line, letters facing the centre (upright at the bottom)', icon: <PositionIcon where="inside" /> },
 ];
 
-/** One choice out of a few, as a row of buttons. */
-function Choice<T extends string>({ name, value, options, onChange }: {
-  name: string; value: T; options: Array<{ value: T; label: string }>; onChange: (v: T) => void;
+/** One choice out of a few, as a row of icon buttons (the name is the button's label and its tooltip). */
+function IconChoice<T extends string>({ name, value, options, onChange }: {
+  name: string; value: T; options: Array<{ value: T; label: string; hint?: string; icon: React.ReactNode }>; onChange: (v: T) => void;
 }) {
   return (
-    <div role="group" aria-label={name} className="flex gap-2">
+    <div role="group" aria-label={name} className="flex gap-1.5">
       {options.map(o => {
         const on = o.value === value;
         return (
-          <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(o.value)}
-            className={clsx(choiceButton, on ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:text-indigo-600')}>
-            {o.label}
+          <button key={o.value} type="button" aria-pressed={on} aria-label={o.label} title={o.hint ?? o.label} onClick={() => onChange(o.value)}
+            className={clsx(choiceButton, on ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-600')}>
+            {o.icon}
           </button>
         );
       })}
@@ -42,22 +43,23 @@ function Choice<T extends string>({ name, value, options, onChange }: {
   );
 }
 
-function SliderRow({ id, name, value, min, max, step, shown, onChange }: {
-  id: string; name: string; value: number; min: number; max: number; step: number; shown: string; onChange: (v: number) => void;
+/** A small number field with an icon and a unit, as a design tool shows one. (Not `components/ui/NumberField`: that one
+ *  stacks a label over the box and turns an empty box into 0, which would set the radius to 0.) While it is being typed in, what
+ *  was typed is shown even if the ring refuses it for the moment (a radius of 3 on the way to 36). */
+function NumberChip({ name, icon, value, unit, min, max, step, onChange }: {
+  name: string; icon: React.ReactNode; value: number; unit: string; min: number; max: number; step: number; onChange: (v: number) => void;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <label htmlFor={id} className={label}>{name}</label>
-        <span className="text-[11px] font-mono font-medium text-slate-600">{shown}</span>
-      </div>
-      <div className="relative h-6 flex items-center">
-        <div className="absolute inset-x-0 bg-slate-100 rounded-full h-1 my-auto" />
-        <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={shown}
-          onChange={e => onChange(Number(e.target.value))}
-          className="w-full relative z-10 appearance-none bg-transparent cursor-pointer accent-indigo-500" />
-      </div>
-    </div>
+    <label title={name} className="flex items-center gap-1.5 h-10 px-2 bg-white border border-slate-200 rounded-lg shadow-sm text-slate-500 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/10">
+      <span className="shrink-0" aria-hidden="true">{icon}</span>
+      <input type="number" aria-label={name} min={min} max={max} step={step} value={draft ?? String(value)}
+        onChange={e => { setDraft(e.target.value); const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) onChange(v); }}
+        onBlur={() => setDraft(null)}
+        onWheel={e => e.currentTarget.blur()}
+        className="flex-1 min-w-0 w-full text-base md:text-[11px] font-mono font-medium text-slate-700 bg-transparent border-none outline-none p-0 text-center" />
+      <span className="shrink-0 text-[11px] text-slate-400" aria-hidden="true">{unit}</span>
+    </label>
   );
 }
 
@@ -145,22 +147,27 @@ export function CurvePanel({ overlay, minPx, refused, busy = false, onEdit, onPo
         </p>
       )}
 
-      <div className="pt-3 border-t border-slate-100 space-y-4">
-        <div className="space-y-2">
-          <span className={label}>Shape</span>
-          <Choice name="Shape" value={overlay.shape ?? 'arc'} options={SHAPES} onChange={onShape} />
+      <div className="pt-3 border-t border-slate-100 space-y-3">
+        <div className="grid grid-cols-[2fr_3fr] gap-3">
+          <div className="space-y-1.5">
+            <span className={label}>Shape</span>
+            <IconChoice name="Shape" value={overlay.shape ?? 'arc'} options={SHAPES} onChange={onShape} />
+          </div>
+          <div className="space-y-1.5">
+            <span className={label}>Position</span>
+            <IconChoice name="Position" value={positionOf(overlay)} options={POSITIONS} onChange={onPosition} />
+          </div>
         </div>
-        <div className="space-y-2">
-          <span className={label}>Position</span>
-          <Choice name="Position" value={positionOf(overlay)} options={POSITIONS} onChange={onPosition} />
-          <p className="text-[11px] text-slate-500">Inside turns the letters to face the centre, so text at the bottom reads upright.</p>
+        <p className="text-[11px] text-slate-500">Inside faces the letters to the centre, so text at the bottom reads upright.</p>
+        <div className="grid grid-cols-3 gap-2">
+          <NumberChip name="Radius" icon={<Radius className="w-4 h-4" />} value={overlay.radius} unit="%" min={1} max={300} step={0.5}
+            onChange={radius => onEdit({ radius })} />
+          <NumberChip name="Letter spacing" icon={<MoveHorizontal className="w-4 h-4" />} value={Math.round(overlay.letterSpacing * 100)} unit="%"
+            min={MIN_LETTER_SPACING * 100} max={MAX_LETTER_SPACING * 100} step={1}
+            onChange={percent => onEdit({ letterSpacing: percent / 100 })} />
+          <NumberChip name="Position on ring" icon={<RotateCw className="w-4 h-4" />} value={shownAngle} unit="°" min={-180} max={180} step={1}
+            onChange={centerAngle => onEdit({ centerAngle })} />
         </div>
-        <SliderRow id={`${id}-radius`} name="Radius" min={5} max={150} step={0.5} value={Math.min(150, Math.max(5, overlay.radius))}
-          shown={`${overlay.radius}%`} onChange={radius => onEdit({ radius })} />
-        <SliderRow id={`${id}-spacing`} name="Letter spacing" min={MIN_LETTER_SPACING} max={1} step={0.01} value={overlay.letterSpacing}
-          shown={`${Math.round(overlay.letterSpacing * 100)}%`} onChange={letterSpacing => onEdit({ letterSpacing: Math.min(MAX_LETTER_SPACING, letterSpacing) })} />
-        <SliderRow id={`${id}-angle`} name="Position on ring" min={-180} max={180} step={1} value={shownAngle}
-          shown={`${shownAngle}°`} onChange={centerAngle => onEdit({ centerAngle })} />
       </div>
     </fieldset>
   );

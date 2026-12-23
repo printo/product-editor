@@ -588,6 +588,26 @@ describe('CanvasEditorSidebar — curved text (the Curve section)', () => {
     expect((lastRendered(props).overlays[0] as Extract<Overlay, { type: 'arcText' }>)).toMatchObject({ shape: 'arc', letterSpacing: 0 });
   });
 
+  it('the radius, spacing and position fields change the ring in their own units', async () => {
+    const props = setup([ring()], { type: 'arcText', index: 0 }, canvasWith([ring()]), { layout, curveEnabled: true });
+    fireEvent.change(screen.getByLabelText('Radius'), { target: { value: '33' } });
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    expect(lastRendered(props).overlays[0]).toMatchObject({ radius: 33 });
+    fireEvent.change(screen.getByLabelText('Letter spacing'), { target: { value: '25' } });
+    expect(lastRendered(props).overlays[0]).toMatchObject({ letterSpacing: 0.25 });
+    fireEvent.change(screen.getByLabelText('Position on ring'), { target: { value: '-90' } });
+    expect(lastRendered(props).overlays[0]).toMatchObject({ centerAngle: -90 });
+  });
+
+  it('shows what is being typed in a field even while the ring refuses it for the moment', () => {
+    setup([ring()], { type: 'arcText', index: 0 }, canvasWith([ring()]), { layout, curveEnabled: true });
+    const radius = screen.getByLabelText('Radius') as HTMLInputElement;
+    fireEvent.change(radius, { target: { value: '' } });
+    expect(radius.value).toBe('');
+    fireEvent.change(radius, { target: { value: '2' } });
+    expect(radius.value).toBe('2');
+  });
+
   it('leaves Indian-script letters out of a ring and says why, since the print takes English letters only', async () => {
     const props = setup([ring()], { type: 'arcText', index: 0 }, canvasWith([ring()]), { layout, curveEnabled: true });
     fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'ACME \u0928\u092E\u0938\u094D\u0924\u0947' } });

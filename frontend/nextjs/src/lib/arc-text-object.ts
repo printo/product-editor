@@ -10,8 +10,10 @@
 //
 // The object's origin is the circle's centre and its box is the whole circle
 // plus a margin for the letters, so nothing is clipped by the object cache and
-// nothing outside the box can be missed. A click selects only on a letter
-// (perPixelTargetFind): the box itself is a large square.
+// nothing outside the box can be missed. A click is judged on a pixel check (Fabric
+// draws the object on a scratch surface); there the ring draws a solid band a little
+// wider than its letters (hitBand), so a finger or a click between letters finds it.
+// The ring is not cached: a cached picture would hold the letters, not the band.
 
 import { FabricObject, type FabricObjectProps } from 'fabric';
 import { CAP_HEIGHT } from './arc-text-fit';
@@ -28,8 +30,14 @@ export interface ArcDrawing extends ArcSpec {
 /** The selection line and dots (indigo-500, the editor's accent). */
 const SELECTION_COLOUR = '#6366f1';
 
-/** How far past the circle the letters may reach, in font sizes. */
-const REACH = 1.4;
+/** How far past the letters a click still counts, in font sizes, and never less than this many canvas px
+ *  (a finger is much wider than a letter's stroke). */
+const HIT_MARGIN = 0.4;
+const HIT_MARGIN_MIN_PX = 30;
+
+/** How far past the circle the object's box reaches, in font sizes. Fabric only runs its pixel check inside the box, so
+ *  the hit band (letters plus margin) must fit in it: see hitBand. */
+const REACH = 4;
 
 let measuringContext: CanvasRenderingContext2D | null = null;
 function measurer(): CanvasRenderingContext2D | null {
@@ -64,7 +72,7 @@ export class ArcTextObject extends FabricObject {
 
   constructor(drawing: ArcDrawing, options: Partial<FabricObjectProps> = {}) {
     super({
-      originX: 'center', originY: 'center', objectCaching: true, perPixelTargetFind: true,
+      originX: 'center', originY: 'center', objectCaching: false, perPixelTargetFind: true,
       // The box is the whole circle's square, which runs past the sheet, so its border is not drawn: drawBorders
       // below draws an outline along the letters instead (on the editing layer only, never in an export).
       hasControls: false, hasBorders: true, lockScalingX: true, lockScalingY: true, lockRotation: true,
@@ -91,6 +99,32 @@ export class ArcTextObject extends FabricObject {
     });
     this.setCoords();
     this.dirty = true;
+  }
+
+  /**
+   * The band a click counts on (object units): the middle of the letters' band, its width, and the angles
+   * (radians, canvas axes) it runs between. Wider than the letters by a margin all round and longer than the text
+   * by the same, because a letter's stroke is a few pixels wide and a finger is not: a click beside a letter or
+   * between two letters found nothing. `zoom` is the canvas zoom, so the margin is never under HIT_MARGIN_MIN_PX
+   * of screen.
+   */
+  hitBand(zoom: number): { radius: number; width: number; start: number; end: number; full: boolean; anticlockwise: boolean } {
+    const { cx, cy, radiusPx, length, letters } = this.ringLayout;
+    const { fontSize, reading } = this.drawing;
+    const cap = CAP_HEIGHT * fontSize;
+    const margin = Math.min(Math.max(HIT_MARGIN * fontSize, HIT_MARGIN_MIN_PX / Math.max(zoom, 0.05)), REACH * fontSize - cap - 1);
+    const radius = radiusPx + (reading === 'cw' ? 1 : -1) * 0.5 * cap;
+    const pad = (margin + fontSize * 0.6) / radiusPx;                      // past the middle of the end letters
+    const full = length / radiusPx + 2 * pad >= 2 * Math.PI;
+    const first = letters.length ? Math.atan2(letters[0].y - cy, letters[0].x - cx) : 0;
+    const last = letters.length ? Math.atan2(letters[letters.length - 1].y - cy, letters[letters.length - 1].x - cx) : 0;
+    const direction = reading === 'cw' ? 1 : -1;
+    return { radius, width: cap + 2 * margin, start: first - direction * pad, end: last + direction * pad, full, anticlockwise: reading === 'ccw' };
+  }
+
+  /** Whether `ctx` is the canvas's scratch surface for working out what is under a click. */
+  private isHitTest(ctx: CanvasRenderingContext2D): boolean {
+    return (this.canvas as { pixelFindContext?: CanvasRenderingContext2D } | undefined)?.pixelFindContext === ctx;
   }
 
   /** The selection: a dashed line along the middle of the letters with a dot at each end. */
@@ -124,7 +158,22 @@ export class ArcTextObject extends FabricObject {
     ctx.restore();
   }
 
+  /** What Fabric reads to see whether a click is on the object: a solid band, not the letters. */
+  private drawHitBand(ctx: CanvasRenderingContext2D): void {
+    const band = this.hitBand(this.canvas?.getZoom() ?? 1);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = band.width;
+    ctx.beginPath();
+    if (band.full) ctx.arc(0, 0, band.radius, 0, 2 * Math.PI);
+    else ctx.arc(0, 0, band.radius, band.start, band.end, band.anticlockwise);
+    ctx.stroke();
+  }
+
   override _render(ctx: CanvasRenderingContext2D): void {
+    if (this.isHitTest(ctx)) {
+      if (this.ringLayout.letters.length) this.drawHitBand(ctx);
+      return;
+    }
     const { fontSize, fontStack, color } = this.drawing;
     const { cx, cy, letters } = this.ringLayout;
     ctx.font = `${fontSize}px ${fontStack}`;
