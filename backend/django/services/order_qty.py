@@ -130,6 +130,36 @@ def is_qty_enforceable(layout: Optional[Mapping[str, Any]]) -> bool:
     return layout_surface_count(layout) <= 1
 
 
+def is_single_design(layout: Optional[Mapping[str, Any]]) -> bool:
+    """
+    Does this product take ONE design however many are ordered (badges,
+    letterheads)? Ops tick it per layout (`singleDesign`). It replaces the
+    quantity rule, so it means something only where that rule applies: products
+    of several sides, calendars and books already take one design each.
+    """
+    return is_qty_enforceable(layout) and layout.get('singleDesign') is True
+
+
+def single_design_violation(
+    canvases: Optional[Iterable[Mapping[str, Any]]],
+    layout: Optional[Mapping[str, Any]],
+) -> Optional[str]:
+    """
+    The 400 detail for more than one design on such a product, else `None`.
+
+    Frames are counted as well as cards, blank ones included: the engine prints
+    a file for every `print areas` frames, however they are split into cards.
+    """
+    if not is_single_design(layout):
+        return None
+    side = (layout.get('surfaces') or [layout])[0] if layout.get('type') == 'product' else layout
+    areas = len(side.get('frames') or []) or 1
+    cards = [c for c in canvases or [] if isinstance(c, Mapping)]
+    if len(cards) <= 1 and sum(len(c.get('frames') or []) for c in cards) <= areas:
+        return None
+    return 'This product takes one design per order. Remove the extra designs or photos and submit again.'
+
+
 def count_placed_photos(canvases: Optional[Iterable[Mapping[str, Any]]]) -> int:
     """
     Photos the submission actually places, counted the way the browser counts

@@ -286,6 +286,26 @@ describe('editor page — embed mode', () => {
     expect(screen.queryByRole('alertdialog', { name: 'More images than ordered' })).toBeNull();
   });
 
+  it.each([
+    ['a plain layout', (l: Record<string, unknown>) => l],
+    ['a product with a single side', (l: Record<string, unknown>) => ({
+      ...l, type: 'product', canvas: undefined, frames: undefined,
+      surfaces: [{ key: 'front', label: 'Front', canvas: l.canvas, frames: l.frames }],
+    })],
+  ])('one design per order on %s: one photo for any quantity, no shortfall warning', async (_shape, shape) => {
+    backend.layout = { ...shape(backend.layout), singleDesign: true };
+    backend.editorInit = { order_id: ORDER_ID, qty: 5 };
+    renderEditor();
+    await waitFor(() => expect(backend.callsTo('editor/init')).toHaveLength(1));
+    await waitFor(() => photoInput());
+    await addPhotos(['a.jpg', 'b.jpg', 'c.jpg']);
+    const dialog = await screen.findByRole('alertdialog', { name: 'One design per order' });
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: /Keep first 1/i }));
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(screen.queryByTestId('qty-under-banner')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled();
+  });
+
   it('under the ordered quantity: warns with the counts but still allows submitting', async () => {
     backend.editorInit = { order_id: ORDER_ID, qty: 3 };
     await openEditorWithPhotos(['a.jpg']);

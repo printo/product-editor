@@ -90,6 +90,13 @@ describe('buildLayoutFormData', () => {
     expect(layout.type).toBeUndefined();
   });
 
+  it('sends the one-design setting only once a layout has it or ops tick it', () => {
+    const saved = (s: LayoutFormState) => JSON.parse(buildLayoutFormData(s).get('layout') as string);
+    expect(saved(BASE)).not.toHaveProperty('singleDesign');
+    expect(saved({ ...BASE, singleDesign: true }).singleDesign).toBe(true);
+    expect(saved({ ...BASE, singleDesign: false }).singleDesign).toBe(false);
+  });
+
   it('single canvas with a new frame picture: the file goes first, as frame_mask', () => {
     const fd = buildLayoutFormData({ ...BASE, frameMask: { url: 'https://cdn/x.png', file: new File(['p'], 'wood.png') } });
     expect(entries(fd).map(([k, v]) => (k === 'layout' ? k : `${k}=${v}`))).toEqual(['frame_mask=file:wood.png', 'name=classic_4x6', 'display_name=Classic 4x6', 'layout']);

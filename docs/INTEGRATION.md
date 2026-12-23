@@ -72,8 +72,8 @@ wasn't, and `orientation` is the orientation of the file we printed, and `blocke
 
 **`qty_summary` — what the customer actually sent for print.** Present when the
 embed session was created with `qty` on a single-surface product, and on **every
-calendar** order; **`null`** otherwise (no qty sent, two-sided products, books),
-so guard for null.
+calendar** order; **`null`** otherwise (no qty sent, two-sided products, books,
+and products our ops team has marked as one design per order), so guard for null.
 
 **Calendars are measured against their own pages, not your `qty`.** For a
 calendar, `qty` is how many calendars were bought and says nothing about photos,
@@ -615,6 +615,12 @@ that is still the only guarantee, and it always will be.
 Applies to **single-surface products only** (photo prints, magnets, coasters).
 Two-sided products, calendars and books have a surface count fixed by the
 layout, which `qty` does not describe — it is ignored there.
+
+**One design per order.** For products printed with the same design on every
+piece (badges, letterheads, packaging), our ops team marks the layout and the
+editor accepts one design whatever `qty` you send. You change nothing: keep
+sending the real quantity. One print file comes back and `qty_summary` is
+`null`; the number of copies is the quantity on your own order.
 
 > **Migrating from the URL parameter.** `?qty=N` on the iframe URL still works
 > as a fallback, so nothing breaks if you have not moved yet: the editor uses

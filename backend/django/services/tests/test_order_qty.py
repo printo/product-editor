@@ -33,10 +33,12 @@ from services.order_qty import (
     InvalidOrderQty,
     count_placed_photos,
     is_qty_enforceable,
+    is_single_design,
     layout_surface_count,
     parse_order_qty,
     qty_summary,
     qty_violation,
+    single_design_violation,
 )
 
 SINGLE = {'canvas': {'width': 1200, 'height': 1800}, 'frames': [{}]}
@@ -330,6 +332,35 @@ def test_the_session_qty_rule_still_exempts_calendars():
     # (calendars bought) must never cap or summarise them.
     assert qty_violation(20, 1, CALENDAR_12) is None
     assert qty_summary(4, 1, CALENDAR_12, True) is None
+
+
+def test_one_design_products_take_one_card():
+    one = {**SINGLE, 'singleDesign': True}
+    three = {**one, 'frames': [{}, {}, {}]}
+    assert single_design_violation(_canvases(1), one) is None
+    assert single_design_violation(_canvases(3), three) is None
+    assert 'one design' in single_design_violation(_canvases(1, 1), one)
+    assert single_design_violation(_canvases(1, 1), SINGLE) is None
+
+
+def test_one_card_cannot_carry_more_frames_than_the_layout_has_print_areas():
+    # The engine prints a file per print-area count of frames, blanks included.
+    one = {**SINGLE, 'singleDesign': True}
+    one_side = {'type': 'product', 'singleDesign': True, 'surfaces': [{'key': 'front', 'frames': [{}, {}]}]}
+    assert 'one design' in single_design_violation(_canvases(5), one)
+    assert 'one design' in single_design_violation(_canvases(1, blanks=1), one)
+    assert single_design_violation(_canvases(2), one_side) is None
+    assert 'one design' in single_design_violation(_canvases(3), one_side)
+
+
+def test_one_design_is_ignored_where_the_layout_already_fixes_the_count():
+    for layout in (MULTI, CALENDAR, BOOK):
+        flagged = {**layout, 'singleDesign': True}
+        assert not is_single_design(flagged)
+        assert single_design_violation(_canvases(1, 1), flagged) is None
+    assert not is_single_design(None)
+    assert not is_single_design({**SINGLE, 'singleDesign': 'yes'})
+
 
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]

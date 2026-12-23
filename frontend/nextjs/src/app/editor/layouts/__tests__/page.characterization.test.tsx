@@ -409,6 +409,23 @@ describe('edit', () => {
     expect(withoutFrameIds(save.layout)).toMatchSnapshot();
   });
 
+  it('a multi-surface product with one surface is refused; as a Single Canvas it saves, one design per order included', async () => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    await user.click(screen.getByRole('button', { name: 'Multi-Surface Product' }));
+    expect(screen.queryByRole('checkbox', { name: /One design per order/ })).toBeNull();
+    expect(screen.getByText(/Add at least one more surface to save/)).toBeTruthy();
+    await clickSave(user);
+    await screen.findByText(/needs two or more surfaces/);
+    expect(backend.saves()).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Single Canvas' }));
+    await user.click(screen.getByRole('checkbox', { name: /One design per order/ }));
+    const save = await saveEditor(user);
+    expect(save.layout.type).toBeUndefined();
+    expect(save.layout.singleDesign).toBe(true);
+    expect(save.layout.frames).toHaveLength(2);
+  });
+
   it('a side added and renamed is saved with a key made from its label, and its new frame picture under frame_mask_<key>', async () => {
     await loadPage();
     const user = await openEdit('mug_wrap');

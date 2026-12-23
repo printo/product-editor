@@ -14,7 +14,9 @@ from services.storage import get_storage
 from services.layout_frames import SUBMIT_REFUSED, surfaces_without_frames
 from services.layout_orientation import apply_orientation
 from services.print_sheet import any_transparent_background
-from services.order_qty import calendar_qty_summary, count_placed_photos, qty_summary, qty_violation
+from services.order_qty import (
+    calendar_qty_summary, count_placed_photos, is_single_design, qty_summary, qty_violation, single_design_violation,
+)
 from services.restore_manifest import normalise_restore_payload
 from services.arc_text import refuse_rings
 from services.vector_print import check_overlays, inks_something, is_vector_layout
@@ -760,6 +762,17 @@ class EditorRenderView(APIView):
         ring_refusal = refuse_rings(canvases_payload, layout_def)
         if ring_refusal:
             return Response({'detail': ring_refusal}, status=status.HTTP_400_BAD_REQUEST)
+        # A one-design product ignores the quantity: it is how many copies to
+        # make of the one design, so there is no shortfall to report either.
+        if is_single_design(layout_def):
+            order_qty = None
+            extra = single_design_violation(canvases_payload, layout_def)
+            if extra:
+                logger.warning(
+                    "EditorRenderView: rejected %d designs on one-design layout=%s order_id=%s",
+                    len(canvases_payload), layout_name, order_id,
+                )
+                return Response({'detail': extra}, status=status.HTTP_400_BAD_REQUEST)
         order_qty_summary = calendar_qty_summary(
             placed, layout_def, request.data.get('qty_shortfall_acknowledged'),
         )
