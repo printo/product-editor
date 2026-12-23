@@ -11,6 +11,7 @@ from rest_framework import status
 from drf_spectacular.utils import extend_schema, OpenApiResponse, inline_serializer
 from drf_spectacular.types import OpenApiTypes
 from rest_framework import serializers as drf_serializers
+from services.order_qty import is_single_design
 from services.print_sheet import (
     ARTWORK_MASK, FRAME_MASK, normalize_mask_slots, uses_single_mask,
     validate_print_sheet, with_legacy_mask_fields,
@@ -436,6 +437,11 @@ class LayoutManagementView(APIView):
                 layout_data['vectorOutput'] = previous.get('vectorOutput')
             if layout_data.get('vectorOutput') is not True or product_type in ('calendar', 'book'):
                 layout_data.pop('vectorOutput', None)
+            # One design per order (services/order_qty.py), kept the same way.
+            if layout_data.get('singleDesign') is None and isinstance(previous, dict):
+                layout_data['singleDesign'] = previous.get('singleDesign')
+            if not is_single_design(layout_data):
+                layout_data.pop('singleDesign', None)
             lookup = tag_lookup()
             if previous_keys is None and isinstance(previous, dict) and isinstance(previous.get('tags'), list):
                 previous_keys = [lookup['key_by_name'][n.lower()] for n in previous['tags']

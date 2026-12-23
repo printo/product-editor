@@ -479,8 +479,13 @@ export function useCardActions({
         }
 
         const nextFiles = [...files];
+        // A one-design product has one card, so a drop fills it and adds no more.
+        const dropped = layout?.singleDesign ? okFiles.slice(0, frameCount) : okFiles;
+        if (dropped.length < okFiles.length) {
+          setNotice?.(`This product takes one design per order, so only the first ${dropped.length === 1 ? 'photo was' : `${dropped.length} photos were`} used.`);
+        }
         // Replace/Insert files starting at the target index
-        nextFiles.splice(fileIdx, okFiles.length, ...okFiles);
+        nextFiles.splice(fileIdx, dropped.length, ...dropped);
         setFiles(nextFiles);
       }
     } else {

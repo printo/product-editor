@@ -139,6 +139,13 @@ describe('OverQuantityDialog', () => {
     render(<OverQuantityDialog orderQty={1} selectedCount={2} onDecide={jest.fn()} />);
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Your order is for 1 image but you selected 2.');
   });
+
+  it('explains a one-design product instead of naming the order quantity', () => {
+    render(<OverQuantityDialog oneDesign orderQty={1} selectedCount={3} onDecide={jest.fn()} />);
+    const dialog = screen.getByRole('alertdialog', { name: 'One design per order' });
+    expect(dialog).toHaveTextContent('It takes 1 image but you selected 3.');
+    expect(dialog).not.toHaveTextContent('Your order is for');
+  });
 });
 
 describe('TruncatedImagesDialog', () => {

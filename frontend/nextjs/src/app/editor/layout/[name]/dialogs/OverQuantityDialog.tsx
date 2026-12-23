@@ -8,14 +8,19 @@ import { useModalA11y } from '@/lib/use-modal-a11y';
  *  again. A hard cap, so there is no proceed-with-all choice — see "Order
  *  quantity" in CLAUDE.md. Also asked, with `room`, when Add Photos on a
  *  product of separate sides (a set of magnets) is given more photos than
- *  there are empty spaces left; `orderQty` is then how many spaces are free. */
-export function OverQuantityDialog({ orderQty, selectedCount, onDecide, room = false }: {
+ *  there are empty spaces left; `orderQty` is then how many spaces are free.
+ *  With `oneDesign` the product takes one design whatever the quantity, and
+ *  `orderQty` is how many images that design holds. */
+export function OverQuantityDialog({ orderQty, selectedCount, onDecide, room = false, oneDesign = false }: {
   orderQty: number;
   selectedCount: number;
   onDecide: (keepFirst: boolean) => void;
   room?: boolean;
+  oneDesign?: boolean;
 }) {
-  const title = room ? 'More photos than spaces' : 'More images than ordered';
+  let title = 'More images than ordered';
+  if (room) title = 'More photos than spaces';
+  else if (oneDesign) title = 'One design per order';
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalA11y(dialogRef, null);
   return (
@@ -34,11 +39,17 @@ export function OverQuantityDialog({ orderQty, selectedCount, onDecide, room = f
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[13px] sm:text-sm font-black text-slate-900 uppercase tracking-tight leading-tight">{title}</p>
-            {room ? (
+            {oneDesign && !room && (
+            <p className="text-[12px] text-slate-500 leading-relaxed mt-1.5">
+              This product is printed with one design, the same on every piece you order. It takes <span className="font-black text-slate-800">{orderQty} {orderQty === 1 ? 'image' : 'images'}</span> but you selected <span className="font-black text-slate-800">{selectedCount}</span>. Keep the first {orderQty === 1 ? 'one' : orderQty}, or choose again to pick the {orderQty === 1 ? 'one' : 'ones'} you want.
+            </p>
+            )}
+            {room && (
             <p className="text-[12px] text-slate-500 leading-relaxed mt-1.5">
               There {orderQty === 1 ? 'is' : 'are'} only <span className="font-black text-slate-800">{orderQty} empty {orderQty === 1 ? 'space' : 'spaces'}</span> left but you selected <span className="font-black text-slate-800">{selectedCount}</span>. Keep the first {orderQty}, or choose again to pick exactly the ones you want.
             </p>
-            ) : (
+            )}
+            {!room && !oneDesign && (
             <p className="text-[12px] text-slate-500 leading-relaxed mt-1.5">
               Your order is for <span className="font-black text-slate-800">{orderQty} {orderQty === 1 ? 'image' : 'images'}</span> but you selected <span className="font-black text-slate-800">{selectedCount}</span>. Only {orderQty} can be printed on this order — keep the first {orderQty}, or choose again to pick exactly the ones you want.
             </p>

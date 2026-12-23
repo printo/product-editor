@@ -75,6 +75,7 @@ export function LayoutEditorModal({
     maskWarning,
     orientationRotatable,
     vectorOutput,
+    singleDesign,
     padding,
     printSheet,
     readLength,
@@ -93,6 +94,7 @@ export function LayoutEditorModal({
     setLayoutType,
     setOrientationRotatable,
     setVectorOutput,
+    setSingleDesign,
     setPadding,
     setPrintSheet,
     setRows,
@@ -197,6 +199,26 @@ export function LayoutEditorModal({
                       : 'Filled in from the Display Name — edit it if you need to. Letters, digits, hyphen, underscore only (used in URLs). Cannot be changed once saved.'}
                   </p>
                 </div>
+
+                {/* Whole-product rule, so it sits with the name and not under a side's settings.
+                    A multi-surface product always takes one design: shown ticked and locked, never saved. */}
+                <label className={`flex items-start gap-2 ${layoutType === 'product' ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                    checked={layoutType === 'product' || !!singleDesign}
+                    disabled={layoutType === 'product'}
+                    onChange={e => setSingleDesign(e.target.checked)}
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-slate-700">One design per order</span>
+                    <span className="block text-[10px] text-slate-500">
+                      {layoutType === 'product'
+                        ? 'Always on for multi-surface products: customers add one design, with its own photo on each surface, whatever quantity they order.'
+                        : 'For badges, letterheads, packaging and other products printed with the same design on every piece. Customers add one design, whatever quantity they order. Leave it off for photo products, where each piece can have its own photo.'}
+                    </span>
+                  </span>
+                </label>
 
                 {/* Layout Type Toggle */}
                 <div>
@@ -326,6 +348,11 @@ export function LayoutEditorModal({
                         <Plus className="w-3 h-3" /> Add
                       </button>
                     </div>
+                    {surfaces.length < 2 && (
+                      <p className="text-[11px] font-semibold text-amber-700 mt-2">
+                        Add at least one more surface to save. For a product with one side, choose Single Canvas.
+                      </p>
+                    )}
                   </div>
                 )}
 

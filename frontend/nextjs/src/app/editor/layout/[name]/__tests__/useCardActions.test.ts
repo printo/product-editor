@@ -263,6 +263,13 @@ describe('useCardActions — swap and drag', () => {
     expect(result.current.unsupportedWarning).toBe('skipped logo.svg');
   });
 
+  it('several photos dropped on a one-design product fill its one card and add no more', async () => {
+    const { result } = setup({ files: [photo('a.jpg')], layout: { ...LAYOUT, singleDesign: true } as never });
+    await act(async () => { await result.current.handleDrop(dragEvent({}, [photo('x.jpg'), photo('y.jpg')]), 0); });
+    expect(names(result.current.files)).toEqual(['x.jpg']);
+    expect(setNotice).toHaveBeenCalledWith('This product takes one design per order, so only the first photo was used.');
+  });
+
   it('an iPhone photo shows the converting card while it converts', async () => {
     let finish!: () => void;
     jest.mocked(convertAndPartitionFiles).mockImplementationOnce((files) => new Promise(r => { finish = () => r({ accepted: files, warning: null }); }));

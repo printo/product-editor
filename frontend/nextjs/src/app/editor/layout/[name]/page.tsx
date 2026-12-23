@@ -454,9 +454,12 @@ export default function LayoutEditorPage() {
 
   // The photo count the "X of Y photos" banner, repeat picker and pre-submit
   // notice measure against: the order quantity, or for a calendar its own
-  // pages × photo windows (the session's qty counts calendars bought).
-  const photoQty: number | null = isCalendarProduct ? (layout?.calendarPhotoSlots ?? null)
-    : (layout?.vectorOutput ? null : orderQty);
+  // pages × photo windows (the session's qty counts calendars bought), or for a
+  // one-design product that design's print areas (the qty is copies of it).
+  let photoQty: number | null = orderQty;
+  if (isCalendarProduct) photoQty = layout?.calendarPhotoSlots ?? null;
+  else if (layout?.vectorOutput) photoQty = null;
+  else if (layout?.singleDesign) photoQty = layout.frames?.length || 1;
 
   // useFileIntake comes after useCardActions; an empty side's card asks it for a photo.
   const requestReplacePhotoRef = useRef<((canvasIdx: number, frameIdx: number, surfaceKey?: string | null) => void) | null>(null);
@@ -718,7 +721,7 @@ export default function LayoutEditorPage() {
         <OverQuantityDialog room orderQty={overRoom} selectedCount={pendingOverFiles.length} onDecide={handleOverConfirm} />
       )}
       {pendingOverFiles && overRoom === null && photoQty && (
-        <OverQuantityDialog orderQty={photoQty} selectedCount={pendingOverFiles.length} onDecide={handleOverConfirm} />
+        <OverQuantityDialog oneDesign={Boolean(layout?.singleDesign)} orderQty={photoQty} selectedCount={pendingOverFiles.length} onDecide={handleOverConfirm} />
       )}
 
       {pendingTruncated && (

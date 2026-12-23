@@ -46,6 +46,7 @@ export function useLayoutForm() {
   const [orientationRotatable, setOrientationRotatable] = useState(true);
   // Print a vector PDF instead of an image.
   const [vectorOutput, setVectorOutput] = useState<boolean>();
+  const [singleDesign, setSingleDesign] = useState<boolean>();
 
   // Custom frames
   const [rawFrames, setFrames] = useState<LayoutFrame[]>([]);
@@ -168,6 +169,7 @@ export function useLayoutForm() {
     setTagKeys(layoutTagKeys(data));
     setOrientationRotatable(data.orientationRotatable !== false);
     setVectorOutput(data.vectorOutput === true || undefined);
+    setSingleDesign(data.singleDesign === true || undefined);
     setMaskWarning(undefined);
 
     // Multi-surface product layout
@@ -289,6 +291,7 @@ export function useLayoutForm() {
     setPrintSheet(printSheetStateFrom(data.printSheet));
     setOrientationRotatable(data.orientationRotatable !== false);
     setVectorOutput(data.vectorOutput === true || undefined);
+    setSingleDesign(data.singleDesign === true || undefined);
     setIsEditMode(false); // Treat as new creation so it won't conflict
   };
 
@@ -314,6 +317,7 @@ export function useLayoutForm() {
     setActiveSurfaceIdx(0);
     setOrientationRotatable(true);
     setVectorOutput(undefined);
+    setSingleDesign(undefined);
   };
 
   // Warn (never block) if a freshly-picked mask PNG has no transparent
@@ -406,7 +410,8 @@ export function useLayoutForm() {
     setHeightMm,
     orientationRotatable,
     vectorOutput,
-    setOrientationRotatable, setVectorOutput,
+    singleDesign,
+    setOrientationRotatable, setVectorOutput, setSingleDesign,
     frames,
     setFrames,
     canvasCornerMm,

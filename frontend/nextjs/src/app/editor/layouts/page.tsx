@@ -86,6 +86,7 @@ export default function LayoutCreatorPage() {
     heightMm,
     orientationRotatable,
     vectorOutput,
+    singleDesign,
     frames,
     frameMask,
     printSheet,
@@ -156,6 +157,13 @@ export default function LayoutCreatorPage() {
       return;
     }
 
+    // One side is a Single Canvas: it prints the same single file, and the
+    // customer editor treats it as one.
+    if (layoutType === 'product' && surfaces.length < 2) {
+      setError('A multi-surface product needs two or more surfaces. Add another surface, or choose Single Canvas.');
+      return;
+    }
+
     const sizeProblems = requiredSizeProblems(
       layoutType === 'product' ? surfaces : [{ widthMm, heightMm, dpi }],
     );
@@ -176,7 +184,7 @@ export default function LayoutCreatorPage() {
     }
 
     const formData = buildLayoutFormData({
-      layoutId, layoutName, layoutType, tagKeys, orientationRotatable, vectorOutput,
+      layoutId, layoutName, layoutType, tagKeys, orientationRotatable, vectorOutput, singleDesign,
       surfaces, widthMm, heightMm, dpi, frames, frameMask, printSheet,
     });
 

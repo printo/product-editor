@@ -57,6 +57,7 @@ export interface LayoutConfig {
   printSheet?: PrintSheet;
   orientationRotatable?: boolean;
   vectorOutput?: boolean;
+  singleDesign?: boolean;
 }
 
 /** The "Print file" choice as the form holds it. */
@@ -249,6 +250,8 @@ export interface LayoutFormState {
   orientationRotatable: boolean;
   /** Undefined until a layout has it or ops tick it, so other saves are unchanged. */
   vectorOutput?: boolean;
+  /** One design whatever the quantity ordered. Undefined for the same reason. */
+  singleDesign?: boolean;
   surfaces: SurfaceEditorState[];
   widthMm: number;
   heightMm: number;
@@ -286,6 +289,7 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
       tagKeys: s.tagKeys,
       orientationRotatable: s.orientationRotatable,
       vectorOutput: s.vectorOutput,
+      singleDesign: s.singleDesign,
       surfaces: surfacesData,
     };
 
@@ -313,6 +317,7 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
       printSheet: printSheetJson(s.printSheet),
       orientationRotatable: s.orientationRotatable,
       vectorOutput: s.vectorOutput,
+      singleDesign: s.singleDesign,
     };
 
     if (s.frameMask.file) formData.append('frame_mask', s.frameMask.file);

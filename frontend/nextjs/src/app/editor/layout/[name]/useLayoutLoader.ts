@@ -182,6 +182,7 @@ export function useLayoutLoader({
           displayName: item.displayName || null,
           productType: item.productType || null,
           vectorOutput: item.vectorOutput === true,
+          singleDesign: item.singleDesign === true,
           dimensions: firstSurface?.canvas?.widthMm && firstSurface?.canvas?.heightMm
             ? `${firstSurface.canvas.widthMm.toFixed(2)}x${firstSurface.canvas.heightMm.toFixed(2)}mm` : null,
           height: firstSurface?.canvas?.height || 0,
