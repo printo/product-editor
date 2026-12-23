@@ -124,9 +124,13 @@ services:
       # firewalls, so 0.0.0.0 would expose Postgres to the internet on prod.
       # Host tooling (local dev, deploy checks) connects via localhost.
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
-    env_file:
-      - .env
+    # Named one by one, never `env_file: .env`: compose replaces a container when
+    # any of its settings change, so with the whole file here every unrelated
+    # .env edit restarted Postgres under live requests.
     environment:
+      - POSTGRES_DB
+      - POSTGRES_USER
+      - POSTGRES_PASSWORD
       - POSTGRES_MAX_CONNECTIONS=100
     volumes:
       - postgres_data:/var/lib/postgresql/data
