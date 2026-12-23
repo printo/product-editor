@@ -26,8 +26,6 @@ export function minFontPx(canvas: CanvasSize & { dpi?: number }): number {
   return (MIN_POINTS * (canvas.dpi || DEFAULT_DPI)) / 72;
 }
 
-export type CurvePreset = 'top' | 'bottom' | 'full';
-
 export interface RingStart {
   radius: number;
   centerAngle: number;
@@ -40,20 +38,15 @@ const START_RADIUS_OF_SHORT_SIDE = 0.36;
 const START_SIZE_OF_SHORT_SIDE = 0.085;
 
 /**
- * Where a new ring starts: centred, fully inside the sheet, sized from the
- * SHORTER side. A bottom arc sits one capital height further out than a top
- * arc, so a top line and a bottom line share one band (D12). Full ring and top
- * arc are the same in the saved data (D13). `size` is for a ring that already
- * has a letter size (changing its preset).
+ * Where a new ring starts: along the top, outside the line, centred, fully
+ * inside the sheet, sized from the SHORTER side. `size` is for a ring that
+ * already has a letter size.
  */
-export function ringStart(preset: CurvePreset, canvas: CanvasSize, size?: number): RingStart {
+export function ringStart(canvas: CanvasSize, size?: number): RingStart {
   const short = Math.min(canvas.width, canvas.height);
   const fontSize = size ?? Math.max(1, Math.round(START_SIZE_OF_SHORT_SIDE * short));
-  const baseline = START_RADIUS_OF_SHORT_SIDE * short + (preset === 'bottom' ? CAP_HEIGHT * fontSize : 0);
-  const radius = Math.round((baseline / canvas.width) * 1000) / 10;
-  return preset === 'bottom'
-    ? { radius, centerAngle: 180, reading: 'ccw', fontSize }
-    : { radius, centerAngle: 0, reading: 'cw', fontSize };
+  const radius = Math.round(((START_RADIUS_OF_SHORT_SIDE * short) / canvas.width) * 1000) / 10;
+  return { radius, centerAngle: 0, reading: 'cw', fontSize };
 }
 
 export interface FitInput {

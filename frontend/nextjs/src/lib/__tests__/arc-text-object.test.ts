@@ -26,7 +26,16 @@ describe('ArcTextObject', () => {
   it('is moved and nothing else: no handles, no scaling, no turning, a click only on a letter', () => {
     const ring = new ArcTextObject(drawing());
     expect([ring.hasControls, ring.hasBorders, ring.lockScalingX, ring.lockScalingY, ring.lockRotation, ring.perPixelTargetFind])
-      .toEqual([false, false, true, true, true, true]);
+      .toEqual([false, true, true, true, true, true]);
+  });
+
+  it('draws its selection as a dashed arc along the letters with a dot at each end', () => {
+    const ring = new ArcTextObject(drawing());
+    const calls: string[] = [];
+    const ctx = new Proxy({}, { get: (_t, key) => () => { calls.push(String(key)); }, set: () => true }) as unknown as CanvasRenderingContext2D;
+    ring.drawBorders(ctx, { scaleX: 2, scaleY: 2 } as never, {} as never);
+    expect(calls.filter(c => c === 'arc')).toHaveLength(3);   // the line, then a dot at each end
+    expect(calls).toContain('setLineDash');
   });
 
   it('draws each letter on its own, turned about its place on the circle', () => {

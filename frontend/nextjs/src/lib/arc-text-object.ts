@@ -14,6 +14,7 @@
 // (perPixelTargetFind): the box itself is a large square.
 
 import { FabricObject, type FabricObjectProps } from 'fabric';
+import { CAP_HEIGHT } from './arc-text-fit';
 import { arcLayout, clusterAdvances, ringLength, ringText, splitClusters, type ArcLayout, type ArcSpec } from './arc-text';
 
 export interface ArcDrawing extends ArcSpec {
@@ -23,6 +24,9 @@ export interface ArcDrawing extends ArcSpec {
   canvasW: number;
   canvasH: number;
 }
+
+/** The selection line and dots (indigo-500, the editor's accent). */
+const SELECTION_COLOUR = '#6366f1';
 
 /** How far past the circle the letters may reach, in font sizes. */
 const REACH = 1.4;
@@ -61,8 +65,9 @@ export class ArcTextObject extends FabricObject {
   constructor(drawing: ArcDrawing, options: Partial<FabricObjectProps> = {}) {
     super({
       originX: 'center', originY: 'center', objectCaching: true, perPixelTargetFind: true,
-      // No border: it would be the whole circle's square, which runs past the sheet. The sidebar shows the selection.
-      hasControls: false, hasBorders: false, lockScalingX: true, lockScalingY: true, lockRotation: true,
+      // The box is the whole circle's square, which runs past the sheet, so its border is not drawn: drawBorders
+      // below draws an outline along the letters instead (on the editing layer only, never in an export).
+      hasControls: false, hasBorders: true, lockScalingX: true, lockScalingY: true, lockRotation: true,
       ...options,
     });
     this.setDrawing(drawing);
@@ -86,6 +91,37 @@ export class ArcTextObject extends FabricObject {
     });
     this.setCoords();
     this.dirty = true;
+  }
+
+  /** The selection: a dashed line along the middle of the letters with a dot at each end. */
+  override drawBorders(...args: Parameters<FabricObject['drawBorders']>): void {
+    const [ctx, options] = args;
+    const { letters, cx, cy, radiusPx } = this.ringLayout;
+    const first = letters[0];
+    const last = letters[letters.length - 1];
+    if (!first || !last) return;
+    const { fontSize, reading } = this.drawing;
+    const mid = radiusPx + (reading === 'cw' ? 1 : -1) * 0.5 * CAP_HEIGHT * fontSize;
+    const angleOf = (l: { x: number; y: number }) => Math.atan2(l.y - cy, l.x - cx);
+    const zoom = options.scaleX || 1;                  // the canvas zoom: this context is in screen pixels
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    ctx.strokeStyle = SELECTION_COLOUR;
+    ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.setLineDash([5 / zoom, 4 / zoom]);
+    ctx.beginPath();
+    ctx.arc(0, 0, mid, angleOf(first), angleOf(last), reading === 'ccw');
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const l of [first, last]) {
+      const a = angleOf(l);
+      ctx.beginPath();
+      ctx.arc(mid * Math.cos(a), mid * Math.sin(a), 4.5 / zoom, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   override _render(ctx: CanvasRenderingContext2D): void {

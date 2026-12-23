@@ -5,31 +5,39 @@ import { AlertTriangle, Minus, Plus, Trash2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { ColorPicker } from '@/components/ColorPicker';
 import { Dropdown } from '@/components/ui/Dropdown';
-import { MAX_LETTER_SPACING, MAX_RING_CHARS, MIN_LETTER_SPACING, type RingPatch } from '@/lib/arc-text-edit';
-import { belowMinimum, type CurvePreset } from '@/lib/arc-text-fit';
+import { MAX_LETTER_SPACING, MAX_RING_CHARS, MIN_LETTER_SPACING, positionOf, type RingPatch, type RingPosition, type RingShape } from '@/lib/arc-text-edit';
+import { belowMinimum } from '@/lib/arc-text-fit';
 import { fontOptionLabel, overlayFontFamily } from '@/lib/overlay-fonts';
 import type { ArcTextOverlay } from './types';
 
-const PRESETS: Array<{ key: CurvePreset; label: string }> = [
-  { key: 'top', label: 'Top arc' },
-  { key: 'bottom', label: 'Bottom arc' },
-  { key: 'full', label: 'Full ring' },
+const label = 'text-[11px] font-medium text-slate-500 uppercase';
+const choiceButton = 'flex-1 h-11 flex items-center justify-center rounded-lg border text-[11px] font-medium shadow-sm transition-all motion-safe:active:scale-[0.98]';
+
+const SHAPES: Array<{ value: RingShape; label: string }> = [
+  { value: 'arc', label: 'Arc' },
+  { value: 'full', label: 'Full circle' },
+];
+const POSITIONS: Array<{ value: RingPosition; label: string }> = [
+  { value: 'outside', label: 'Outside' },
+  { value: 'middle', label: 'Middle' },
+  { value: 'inside', label: 'Inside' },
 ];
 
-const label = 'text-[11px] font-medium text-slate-500 uppercase';
-const presetButton = 'flex-1 h-11 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-700 shadow-sm hover:border-indigo-200 hover:text-indigo-600 transition-all motion-safe:active:scale-[0.98]';
-
-/** The three presets, as the Curve section's way to start a ring. */
-export function CurvePresets({ onPick, busy = false, refused = null }: { onPick: (preset: CurvePreset) => void; busy?: boolean; refused?: string | null }) {
+/** One choice out of a few, as a row of buttons. */
+function Choice<T extends string>({ name, value, options, onChange }: {
+  name: string; value: T; options: Array<{ value: T; label: string }>; onChange: (v: T) => void;
+}) {
   return (
-    <div className="space-y-2">
-      <div className={label}>Curve</div>
-      <div className="flex gap-2">
-        {PRESETS.map(p => (
-          <button key={p.key} type="button" disabled={busy} onClick={() => onPick(p.key)} className={clsx(presetButton, busy && 'opacity-60')}>{p.label}</button>
-        ))}
-      </div>
-      {refused && <p role="status" className="text-[11px] text-amber-700">{refused}</p>}
+    <div role="group" aria-label={name} className="flex gap-2">
+      {options.map(o => {
+        const on = o.value === value;
+        return (
+          <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(o.value)}
+            className={clsx(choiceButton, on ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:text-indigo-600')}>
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -62,7 +70,8 @@ interface CurvePanelProps {
   /** A font is loading: the controls wait. */
   busy?: boolean;
   onEdit: (patch: RingPatch) => void;
-  onPreset: (preset: CurvePreset) => void;
+  onPosition: (position: RingPosition) => void;
+  onShape: (shape: RingShape) => void;
   onDelete: () => void;
   fonts: string[];
   fontLanguages?: Record<string, string[]>;
@@ -70,7 +79,7 @@ interface CurvePanelProps {
 }
 
 /** The settings of a selected ring (D6, R21): the same fields as a text, then the Curve section. */
-export function CurvePanel({ overlay, minPx, refused, busy = false, onEdit, onPreset, onDelete, fonts, fontLanguages, loadGoogleFont }: CurvePanelProps) {
+export function CurvePanel({ overlay, minPx, refused, busy = false, onEdit, onPosition, onShape, onDelete, fonts, fontLanguages, loadGoogleFont }: CurvePanelProps) {
   const id = useId();
   const chosen = overlay.chosenFontSize ?? overlay.fontSize;
   const shrunk = overlay.fontSize < chosen;
@@ -137,7 +146,15 @@ export function CurvePanel({ overlay, minPx, refused, busy = false, onEdit, onPr
       )}
 
       <div className="pt-3 border-t border-slate-100 space-y-4">
-        <CurvePresets onPick={onPreset} />
+        <div className="space-y-2">
+          <span className={label}>Shape</span>
+          <Choice name="Shape" value={overlay.shape ?? 'arc'} options={SHAPES} onChange={onShape} />
+        </div>
+        <div className="space-y-2">
+          <span className={label}>Position</span>
+          <Choice name="Position" value={positionOf(overlay)} options={POSITIONS} onChange={onPosition} />
+          <p className="text-[11px] text-slate-500">Inside turns the letters to face the centre, so text at the bottom reads upright.</p>
+        </div>
         <SliderRow id={`${id}-radius`} name="Radius" min={5} max={150} step={0.5} value={Math.min(150, Math.max(5, overlay.radius))}
           shown={`${overlay.radius}%`} onChange={radius => onEdit({ radius })} />
         <SliderRow id={`${id}-spacing`} name="Letter spacing" min={MIN_LETTER_SPACING} max={1} step={0.01} value={overlay.letterSpacing}

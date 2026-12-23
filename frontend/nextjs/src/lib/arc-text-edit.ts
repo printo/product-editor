@@ -4,7 +4,7 @@
 // Pure: the browser's measuring comes in as `unitLength`.
 
 import { ringText, splitClusters } from './arc-text';
-import { fitRing, minRadiusPx, ringStart, CAP_HEIGHT, type CanvasSize, type CurvePreset, type RingFootprint } from './arc-text-fit';
+import { fitRing, minRadiusPx, ringStart, CAP_HEIGHT, type CanvasSize, type RingFootprint } from './arc-text-fit';
 import type { ArcTextOverlay } from '@/app/editor/layout/[name]/types';
 
 /** Limits (backend arc_text.py): PROVISIONAL until measured on the worker. */
@@ -30,7 +30,10 @@ export interface EditEnv {
   unitLength: (o: Pick<ArcTextOverlay, 'text' | 'fontFamily' | 'letterSpacing'>) => number;
 }
 
-export type RingPatch = Partial<Pick<ArcTextOverlay, 'text' | 'radius' | 'centerAngle' | 'reading' | 'letterSpacing' | 'fontFamily' | 'color' | 'x' | 'y'>> & {
+export type RingPosition = NonNullable<ArcTextOverlay['position']>;
+export type RingShape = NonNullable<ArcTextOverlay['shape']>;
+
+export type RingPatch = Partial<Pick<ArcTextOverlay, 'text' | 'radius' | 'centerAngle' | 'reading' | 'letterSpacing' | 'fontFamily' | 'color' | 'x' | 'y' | 'position' | 'shape'>> & {
   /** The size the customer chose (the size box). */
   chosenFontSize?: number;
 };
@@ -49,6 +52,16 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** An angle in degrees, wrapped into -179..180 (the print takes up to 720, so nothing is refused for this). */
 const wrapAngle = (a: number) => { const w = ((a % 360) + 360) % 360; return w > 180 ? w - 360 : w; };
 const round1 = (v: number) => Math.round(v * 10) / 10;
+/** A full circle fills this share of the circumference: the print measures with HarfBuzz and the browser with its
+ *  own text engine, and the print refuses a ring over 1.005 of the circle, so the margin is about 2%. */
+const FILL_OF_CIRCLE = 0.985;
+
+/** The letter spacing that spreads `letters` letters evenly round a circle of `radiusPx`: the gap after the
+ *  last letter is the same as between the others. `unitAtZero` is the text's length at size 1, no spacing. */
+function spreadSpacing(unitAtZero: number, size: number, letters: number, radiusPx: number): number {
+  if (letters < 1 || size <= 0) return 0;
+  return clamp((FILL_OF_CIRCLE * 2 * Math.PI * radiusPx - unitAtZero * size) / (letters * size), 0, MAX_LETTER_SPACING);
+}
 const oneLine = (t: string) => t.replace(/[\r\n\t]+/g, ' ').slice(0, MAX_RING_CHARS);
 /** Latin only in release 1 (D1): letters, digits, punctuation, symbols and the marks on them. A script that
  *  needs shaping (Hindi, Tamil, ...) is refused by the print, so it is left out here, with a note. */
@@ -88,6 +101,16 @@ export function editRing(current: ArcTextOverlay, patch: RingPatch, env: EditEnv
   const biggest = Math.max(1, Math.floor(MAX_FONT_OF_LONG_SIDE * Math.max(env.canvas.width, env.canvas.height)));
   const chosen = Math.min(biggest, Math.max(1, Math.round(patch.chosenFontSize ?? current.chosenFontSize ?? current.fontSize)));
 
+  // Moving the spacing slider takes over from a full circle's even spread.
+  if (patch.letterSpacing !== undefined && patch.shape === undefined) next.shape = 'arc';
+  let spreadSize: number | null = null;
+  if (next.shape === 'full') {
+    const unitAtZero = env.unitLength({ ...next, letterSpacing: 0 });
+    const radiusPx = (next.radius / 100) * env.canvas.width;
+    spreadSize = fitRing({ chosen, unitLength: unitAtZero, radiusPx, minPx: env.minPx }).size;
+    next.letterSpacing = spreadSpacing(unitAtZero, spreadSize, ringLetters(next.text), radiusPx);
+  }
+
   const unit = env.unitLength(next);
   const widthPx = env.canvas.width;
   let fit = fitRing({ chosen, unitLength: unit, radiusPx: (next.radius / 100) * widthPx, minPx: env.minPx });
@@ -100,6 +123,7 @@ export function editRing(current: ArcTextOverlay, patch: RingPatch, env: EditEnv
     }
     if (!fit.fits) return { overlay: current, accepted: false, reason: NO_MORE_LETTERS };
   }
+  if (spreadSize !== null && fit.fits && fit.size > spreadSize) fit = { ...fit, size: spreadSize };   // the spread was worked out at this size
   // The print refuses a ring whose radius is under its letter size (a ring too small for its letters).
   const radiusFloor = round1(((fit.size / widthPx) * 100) + 0.1);
   if (next.radius < radiusFloor) next.radius = radiusFloor;
@@ -107,19 +131,30 @@ export function editRing(current: ArcTextOverlay, patch: RingPatch, env: EditEnv
   return { overlay: { ...next, fontSize: fit.size, chosenFontSize: chosen }, accepted: true, ...(leftOut ? { notice: LATIN_ONLY } : {}) };
 }
 
-/** What choosing a preset on an existing ring changes: its direction, where it sits and its radius
- *  (a bottom arc one capital height further out), never its text or size. */
-export function presetPatch(preset: CurvePreset, o: ArcTextOverlay, canvas: CanvasSize): RingPatch {
-  const { radius, centerAngle, reading } = ringStart(preset, canvas, o.fontSize);
-  return { radius, centerAngle, reading };
+/** Where a ring's letters sit against the circle line: Outside stands them on the line facing out, Middle
+ *  puts the line through them, Inside hangs them under it facing the centre. */
+export const positionOf = (o: Pick<ArcTextOverlay, 'position' | 'reading'>): RingPosition =>
+  o.position ?? (o.reading === 'ccw' ? 'inside' : 'outside');
+
+/** What choosing a position changes: the direction, the radius (the line itself stays where it is) and, when the
+ *  letters turn to face the other way, which side of the circle they sit on, so Inside is upright at the bottom. */
+export function positionPatch(position: RingPosition, o: ArcTextOverlay, canvas: CanvasSize): RingPatch {
+  const cap = CAP_HEIGHT * o.fontSize;
+  const linePx = (o.radius / 100) * canvas.width + (positionOf(o) === 'middle' ? cap / 2 : 0);
+  const baselinePx = linePx - (position === 'middle' ? cap / 2 : 0);
+  const reading = position === 'inside' ? 'ccw' : 'cw';
+  return {
+    position, reading, radius: round1((baselinePx / canvas.width) * 100),
+    ...(reading !== o.reading ? { centerAngle: wrapAngle(o.centerAngle + 180) } : {}),
+  };
 }
 
 /** Whether another ring fits on a side that already holds `lettersElsewhere` curved letters. */
 export const sideHasRoom = (lettersElsewhere: number) => lettersElsewhere + ringLetters(DEFAULT_RING_TEXT) <= MAX_RING_LETTERS_PER_SIDE;
 
-/** A new ring for a preset, centred, fully inside the sheet and shrunk to fit. */
-export function newRing(preset: CurvePreset, fontFamily: string, id: ArcTextOverlay['id'], env: EditEnv): ArcTextOverlay {
-  const start = ringStart(preset, env.canvas);
+/** A new ring: along the top, outside the line, centred, fully inside the sheet and shrunk to fit. */
+export function newRing(fontFamily: string, id: ArcTextOverlay['id'], env: EditEnv): ArcTextOverlay {
+  const start = ringStart(env.canvas);
   const base: ArcTextOverlay = {
     id, text: DEFAULT_RING_TEXT, x: 50, y: 50, letterSpacing: 0, color: '#000000', fontFamily,
     radius: start.radius, centerAngle: start.centerAngle, reading: start.reading,
