@@ -31,7 +31,7 @@ from ._common import is_safe_layout_name
 logger = logging.getLogger(__name__)
 
 
-def _refuse_vector_design(canvases):
+def _refuse_vector_design(canvases, layout_def):
     """Why a vector design cannot be taken, or None. Its print file holds the
     items typed and added, never a print area's photo: taking one would show it
     in the preview and leave it out of the print."""
@@ -44,8 +44,10 @@ def _refuse_vector_design(canvases):
                 check_overlays(overlays)
             except ValueError as exc:
                 return str(exc)  # written for the customer to read
-        if not any(inks_something(overlays) for overlays in sides):
-            return 'There is nothing to print yet. Add text or a shape that is not white.'
+        # White is seen on a product printed straight onto its material, not on paper.
+        white_shows = any_transparent_background(layout_def)
+        if not any(inks_something(overlays, white_shows) for overlays in sides):
+            return 'There is nothing to print yet. Add text or a shape' + ('.' if white_shows else ' that is not white.')
     except (AttributeError, TypeError, ValueError, ArithmeticError):
         return 'This design could not be read.'
     return None
@@ -750,7 +752,7 @@ class EditorRenderView(APIView):
         if vector:
             export_format = 'pdf'
             order_qty = None
-            refusal = _refuse_vector_design(canvases_payload) or _refuse_missing_pictures(canvases_payload, request.user.api_key)
+            refusal = _refuse_vector_design(canvases_payload, layout_def) or _refuse_missing_pictures(canvases_payload, request.user.api_key)
             if refusal:
                 return Response({'detail': refusal}, status=status.HTTP_400_BAD_REQUEST)
         refused = (

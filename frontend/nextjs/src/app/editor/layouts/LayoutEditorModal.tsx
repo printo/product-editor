@@ -659,9 +659,8 @@ export function LayoutEditorModal({
                   <span>
                     <span className="block text-xs font-bold text-slate-700">Vector file (PDF)</span>
                     <span className="block text-[10px] text-slate-500">
-                      The print file is a PDF of outlines in one ink: text and shapes print solid black, white stays
-                      white, and the background colour does not print. For rubber stamps and other one-colour work. Customers start on a blank design and need no photo. The
-                      preview keeps their colours. Applies to every side.
+                      The print file is a PDF of outlines in the colours the customer sees. The background colour does not
+                      print. Customers start on a blank design and need no photo. Applies to every side.
                     </span>
                   </span>
                 </label>

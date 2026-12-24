@@ -621,8 +621,8 @@ export function CanvasEditorSidebar({
                         e.target.value = '';
                         const picked = await prepareImageFiles(rawFiles, null);
                         if (picked.length === 0) return;
-                        // A one-ink layout shows each coloured picture as the
-                        // line art that will print, from the start.
+                        // A vector layout shows each picture as it will print
+                        // (line art, or a logo without its paper), from the start.
                         const drawn = vector ? await convertToLineArt(picked) : [];
                         const files = picked.map((file, i) => drawn[i] ?? file);
                         // The box takes the photo's own shape. Its sides are

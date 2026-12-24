@@ -88,6 +88,12 @@ class VectorLayoutTest(APITestCase):
         for overlay in ({"type": "text", "text": "a", "color": "#ffffff"}, {"type": "text", "text": "a", "x": "nan"}):
             self.assertEqual(self._submit([overlay]).status_code, 400, overlay)
 
+    def test_white_text_is_taken_where_the_product_shows_through(self):
+        self._save(vectorOutput=True, printSheet={"mode": "bleed", "background": "transparent"})
+        response = self._submit([{"type": "text", "text": "a", "color": "#ffffff"}])
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertEqual(self._submit([]).status_code, 400)
+
     def test_bad_items_are_refused_at_the_submit_not_in_the_worker(self):
         self._save(vectorOutput=True)
         text = {"type": "text", "text": "a"}

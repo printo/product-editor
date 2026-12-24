@@ -67,10 +67,10 @@ export interface ImageOverlay {
   templateEdited?: boolean;
   src: string;
   originalFile?: File;
-  /** On a one-ink layout: the picture this one is not showing, the customer's
-   *  own or its line art. Held in memory only, so it is gone after a reload. */
+  /** On a vector layout: the picture this one is not showing, the customer's
+   *  own or the one made for the print. Held in memory only, so it is gone after a reload. */
   altFile?: File;
-  /** `originalFile` is the line art. */
+  /** `originalFile` is the one made for the print. */
   isLineArt?: boolean;
   /** UUID for IndexedDB blob recovery (only set for `source === 'local'`). */
   fileId?: string;

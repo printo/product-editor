@@ -7,19 +7,13 @@ What goes in:
   * text     -> glyph outlines, shaped by HarfBuzz (no fonts needed to open it)
   * shapes   -> paths
   * icons    -> paths when the icon is a single-colour, fill-only SVG
-  * art in one dark ink on light paper (a logo, a scanned stamp) -> black paths
+  * art in one dark ink on a see-through ground (a logo or scanned stamp, as
+    services/line_art.py leaves it) -> paths in that ink
   * anything else (other icons, stickers, coloured images) -> the picture as
     it is, unconverted
 
-Ink: a colour rule says what each colour drawn as paths prints as. The one
-there is, `black_ink` (rubber stamps), prints everything black except white.
-Art in one dark ink on light paper is traced into black paths; others keep their own colours
-unless `VECTOR_SOLID_BLACK` is on (`_artwork`). The background and paper colours are preview only and
-are never written.
-
-A product limited to N solid colours (screen printing, T-shirts) is a new
-colour rule for the paths, plus colour tracing in `_artwork` (vtracer takes a
-colour limit or a palette) for uploaded artwork and gradients. Neither is built.
+Everything prints in the colour the customer sees in the editor, white
+included. The background and paper colours are preview only and are never written.
 
 Unlike the raster print, nothing is skipped: an overlay that cannot be drawn
 raises, so a stamp is never made with part of the design missing.
@@ -29,7 +23,6 @@ from __future__ import annotations
 import io
 import logging
 import math
-import os
 import re
 import zlib
 from itertools import groupby
@@ -64,6 +57,9 @@ _OFF_PAPER = 90  # how far (any channel) a pixel must be from the paper to be in
 _SHARP = 35  # a step this big between neighbours is a drawn edge, not a shadow
 _PAPER_NOISE = 40  # closer than this to the paper is scan noise, not a mark
 _OFF_INK = 50  # how far a mark may stray from the ink-to-paper blend
+_SOLID_ALPHA = 215  # a pixel at least this opaque prints as solid ink
+_SEEN_ALPHA = 20  # a pixel fainter than this is not noticed
+_FAINT_SHARE = 0.01  # a smaller share of faint pixels than this is stray
 _PALE_FROM = 150  # an ink lighter than this is pale: kept as a picture
 _JOINERS = "‌‍।॥"  # belong to whichever script surrounds them
 
@@ -75,34 +71,20 @@ def is_vector_layout(definition) -> bool:
     return definition.get("vectorOutput") is True
 
 
-def solid_black_pictures() -> bool:
-    """The switch for the pictures the print cannot turn into paths
-    (multi-coloured or pale icons, stickers, uploaded images). OFF: they are
-    embedded in their own colours. ON (`VECTOR_SOLID_BLACK=1`, restart the
-    worker): every visible, non-white pixel of them prints solid black."""
-    return os.environ.get("VECTOR_SOLID_BLACK", "").strip().lower() in ("1", "true", "yes", "on")
-
-
 def _is_white(rgba: tuple) -> bool:
     return min(rgba[:3]) >= _WHITE_FROM
-
-
-def black_ink(rgba: tuple) -> tuple[int, int, int]:
-    """One ink: white stays white, every other colour prints black."""
-    return (255, 255, 255) if _is_white(rgba) else (0, 0, 0)
 
 
 class _Page:
     """The content stream, in canvas pixels (y down), and its pictures."""
 
-    def __init__(self, colour_rule):
-        self.colour_rule = colour_rule
+    def __init__(self):
         self.ops: list[str] = []
         self.images: list[tuple[int, int, str, bytes, bytes]] = []
 
     def ink(self, rgba: tuple, stroke: bool = False) -> None:
-        """Set the fill (or stroke) colour to what `rgba` prints as."""
-        rgb = self.colour_rule(rgba)
+        """Set the fill (or stroke) colour."""
+        rgb = tuple(min(255, max(0, v)) for v in rgba[:3])
         grey = rgb[0] == rgb[1] == rgb[2]
         values = rgb[:1] if grey else rgb
         operator = "g" if grey else "rg"
@@ -190,10 +172,11 @@ def check_overlays(overlays: list) -> None:
                 raise ValueError(f"Invalid {key} in this design.")
 
 
-def inks_something(overlays: list) -> bool:
-    """True when one side's items would put anything but white on the page."""
+def inks_something(overlays: list, white_shows: bool = False) -> bool:
+    """True when one side's items print anything that can be seen. White counts
+    only where it `white_shows`: on a product that is not white paper."""
     def seen(colour: tuple) -> bool:
-        return colour[3] > 0 and not _is_white(colour)
+        return colour[3] > 0 and (white_shows or not _is_white(colour))
 
     for o in overlays:
         kind = o.get("type")
@@ -406,7 +389,7 @@ _UNCONVERTIBLE = ("transform", "opacity", "fill-opacity", "style", "mask", "clip
 
 def icon_paths(svg: bytes) -> tuple[tuple[float, ...], str, list[tuple[bytes, bool]]] | None:
     """(viewBox, colour, [(one-shape SVG, even-odd)]) for an icon the print can
-    draw as paths: filled shapes of one non-white colour and nothing else. None
+    draw as paths: filled shapes of one colour and nothing else. None
     for any other icon, which is printed as the picture it is."""
     root = ElementTree.fromstring(svg)
     view = [float(v) for v in re.split(r"[\s,]+", (root.get("viewBox") or "").strip()) if v]
@@ -431,7 +414,7 @@ def icon_paths(svg: bytes) -> tuple[tuple[float, ...], str, list[tuple[bytes, bo
     if not walk(root, "#000000", "nonzero") or not shapes or len(colours) != 1:
         return None
     colour = colours.pop()
-    if not (colour.startswith("#") or colour == "black") or (colour != "black" and _is_white(_parse_color(colour))):
+    if not (colour.startswith("#") or colour == "black"):
         return None
     return tuple(view), colour, shapes
 
@@ -445,7 +428,8 @@ def _image(page: _Page, o: dict, cw: int, ch: int, uploaded_files: dict) -> None
     turn = _turned(x, y, float(o.get("rotation") or 0.0))
 
     icon = _ICON_SRC.match(str(o.get("src") or "")) if o.get("source") != "local" else None
-    converted = icon_paths(icon_store.icon_svg(icon[1].lower(), icon[2].lower())) if icon else None
+    # Paths are solid, so a faded icon goes in as the picture it is.
+    converted = icon_paths(icon_store.icon_svg(icon[1].lower(), icon[2].lower())) if icon and opacity >= 1 else None
     if converted:
         (vx, vy, vw, vh), colour, shapes = converted
         to_canvas = turn.translate(x, y).scale(w / vw, h / vh).translate(-vx, -vy)
@@ -463,39 +447,34 @@ def _image(page: _Page, o: dict, cw: int, ch: int, uploaded_files: dict) -> None
     limit = max(_TRACE_PX[0], int(2 * max(w, h)))
     picture = open_source_rgba(path, fit_to=(limit, limit))
     picture.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+    origin = turn.translate(x, y)
     if opacity < 1.0:
         picture.putalpha(picture.getchannel("A").point(lambda v: int(v * opacity)))
-    _artwork(page, picture, turn.translate(x, y), w, h)
+        page.image(picture, origin.translate(0, h).scale(w, -h))
+        return
+    _artwork(page, picture, origin, w, h)
 
 
 def _artwork(page: _Page, picture, origin: Transform, w: float, h: float) -> None:
     """An uploaded picture or sticker, `w` x `h` canvas px with its corner at
     `origin`. The one place a picture is converted: one-ink art on light paper (a
-    logo with its lettering) is traced into paths, anything else goes in as it
-    is. `VECTOR_SOLID_BLACK` traces the rest too, as a solid black shape."""
+    logo with its lettering) is traced into paths of that ink, anything else
+    goes in as it is: also one-ink art still on its paper, or with white or
+    faded parts, as a trace has none of these and the customer sees them."""
     paper = _paper(picture)
-    one_ink = _is_one_ink(picture, paper)
-    # One line per picture: the week of running before VECTOR_SOLID_BLACK goes on
-    # is judged from these (traced one-ink, traced by the switch, or embedded).
-    if one_ink:
-        outcome = "traced (one ink)"
-    elif solid_black_pictures():
-        outcome = "traced (VECTOR_SOLID_BLACK)"
-    else:
-        outcome = "embedded (not one ink)"
-    logger.info("vector picture %dx%d px: %s", picture.width, picture.height, outcome)
-    if one_ink or solid_black_pictures():
-        # The switch turns every visible mark black, however faint.
-        width, height, paths = _trace(picture, paper, _OFF_PAPER if one_ink else _PAPER_NOISE)
+    whole = shows_paper(picture, paper) or _shows_faint_marks(picture)
+    ink = None if whole else _single_ink(picture, paper)
+    logger.info("vector picture %dx%d px: %s", picture.width, picture.height,
+                "traced (one ink)" if ink else "embedded")
+    if ink:
+        width, height, paths = _trace(picture, paper)
         if paths:
-            page.ink((0, 0, 0, 255))
+            page.ink(ink)
             to_canvas = origin.scale(w / width, h / height)
             for d, dx, dy in paths:
                 parse_path(d, TransformPen(_PdfPen(page.ops), to_canvas.translate(dx, dy)))
                 page.ops.append("f")
             return
-        if solid_black_pictures():
-            return  # nothing but paper: prints as nothing
     page.image(picture, origin.translate(0, h).scale(w, -h))
 
 
@@ -515,11 +494,11 @@ def _paper(picture) -> tuple[int, int, int]:
     return colour if sum(colour) / 3 >= 170 else (255, 255, 255)
 
 
-def _is_one_ink(picture, paper: tuple) -> bool:
-    """One dark ink of any colour on paper (black, a blue stamp scan), so
-    tracing it black loses nothing. Every marked pixel must be that ink or a
-    soft edge between it and the paper, and most must be the full ink. Two or
-    more colours, pale inks, greys and photos are not."""
+def _single_ink(picture, paper: tuple) -> tuple[int, int, int] | None:
+    """The colour of a picture in one dark ink on paper (black, a blue stamp
+    scan), which tracing loses nothing of, else None. Every marked pixel must be
+    that ink or a soft edge between it and the paper, and most must be the full
+    ink. Two or more colours, pale inks, greys and photos are not."""
     small = picture.copy()
     small.thumbnail((600, 600))
     marked = []
@@ -528,27 +507,27 @@ def _is_one_ink(picture, paper: tuple) -> bool:
         if a >= 128 and max(map(abs, step)) > _PAPER_NOISE:
             marked.append(step)
     if not marked:
-        return False
+        return None
     # The ink: the typical colour of the half that stands out most.
     strong = sorted(marked, key=lambda s: max(map(abs, s)), reverse=True)[: len(marked) // 2 + 1]
     ink = tuple(sorted(s[i] for s in strong)[len(strong) // 2] for i in range(3))
     colour = tuple(p + d for p, d in zip(paper, ink))
     if 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2] >= _PALE_FROM:
-        return False
+        return None
     length = sum(d * d for d in ink)
     blends = 0
     for step in marked:
         t = sum(p * d for p, d in zip(step, ink)) / length
         blends += max(abs(p - t * d) for p, d in zip(step, ink)) <= _OFF_INK
     if blends < 0.9 * len(marked):
-        return False
+        return None
     # Line art has half-tones only as the soft edge beside solid ink. A shade
     # or gradient has them far from any.
     off = _off_paper(small, paper)
     solid = off.point(lambda v: 255 if v >= 0.7 * max(map(abs, ink)) else 0)
     loose = ImageChops.subtract(
         off.point(lambda v: 255 if v > _PAPER_NOISE else 0), solid.filter(ImageFilter.MaxFilter(5)))
-    return loose.histogram()[255] <= 0.15 * len(marked)
+    return colour if loose.histogram()[255] <= 0.15 * len(marked) else None
 
 
 def _pale_marks(off):
@@ -586,7 +565,24 @@ def _off_paper(picture, paper: tuple):
     return ImageChops.multiply(off, seen)
 
 
-def _trace(picture, paper: tuple, cut: int) -> tuple[int, int, list[tuple[str, float, float]]]:
+def shows_paper(picture, paper: tuple) -> bool:
+    """True when any solid pixel of the picture is its paper colour."""
+    marks = _off_paper(picture, paper).point(lambda v: 255 if v > _PAPER_NOISE else 0)
+    return ImageChops.subtract(picture.getchannel("A"), marks).histogram()[255] > 0
+
+
+def faint_marks(alpha):
+    """Mask of the half see-through pixels that are not the soft edge of solid ones."""
+    solid = alpha.point(lambda v: 255 if v > _SOLID_ALPHA else 0).filter(ImageFilter.MaxFilter(5))
+    return ImageChops.subtract(alpha.point(lambda v: 255 if v > _SEEN_ALPHA else 0), solid)
+
+
+def _shows_faint_marks(picture) -> bool:
+    alpha = picture.getchannel("A")
+    return faint_marks(alpha).histogram()[255] > _FAINT_SHARE * sum(alpha.histogram()[_SEEN_ALPHA + 1:])
+
+
+def _trace(picture, paper: tuple) -> tuple[int, int, list[tuple[str, float, float]]]:
     """(width, height, [(path data, x, y)]) of the picture's ink: every
     visible pixel that is clearly not the paper colour."""
     low, high = _TRACE_PX
@@ -597,10 +593,9 @@ def _trace(picture, paper: tuple, cut: int) -> tuple[int, int, list[tuple[str, f
     # A slight blur before the cut takes the stair steps off hard-edged art.
     soft = big.filter(ImageFilter.GaussianBlur(max(0.6, scale * 0.45)))
     soft.putalpha(big.getchannel("A"))
-    ink = _off_paper(soft, paper).point(lambda v: 255 if v > cut else 0)
-    if cut == _OFF_PAPER:
-        pale = _pale_marks(_off_paper(picture, paper)).resize(size, Image.Resampling.BILINEAR)
-        ink = ImageChops.lighter(ink, pale.point(lambda v: 255 if v > 127 else 0))
+    ink = _off_paper(soft, paper).point(lambda v: 255 if v > _OFF_PAPER else 0)
+    pale = _pale_marks(_off_paper(picture, paper)).resize(size, Image.Resampling.BILINEAR)
+    ink = ImageChops.lighter(ink, pale.point(lambda v: 255 if v > 127 else 0))
     if not ink.getbbox():
         return size[0], size[1], []
     flat = ImageChops.invert(ink).convert("RGBA")
@@ -659,14 +654,12 @@ def _pdf(page: _Page, width: float, height: float, to_page: str) -> bytes:
 
 def render_vector_pdf(
     canvas: dict, overlays: list | None, uploaded_files: dict | None = None, print_box: tuple | None = None,
-    colour_rule=black_ink,
 ) -> bytes:
     """One canvas's print file. `print_box` (l, t, r, b in canvas px) is the
-    layout's bleed area when it prints only that; None prints the whole canvas.
-    `colour_rule` maps a design colour (r, g, b, a) to the (r, g, b) it prints."""
+    layout's bleed area when it prints only that; None prints the whole canvas."""
     cw, ch = canvas["width"], canvas["height"]
     check_overlays(overlays or [])
-    page = _Page(colour_rule)
+    page = _Page()
     for o in overlays or []:
         kind = o.get("type")
         if kind == "text":

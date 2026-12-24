@@ -1,4 +1,4 @@
-"""The vector PDF: outlines, black ink, script runs, icons, the pictures switch."""
+"""The vector PDF: outlines, the customer's colours, script runs, icons, pictures."""
 import io
 import os
 import tempfile
@@ -37,24 +37,26 @@ def _text(text, colour="#ff0000", **extra):
     return {"type": "text", "text": text, "color": colour, "fontSize": 60, "x": 50, "y": 50, **extra}
 
 
-def test_page_is_the_layouts_real_size_and_text_is_black_outlines():
+def test_page_is_the_layouts_real_size_and_text_is_outlines_in_its_own_colour():
     pdf = render_vector_pdf(CANVAS, [_text("Printo")])
     assert b"/MediaBox [0 0 144.000 72.000]" in pdf  # 2 x 1 inch
     body = _content(pdf)
-    assert "0 g" in body and " c\n" in body and body.rstrip().endswith("Q")
+    assert "1 0 0 rg" in body and " c\n" in body and body.rstrip().endswith("Q")
     assert b"/Font" not in pdf and b"/Image" not in pdf
 
 
-def test_white_stays_white_and_everything_else_is_black():
+def test_every_item_keeps_its_own_colour_white_included():
     box = {"type": "shape", "shapeType": "rect", "x": 0, "y": 0, "width": 100, "height": 100, "fill": "#112233"}
     body = _content(render_vector_pdf(CANVAS, [box, _text("A", "#ffffff")]))
-    assert body.index("0 g") < body.index("1 g")
+    assert body.index("0.0667 0.133 0.2 rg") < body.index("1 g")
 
 
-def test_the_colour_rule_decides_what_prints():
-    keep = lambda rgba: rgba[:3]  # noqa: E731
-    body = _content(render_vector_pdf(CANVAS, [_text("A", "#ff8000")], colour_rule=keep))
-    assert "1 0.502 0 rg" in body and "0 g" not in body
+def test_an_outline_keeps_its_colour_and_a_wild_colour_stays_a_valid_number():
+    box = {"type": "shape", "shapeType": "rect", "x": 10, "y": 10, "width": 50, "height": 50,
+           "fill": "#00ff00", "stroke": "#ff0000", "strokeWidth": 4}
+    body = _content(render_vector_pdf(CANVAS, [box]))
+    assert "0 1 0 rg" in body and "1 0 0 RG" in body
+    assert "1 0 0 rg" in _content(render_vector_pdf(CANVAS, [_text("A", "rgb(1000000000,0,0)")]))
 
 
 def test_what_inks_a_page():
@@ -62,6 +64,8 @@ def test_what_inks_a_page():
     for overlays in ([], [_text("   ")], [_text("A", "#fff")]):
         assert not inks_something(overlays), overlays
         render_vector_pdf(CANVAS, overlays)  # a blank side is a blank page, not a failure
+    assert inks_something([_text("A", "#fff")], white_shows=True)
+    assert not inks_something([_text("   ", "#fff")], white_shows=True)
 
 
 def test_items_the_file_cannot_draw_are_refused_up_front():
@@ -94,11 +98,11 @@ def test_impossible_numbers_are_refused():
 def test_a_pale_mark_is_traced_but_a_soft_shadow_is_not():
     if not HAS_CV2:
         return print('skipped: OpenCV is not installed')
-    from services.vector_print import _OFF_PAPER, _trace
+    from services.vector_print import _trace
 
     def lowest(image) -> float:
         """The bottom edge of what the trace draws, as a share of the height."""
-        _, height, paths = _trace(image, (255, 255, 255), _OFF_PAPER)
+        _, height, paths = _trace(image, (255, 255, 255))
         bottoms = []
         for d, _, dy in paths:
             bounds = BoundsPen(None)
@@ -159,9 +163,9 @@ def test_only_single_colour_filled_icons_become_paths():
 
     assert icon_paths(svg('<path fill="currentColor" d="M0 0h24v24z"/>'))
     assert icon_paths(svg('<g fill="#123456"><circle cx="1" cy="1" r="1"/></g>'))
+    assert icon_paths(svg('<path fill="#fff" d="M0 0h1v1z"/>'))
     for body in (
         '<path fill="#f00" d="M0 0h1v1z"/><path fill="#00f" d="M1 1h1v1z"/>',  # two colours
-        '<path fill="#fff" d="M0 0h1v1z"/>',                                    # white
         '<path fill="none" stroke="currentColor" d="M0 0h1"/>',                 # stroked
         '<path opacity=".3" d="M0 0h1v1z"/>',
         '<defs><linearGradient id="a"/></defs><path fill="url(#a)" d="M0 0h1v1z"/>',
@@ -178,44 +182,56 @@ def test_a_convertible_icon_is_drawn_as_paths():
         overlay = {"type": "image", "source": "clipart", "x": 0, "y": 0, "width": 50, "height": 100,
                    "src": "https://api.iconify.design/mdi/square.svg", "fileId": "raster"}
         pdf = render_vector_pdf(CANVAS, [overlay])
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "icon.png")
+            Image.new("RGBA", (60, 60), (0, 0, 0, 255)).save(path)
+            faded = render_vector_pdf(CANVAS, [{**overlay, "opacity": 0.6}], {"raster": path})
     finally:
         icon_store.icon_svg = real
+    assert b"/Image" in faded  # paths are solid: a faded icon stays a picture
     assert b"/Image" not in pdf and "25.000 25.000 m" in _content(pdf)
 
 
-def test_pictures_keep_their_colour_until_the_switch_is_on():
+def test_pictures_keep_their_colour():
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "logo.png")
         Image.new("RGBA", (60, 60), (240, 200, 30, 255)).save(path)
         overlay = {"type": "image", "source": "local", "fileId": "u1", "x": 0, "y": 0, "width": 50, "height": 100}
         plain = render_vector_pdf(CANVAS, [overlay], {"u1": path})
-        os.environ["VECTOR_SOLID_BLACK"] = "1"
-        try:
-            black = render_vector_pdf(CANVAS, [overlay], {"u1": path})
-        finally:
-            del os.environ["VECTOR_SOLID_BLACK"]
     assert b"/DeviceRGB" in plain
-    assert b"/Image" not in black and " m\n" in _content(black)
 
 
-def test_black_and_white_artwork_is_traced_into_paths():
+def test_one_ink_artwork_is_traced_into_paths_of_that_ink():
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "logo.png")
-        art = Image.new("RGBA", (200, 200), (255, 255, 255, 255))
-        ImageDraw.Draw(art).ellipse((20, 20, 180, 180), fill=(0, 0, 0, 255))
+        art = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+        ImageDraw.Draw(art).ellipse((20, 20, 180, 180), fill=(20, 40, 160, 255))
         art.save(path)
         overlay = {"type": "image", "source": "local", "fileId": "u1", "x": 0, "y": 0, "width": 50, "height": 100}
         pdf = render_vector_pdf(CANVAS, [overlay], {"u1": path})
+        # White the customer still sees is not dropped: the picture goes in whole.
+        ImageDraw.Draw(art).rectangle((80, 80, 120, 120), fill=(255, 255, 255, 255))
+        art.save(path)
+        with_white = render_vector_pdf(CANVAS, [overlay], {"u1": path})
+        # Nor is a faded tagline, which a trace would drop or make solid.
+        for alpha in (102, 153):
+            art = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+            ImageDraw.Draw(art).ellipse((40, 10, 160, 130), fill=(20, 40, 160, 255))
+            ImageDraw.Draw(art).rectangle((30, 160, 170, 175), fill=(20, 40, 160, alpha))
+            art.save(path)
+            assert b"/Image" in render_vector_pdf(CANVAS, [overlay], {"u1": path}), alpha
     assert b"/Image" not in pdf and _content(pdf).count(" c\n") >= 4
+    assert "0.0784 0.157 0.627 rg" in _content(pdf)
+    assert b"/Image" in with_white
 
 
 def test_black_ink_on_cream_paper_is_traced_without_the_paper():
-    from services.vector_print import _is_one_ink, _paper, _trace
+    from services.vector_print import _single_ink, _paper, _trace
 
     art = Image.new("RGBA", (200, 200), (240, 222, 190, 255))
     ImageDraw.Draw(art).ellipse((60, 60, 140, 140), fill=(25, 22, 20, 255))
-    assert _is_one_ink(art, _paper(art))
-    width, _, paths = _trace(art, _paper(art), 90)
+    assert _single_ink(art, _paper(art))
+    width, _, paths = _trace(art, _paper(art))
     bounds = BoundsPen(None)
     for d, _, _ in paths:
         parse_path(d, bounds)
@@ -224,7 +240,7 @@ def test_black_ink_on_cream_paper_is_traced_without_the_paper():
 
 
 def test_one_ink_of_any_dark_colour_counts_but_two_or_pale_do_not():
-    from services.vector_print import _is_one_ink
+    from services.vector_print import _single_ink
 
     def art(*inks):
         image = Image.new("RGBA", (200, 200), (255, 255, 255, 255))
@@ -233,11 +249,11 @@ def test_one_ink_of_any_dark_colour_counts_but_two_or_pale_do_not():
         return image
 
     paper = (255, 255, 255)
-    assert _is_one_ink(art((60, 60, 170, 255)), paper)
-    assert not _is_one_ink(art((60, 60, 170, 255), (190, 30, 40, 255)), paper)
-    assert not _is_one_ink(art((240, 200, 30, 255)), paper)
+    assert _single_ink(art((60, 60, 170, 255)), paper)
+    assert not _single_ink(art((60, 60, 170, 255), (190, 30, 40, 255)), paper)
+    assert not _single_ink(art((240, 200, 30, 255)), paper)
     grey = Image.linear_gradient("L").convert("RGBA")
-    assert not _is_one_ink(grey, paper)
+    assert not _single_ink(grey, paper)
 
 
 if __name__ == "__main__":

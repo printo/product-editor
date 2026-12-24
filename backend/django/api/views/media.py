@@ -202,9 +202,9 @@ class OrientationDetectView(APIView):
 
 
 class VectorLineArtView(APIView):
-    """POST /api/vector/line-art: a coloured picture as black line art, for a
-    layout that prints in one ink. Stateless. 204 when the picture is already
-    one ink and needs no conversion."""
+    """POST /api/vector/line-art: an uploaded picture as a vector layout prints
+    it, a coloured one as black line art and one-ink art without its paper.
+    Stateless. 204 when the picture prints as it is."""
     permission_classes = [IsAuthenticatedWithAPIKey]
 
     @extend_schema(
@@ -216,7 +216,7 @@ class VectorLineArtView(APIView):
         )},
         responses={
             (200, "image/png"): OpenApiTypes.BINARY,
-            204: OpenApiResponse(description="Already one ink: use the picture as it is."),
+            204: OpenApiResponse(description="Prints as it is: use the picture."),
             400: OpenApiResponse(description="No `file`, not a picture, or too many pixels."),
             413: OpenApiResponse(description="File over the upload size limit."),
             429: OpenApiResponse(description="Too many picture checks for this order in the last minute."),

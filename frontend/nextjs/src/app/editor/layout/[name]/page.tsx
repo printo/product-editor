@@ -856,12 +856,6 @@ export default function LayoutEditorPage() {
             calendar={calendarCardsConfig}
           />
 
-          {layout?.vectorOutput && canvases.length > 0 && (
-            <p className="text-center text-xs text-slate-500">
-              Shown here in black. It prints in the ink colour you choose on the product page. White stays blank.
-            </p>
-          )}
-
           {calendarCovers.back && (
             <CalendarCoverCard
               surface={calendarCovers.back} busy={calendarCovers.busyCover === 'cover_back'}
