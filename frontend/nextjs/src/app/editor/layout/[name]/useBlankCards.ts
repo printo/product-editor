@@ -2,15 +2,17 @@
 
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
-import { surfaceGeometry, type LayoutTemplate } from './layout-template';
-import { blankCard } from './template-authoring';
-import type { CanvasItem, SurfaceState } from './types';
+import { emptyCard } from './blank-design';
+import type { LayoutTemplate } from './layout-template';
+import type { CanvasItem, FitMode, SurfaceState } from './types';
 
-/** A vector layout is designed with text and shapes, so it
- *  needs no photo: every side gets one blank card as soon as the restore has
+/** Cards that start without a photo: a vector layout is designed with text
+ *  and shapes, and a one-design product opens in the canvas editor, where its
+ *  photo is added. Every side gets one blank card as soon as the restore has
  *  answered. Cards otherwise only come from photos. */
-export function useVectorCards({
+export function useBlankCards({
   layout, ready, canvases, setCanvases, surfaceStates, setSurfaceStates, activeSurfaceKey, template, renderCanvas,
+  hasPhotos = false, look,
 }: {
   layout: any;
   /** The restore has settled: a saved design, if any, is already on screen. */
@@ -22,10 +24,14 @@ export function useVectorCards({
   activeSurfaceKey: string;
   template: LayoutTemplate | null;
   renderCanvas: (item: CanvasItem, options: { thumbnail: boolean; layoutOverride: any }) => Promise<string | null>;
+  /** Photos are in and their cards are on the way (a restore from the embedding page): no blank one. */
+  hasPhotos?: boolean;
+  /** Fit / Cover and blur the photo of a one-design card starts with. */
+  look?: { fitMode: FitMode; blur: boolean };
 }) {
   // The open side's cards are `canvases`; every other side's are on its state.
   const isBare = (s: SurfaceState) => (s.key === activeSurfaceKey ? canvases : s.canvases).length === 0;
-  const wanted = Boolean(layout?.vectorOutput) && ready && surfaceStates.some(isBare);
+  const wanted = Boolean(layout?.vectorOutput || (layout?.singleDesign && !hasPhotos)) && ready && surfaceStates.some(isBare);
 
   useEffect(() => {
     if (!wanted) return;
@@ -34,7 +40,7 @@ export function useVectorCards({
       const cards = new Map<string, CanvasItem[]>();
       for (const s of surfaceStates) {
         if (!isBare(s)) continue;
-        const card = blankCard(s.def, template?.decoration ?? null, null, surfaceGeometry(s.def));
+        const card = emptyCard(s.def, template, layout.vectorOutput ? undefined : look);
         card.dataUrl = await renderCanvas(card, { thumbnail: true, layoutOverride: { ...layout, ...s.def } });
         cards.set(s.key, [card]);
       }

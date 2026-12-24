@@ -50,6 +50,8 @@ import {
   type GroupBox, type GroupRefusal, type OverlayId,
 } from './group-selection';
 import { makeCutAwayShade } from './frame-cut-shade';
+import { isEmptyFrame } from './blank-design';
+import { makeUploadPrompt } from './upload-prompt';
 
 // ─── Handle type exposed to parent ──────────────────────────────────────────
 
@@ -94,6 +96,9 @@ interface FabricEditorProps {
   onGroupSelect?: (ids: OverlayId[], box: GroupBox | null) => void;
   /** A Shift + click landed on something that cannot be in a group. */
   onGroupRefused?: (what: Exclude<GroupRefusal, 'other'>) => void;
+  /** When given, an empty print area shows "Upload your image here" and a
+   *  click on it calls this. On screen only: cards and prints never draw it. */
+  onUploadPrompt?: (frameIdx: number) => void;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -350,7 +355,10 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   selectedGroup,
   onGroupSelect,
   onGroupRefused,
+  onUploadPrompt,
 }, ref) {
+  const onUploadPromptRef = useRef(onUploadPrompt);
+  useEffect(() => { onUploadPromptRef.current = onUploadPrompt; });
   const canvasElRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = React.useState({ width: 0, height: 0 });
@@ -1455,6 +1463,15 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
           if (under) fc.moveObjectTo(ring, fc.getObjects().indexOf(under));
         });
 
+      // The prompt of an empty print area: over the paper and guides, under
+      // everything the customer has added (restacked just below).
+      if (onUploadPromptRef.current) {
+        editingCanvas.frames.forEach((frameState, idx) => {
+          if (!frames[idx] || !isEmptyFrame(frameState)) return;
+          fc.add(...makeUploadPrompt(guidesFor(frames[idx]).visible, idx, guideScale));
+        });
+      }
+
       // ── Overlay z-order ────────────────────────────────────────────────────
       // Overlays were slotted at overlayZStart + index as they were built, but
       // an image overlay arrives later than the text and shapes, and when its
@@ -1761,6 +1778,10 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     fc.on('object:scaling', handleScalingOrRotating);
     fc.on('object:rotating', handleScalingOrRotating);
     fc.on('mouse:up', handleMouseUp);
+    fc.on('mouse:up', (opt) => {
+      const slot = opt.target?.__promptIdx;
+      if (slot !== undefined && opt.isClick && !gestureActiveRef.current && !spacePressedRef.current) onUploadPromptRef.current?.(slot);
+    });
     fc.on('selection:created', handleSelection);
     fc.on('selection:updated', handleSelection);
     fc.on('selection:cleared', handleSelection);

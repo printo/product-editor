@@ -103,6 +103,12 @@ export function planCanvasReuse(
     const filledSlots = canvasSlots.filter(Boolean).length;
     if (filledSlots === 0) return null;
     const hits = rowClaims.filter(Boolean) as ClaimEntry[];
+    // A card that never had a photo (blank-design.ts) keeps its text and
+    // colours when its first photo arrives.
+    const here = existing[newIdx];
+    if (hits.length === 0 && here && here.frames.length > 0 && here.frames.every(f => !f.originalFile && !f.fileId && !f.fileName)) {
+      return { overlays: here.overlays || [], bgColor: here.bgColor || '#ffffff', paperColor: here.paperColor || '#ffffff', dataUrl: null };
+    }
     if (hits.length !== filledSlots) return null;          // some slot is new
     const sources = new Set(hits.map(h => h.canvasIdx));
     if (sources.size !== 1) return null;                    // mixed pages

@@ -423,10 +423,11 @@ export function useFileIntake({
     // hold the photos planned on: a side that gained a photo meanwhile (its
     // own picker, a second pick) is left as it now is.
     const plannedPhotos = new Map(surfaceStates.map(s => [s.key, sidePhotos(s).photos]));
+    const hadCard = new Set(surfaceStates.filter(s => s.canvases.length > 0).map(s => s.key));
     const unchanged = (s: SurfaceState) => {
       const was = plannedPhotos.get(s.key) ?? [];
       const now = sidePhotos(s).photos;
-      return now.length === was.length && now.every((f, i) => f === was[i]) && (s.canvases.length > 0) === (was.length > 0);
+      return now.length === was.length && now.every((f, i) => f === was[i]) && (s.canvases.length > 0) === hadCard.has(s.key);
     };
     setSurfaceStates(prev => prev.map(s => {
       const next = built.get(s.key);

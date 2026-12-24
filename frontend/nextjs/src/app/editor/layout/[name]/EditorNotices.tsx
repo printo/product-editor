@@ -125,6 +125,12 @@ export function UnprintableTextWarning({ texts }: { texts: UnprintableText[] }) 
   );
 }
 
+const PRINTS_TEXT: Record<EmptySurface['prints'], string> = {
+  nothing: 'will print blank',
+  colour: 'will print with only the background colour',
+  template: 'will print with only the template design',
+};
+
 /** Amber pre-submit notice for surfaces that will print without a photo
  *  (Phase 3 guard). Warn-and-proceed — never blocks. */
 export function EmptySurfaceWarning({ surfaces }: { surfaces: EmptySurface[] }) {
@@ -135,9 +141,12 @@ export function EmptySurfaceWarning({ surfaces }: { surfaces: EmptySurface[] }) 
         <AlertTriangle className="w-4 h-4 shrink-0" />
         {surfaces.length === 1 ? 'One side has no photo' : 'Some sides have no photo'}
       </div>
-      {/* {' '} rather than a plain space: SWC drops that space when the text holds an entity and wraps. */}
       <p className="text-xs mt-1 leading-relaxed">
-        {surfaces.map(s => s.label).join(', ')}{' '}will print blank. You can continue if that&apos;s intended.
+        {(Object.keys(PRINTS_TEXT) as Array<EmptySurface['prints']>).map(prints => {
+          const labels = surfaces.filter(s => s.prints === prints).map(s => s.label).join(', ');
+          return labels ? `${labels} ${PRINTS_TEXT[prints]}. ` : '';
+        }).join('')}
+        {"You can continue if that's intended."}
       </p>
     </div>
   );

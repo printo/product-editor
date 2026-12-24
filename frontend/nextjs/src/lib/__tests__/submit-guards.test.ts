@@ -25,7 +25,7 @@ describe('collectEmptySurfaces', () => {
       { key: 'front', label: 'Front', canvases: [canvasOf(frame(makeFile('a.jpg')))] },
       { key: 'back', label: 'Back', canvases: [] },
     ]);
-    expect(out).toEqual([{ key: 'back', label: 'Back' }]);
+    expect(out).toEqual([{ key: 'back', label: 'Back', prints: 'nothing' }]);
   });
 
   it('flags a surface whose every frame is photo-less', () => {
@@ -34,6 +34,22 @@ describe('collectEmptySurfaces', () => {
       { key: 'back', label: 'Back', canvases: [canvasOf(frame(null), frame(null))] },
     ]);
     expect(out.map(s => s.key)).toEqual(['back']);
+  });
+
+  it('a side with the customer\'s own text prints it; a template\'s decoration alone still warns', () => {
+    const back = (overlays: Array<{ templateId?: string }>) => collectEmptySurfaces([
+      { key: 'front', label: 'Front', canvases: [canvasOf(frame(makeFile('a.jpg')))] },
+      { key: 'back', label: 'Back', canvases: [{ ...canvasOf(frame(null)), overlays }] },
+    ]);
+    expect(back([{}])).toEqual([]);
+    expect(back([{ templateId: 't' }])).toMatchObject([{ prints: 'template' }]);
+  });
+
+  it.each([['#FF0000', 'colour'], ['#FFFFFF', 'nothing']])('a side with only the background %s prints: %s', (bgColor, prints) => {
+    expect(collectEmptySurfaces([
+      { key: 'front', label: 'Front', canvases: [canvasOf(frame(makeFile('a.jpg')))] },
+      { key: 'back', label: 'Back', canvases: [{ ...canvasOf(frame(null)), overlays: [], bgColor }] },
+    ])).toMatchObject([{ prints }]);
   });
 
   it('a lost-but-recoverable frame (fileId, no File) does NOT count as empty', () => {

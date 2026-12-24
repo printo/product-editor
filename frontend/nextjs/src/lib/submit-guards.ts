@@ -6,6 +6,8 @@
 
 import { fileFingerprint } from '@/lib/file-identity';
 
+const WHITE = '#ffffff';
+
 interface FrameLike {
   originalFile: File | null;
   fileId?: string;
@@ -13,6 +15,8 @@ interface FrameLike {
 
 interface CanvasLike {
   frames: ReadonlyArray<FrameLike>;
+  overlays?: ReadonlyArray<{ templateId?: string; templateEdited?: boolean }>;
+  bgColor?: string;
 }
 
 interface SurfaceLike {
@@ -24,21 +28,31 @@ interface SurfaceLike {
 export interface EmptySurface {
   key: string;
   label: string;
+  /** What the side prints without a photo: nothing, its background colour, or its template's design. */
+  prints: 'nothing' | 'colour' | 'template';
 }
 
 /**
  * Surfaces that will print without a photo: no canvases at all, or every
- * frame photo-less. A frame with a fileId but no recovered File does NOT
- * count as empty — the lost-photo submit guard owns that case.
+ * frame photo-less with no text or picture the customer added on it. A frame
+ * with a fileId but no recovered File does NOT count as empty — the
+ * lost-photo submit guard owns that case.
  */
 export function collectEmptySurfaces(surfaces: ReadonlyArray<SurfaceLike>): EmptySurface[] {
   if (surfaces.length <= 1) return [];
   return surfaces
     .filter(s =>
       s.canvases.length === 0 ||
-      s.canvases.every(c => c.frames.every(f => !f.originalFile && !f.fileId))
+      s.canvases.every(c => c.frames.every(f => !f.originalFile && !f.fileId)
+        // The customer's own text or pictures print without a photo too.
+        && !c.overlays?.some(o => !o.templateId || o.templateEdited))
     )
-    .map(s => ({ key: s.key, label: s.label || s.key }));
+    .map(s => ({ key: s.key, label: s.label || s.key, prints: printsWithoutPhoto(s) }));
+}
+
+function printsWithoutPhoto(s: SurfaceLike): EmptySurface['prints'] {
+  if (s.canvases.some(c => c.overlays?.length)) return 'template';
+  return s.canvases.some(c => c.bgColor && c.bgColor.toLowerCase() !== WHITE) ? 'colour' : 'nothing';
 }
 
 export interface DuplicateFill {

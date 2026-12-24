@@ -9,6 +9,7 @@ import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
 import { checkOrderQty } from '@/lib/submit-guards';
 import { filesMatchCards, isWaitingFrame, photosOnCards, withCardsSwapped, withoutCard } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
+import { emptyCard, isEmptyFrame } from './blank-design';
 import { calculateSmartCropOffsets } from './fabric-renderer';
 import { surfaceFrameCount } from './surface-allocation';
 import { cardForSide, hasWaitingPhoto, sideFilesFor, sidesShareGeometry } from './side-cards';
@@ -95,7 +96,9 @@ export function useCardActions({
   // otherwise land after it, on a side the customer has since left.
   const openRequestRef = useRef(0);
 
-  const openEditor = async (idx: number, surfaceKey?: string) => {
+  // `emptySideOpens`: the canvas editor's own side buttons show an empty side
+  // with its empty print area; from the page it asks for the photo instead.
+  const openEditor = async (idx: number, surfaceKey?: string, emptySideOpens = false) => {
     const request = ++openRequestRef.current;
     const switching = !!surfaceKey && surfaceKey !== activeSurfaceKey;
     const targetCanvases = switching
@@ -103,7 +106,10 @@ export function useCardActions({
       : canvases;
     const pendingKey = `${surfaceKey ?? ''}:${idx}`;
     const pending = pendingCanvasUpdatesRef.current.get(pendingKey);
-    const c = (pending ? await pending : undefined) ?? targetCanvases[idx];
+    const emptySide = emptySideOpens && layout?.productType !== 'book' && targetCanvases.length === 0
+      ? surfaceStates.find(s => s.key === surfaceKey) : undefined;
+    const c = (pending ? await pending : undefined) ?? targetCanvases[idx]
+      ?? (emptySide && emptyCard(emptySide.def, templateRef?.current ?? null, { fitMode: emptySide.globalFitMode, blur: true }));
     if (request !== openRequestRef.current) return;
     if (!c) {
       // A side with no photo yet has nothing to edit: ask for its photo rather
@@ -332,7 +338,8 @@ export function useCardActions({
       // re-run the same check processSelectedFiles does so the shortfall
       // banner reappears/updates instead of only ever reflecting upload-time.
       const qtyVerdict = checkOrderQty(nextFiles.length, orderQty, sideCount(surfaceStates));
-      setQtyUnder(qtyVerdict.status === 'under' ? { uploaded: qtyVerdict.uploaded, needed: qtyVerdict.needed } : null);
+      // A one-design product goes back to its empty card, not to a shortfall.
+      setQtyUnder(qtyVerdict.status === 'under' && !layout?.singleDesign ? { uploaded: qtyVerdict.uploaded, needed: qtyVerdict.needed } : null);
     }
     setDeleteConfirm(null);
   };
@@ -567,7 +574,7 @@ export function useCardActions({
         // that changed meanwhile keeps what changed it.
         const drawn = new Map<CanvasItem, CanvasItem>();
         const draw = async (c: CanvasItem, side: SurfaceState) => {
-          if (!vector && !c.frames.some(f => f.originalFile)) return;
+          if (!vector && !c.frames.some(f => f.originalFile || isEmptyFrame(f))) return;
           try { drawn.set(c, { ...c, dataUrl: await renderCanvas(c, { thumbnail: true, layoutOverride: layoutFor(side) }) }); } catch { /* keeps its picture */ }
         };
         await Promise.all([...toTarget.map(c => draw(c, targetS)), ...toSource.map(c => draw(c, sourceS))]);
@@ -596,7 +603,9 @@ export function useCardActions({
       // and each card is drawn again with them.
       const template = templateRef?.current ?? null;
       const layOut = async (from: SurfaceState, to: SurfaceState, sideFiles: File[]) => {
-        const laid = await generateCanvasesForLayout(layoutFor(to), sideFiles, to.globalFitMode, from.canvases, layoutFor(from));
+        const laid = sideFiles.length > 0
+          ? await generateCanvasesForLayout(layoutFor(to), sideFiles, to.globalFitMode, from.canvases, layoutFor(from))
+          : from.canvases.map(() => emptyCard(to.def, null, { fitMode: to.globalFitMode, blur: true })); // text only, no photo
         return Promise.all(laid.map(async (card, i) => {
           const source = from.canvases[i];
           if (!source) return card;

@@ -19,15 +19,22 @@ describe('EmptySurfaceWarning', () => {
   // Whole sentences on purpose: the space after the side names once went
   // missing in the compiled page ("Frontwill print blank").
   it('names the one side that will print blank', () => {
-    render(<EmptySurfaceWarning surfaces={[{ key: 'back', label: 'Back' }]} />);
+    render(<EmptySurfaceWarning surfaces={[{ key: 'back', label: 'Back', prints: 'nothing' }]} />);
     expect(screen.getByText('One side has no photo')).toBeInTheDocument();
     expect(screen.getByText("Back will print blank. You can continue if that's intended.")).toBeInTheDocument();
   });
 
   it('lists every blank side', () => {
-    render(<EmptySurfaceWarning surfaces={[{ key: 'front', label: 'Front' }, { key: 'back', label: 'Back' }]} />);
+    render(<EmptySurfaceWarning surfaces={[{ key: 'front', label: 'Front', prints: 'nothing' }, { key: 'back', label: 'Back', prints: 'nothing' }]} />);
     expect(screen.getByText('Some sides have no photo')).toBeInTheDocument();
     expect(screen.getByText("Front, Back will print blank. You can continue if that's intended.")).toBeInTheDocument();
+  });
+
+  it('says what a side without a photo does print', () => {
+    render(<EmptySurfaceWarning surfaces={[
+      { key: 'a', label: 'Front', prints: 'nothing' }, { key: 'b', label: 'Back', prints: 'colour' }, { key: 'c', label: 'Lid', prints: 'template' },
+    ]} />);
+    expect(screen.getByText("Front will print blank. Back will print with only the background colour. Lid will print with only the template design. You can continue if that's intended.")).toBeInTheDocument();
   });
 });
 

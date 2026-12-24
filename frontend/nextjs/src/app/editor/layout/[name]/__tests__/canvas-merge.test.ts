@@ -41,6 +41,13 @@ function canvas(id: number, frames: FrameState[], extra: Partial<CanvasItem> = {
 }
 
 describe('planCanvasReuse', () => {
+  it('a card that never had a photo keeps its text when its first photo arrives; one waiting for a lost photo does not hand its text over', () => {
+    const text = [{ type: 'text', id: 't', text: 'Hi' }] as unknown as CanvasItem['overlays'];
+    const file = makeFile('new.jpg');
+    expect(planCanvasReuse([canvas(0, [frame(null)], { overlays: text })], [[file]]).carry[0]).toMatchObject({ overlays: text, dataUrl: null });
+    expect(planCanvasReuse([canvas(0, [frame(null, { fileId: 'lost' })], { overlays: text })], [[file]]).carry[0]).toBeNull();
+  });
+
   it('same files, same order → every frame and canvas carry preserved (incl. thumbnails)', () => {
     const [a, b] = [makeFile('a.jpg'), makeFile('b.jpg')];
     const existing = [

@@ -50,7 +50,9 @@ import { useUnprintableText } from './useUnprintableText';
 import { useCalendarDefaults, useCalendarEditor } from './useCalendarEditor';
 import { useBookPages } from './useBookPages';
 import { useCardActions } from './useCardActions';
-import { useVectorCards } from './useVectorCards';
+import { isEmptyFrame, isUntouchedCard } from './blank-design';
+import { useBlankCards } from './useBlankCards';
+import { useOpenCanvasFirst } from './useOpenCanvasFirst';
 import { useCanvasGeneration, useObjectUrls, useRenderCanvas } from './useCanvasGeneration';
 import { useFileIntake } from './useFileIntake';
 import { useServerRender } from './useServerRender';
@@ -439,17 +441,25 @@ export default function LayoutEditorPage() {
   // the address already named a template.
   const askTemplateFirst = embedToken ? templateFlow : true;
   const templateFlowOpenedRef = useRef(false);
+  const [templateStepReached, setTemplateStepReached] = useState(false);
   useEffect(() => {
     if (!askTemplateFirst || templateFlowOpenedRef.current || !templatesLoaded || !restoreSettled) return;
     templateFlowOpenedRef.current = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the picker once, guarded by templateFlowOpenedRef
     if (templates.length > 0 && !activeTemplate && totalCardCount === 0) setShowTemplatePicker(true);
+    setTemplateStepReached(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askTemplateFirst, templatesLoaded, restoreSettled]);
 
-  useVectorCards({
-    layout, ready: restoreSettled, canvases, setCanvases, surfaceStates, setSurfaceStates, activeSurfaceKey,
+  // A one-design product (ops tick "One design per order") starts on an empty
+  // card, open in the canvas editor, once any template has been chosen.
+  const firstStepDone = !askTemplateFirst || (templateStepReached && !showTemplatePicker);
+  // Photos of an earlier order on their way back become the page's cards themselves.
+  const photosComing = restoreProgress !== null;
+  useBlankCards({
+    layout, ready: restoreSettled && firstStepDone && !photosComing, canvases, setCanvases, surfaceStates, setSurfaceStates, activeSurfaceKey,
     template: activeTemplate, renderCanvas,
+    hasPhotos: files.length > 0, look: { fitMode: globalFitMode, blur: globalBlurFill },
   });
 
   // The photo count the "X of Y photos" banner, repeat picker and pre-submit
@@ -479,6 +489,11 @@ export default function LayoutEditorPage() {
     onPhotoForCard: async (canvasIdx, frameIdx, file) => { await placePhotoOnCardRef.current?.(canvasIdx, frameIdx, file); },
   });
 
+  useOpenCanvasFirst({
+    enabled: Boolean(layout?.singleDesign) && restoreSettled && firstStepDone,
+    cards: canvases, hasPhotos: files.length > 0, photosComing, template: activeTemplate, surfaceKey: activeSurfaceKey, open: () => { void openEditor(0); },
+  });
+
   const {
     pendingOverFiles, setPendingOverFiles, overRoom, pendingRepick, setPendingRepick, replacePhotoInputRef,
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
@@ -505,6 +520,12 @@ export default function LayoutEditorPage() {
   const pageCards = multiSided && canvases.length === 0
     ? (surfaceStates.find(s => s.canvases.length > 0)?.canvases ?? canvases)
     : canvases;
+  // Products of one design: ticked by ops, or several sides (always so).
+  const oneDesign = !layout?.vectorOutput && !isCalendarProduct && !isBookProduct && (Boolean(layout?.singleDesign) || multiSided);
+  // Something is designed but no main image is on it: the submit stays off, so the page says why.
+  const designed = multiSided ? surfaceStates.flatMap(s => s.canvases.map(card => ({ card, key: s.key }))) : canvases.map(card => ({ card, key: activeSurfaceKey }));
+  const needsMainImage = oneDesign && files.length === 0 && !surfaceStates.some(s => s.files.length > 0)
+    && designed.every(d => d.card.frames.every(isEmptyFrame)) && designed.some(d => !isUntouchedCard(d.card, activeTemplate, d.key));
   // The page's layout follows the active side one step after the side changes
   // (useActiveSurfaceLayout). The canvas editor waits for it: opened a step
   // early it took the previous side's size and kept that outline.
@@ -799,7 +820,7 @@ export default function LayoutEditorPage() {
             setGenzPalette={setGenzPalette} calendarType={calendarType} setCalendarType={setCalendarType} calendarCells={calendarCells}
           />
 
-          {!layout?.vectorOutput && <EmptyState
+          {!layout?.vectorOutput && (!layout?.singleDesign || restorePending) && <EmptyState
             isProcessing={isProcessing} canvases={pageCards} restorePending={restorePending} restoreCount={restoreCount}
             layout={layout} dragOverIdx={dragOverIdx} setDragOverIdx={setDragOverIdx}
             uploadInputRef={uploadInputRef} handleFileChange={handleFileChange}
@@ -807,6 +828,12 @@ export default function LayoutEditorPage() {
           />}
 
           <RestoreNotice notice={restoreNotice} progress={restoreProgress} onDismiss={dismissRestoreNotice} />
+
+          {needsMainImage && (
+            <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-800">
+              Add your image to continue. Open your design and choose &ldquo;Upload your image&rdquo;.
+            </p>
+          )}
 
           {calendarCovers.front && (
             <CalendarCoverCard
@@ -816,7 +843,7 @@ export default function LayoutEditorPage() {
           )}
 
           <CanvasGrid
-            canvases={pageCards} surfaceStates={surfaceStates} layout={layout} vector={Boolean(layout?.vectorOutput)}
+            canvases={pageCards} surfaceStates={surfaceStates} layout={layout} template={activeTemplate} activeSurfaceKey={activeSurfaceKey} vector={Boolean(layout?.vectorOutput)}
             dragOverIdx={dragOverIdx} setDragOverIdx={setDragOverIdx} repositionMode={repositionMode}
             handleDragStart={handleDragStart} handleDragOver={handleDragOver} handleDrop={handleDrop}
             openEditor={openEditor} handleCardClick={handleCardClick}
@@ -916,7 +943,8 @@ export default function LayoutEditorPage() {
           setFiles={setFiles}
           setError={setError}
           onClose={closeEditor}
-          onOpenCanvas={openEditor}
+          onOpenCanvas={(idx, key) => { void openEditor(idx, key, true); }}
+          placeMainPhoto={oneDesign ? (file, slot, fitMode) => buildFrame(layout, file, slot, fitMode) : undefined}
           getFileUrl={getEditFileUrl}
           loadGoogleFont={loadGoogleFont}
           skipNextGenerateRef={skipNextGenerateRef}
