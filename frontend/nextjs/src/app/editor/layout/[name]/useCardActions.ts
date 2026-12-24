@@ -118,6 +118,9 @@ export function useCardActions({
   // still be waiting on a restored card's originals (up to 8 s) and would
   // otherwise land after it, on a side the customer has since left.
   const openRequestRef = useRef(0);
+  // It opens by the card's place, so cards that are removed or swapped during
+  // that wait cancel it: another card would open, and Save would replace it.
+  const cancelPendingOpen = () => { openRequestRef.current++; };
 
   // `emptySideOpens`: the canvas editor's own side buttons show an empty side
   // with its empty print area; from the page it asks for the photo instead.
@@ -315,6 +318,7 @@ export function useCardActions({
   /** Takes the cards at `gone` out of a one-sided design with ONLY their own
    *  photos, so the others keep theirs and their edits. */
   const removeCards = (gone: ReadonlySet<number>) => {
+    cancelPendingOpen();
     // Card positions, so the whole frame-count block of files goes with each.
     const frameCount = layout?.frames?.length || 1;
     let nextFiles: File[];
@@ -356,6 +360,7 @@ export function useCardActions({
     if (surfaceKey) {
       const sIdx = surfaceStates.findIndex(s => s.key === surfaceKey);
       if (sIdx !== -1) {
+        cancelPendingOpen();
         setSurfaceStates(prev => prev.map((s, i) =>
           i === sIdx ? { ...s, files: [], canvases: [] } : s
         ));
@@ -576,6 +581,7 @@ export function useCardActions({
       // written back from them.
       const layoutFor = (s: SurfaceState) => ({ ...normalizedLayoutState?._raw, ...s.def });
       const commit = (toTarget: CanvasItem[], toSource: CanvasItem[]) => {
+        cancelPendingOpen();
         const next = new Map([
           [targetS.key, { files: sideFilesFor(toTarget), canvases: toTarget }],
           [sourceS.key, { files: sideFilesFor(toSource), canvases: toSource }],
@@ -670,6 +676,7 @@ export function useCardActions({
       // One side: the two cards change places whole, with every photo, crop,
       // text and colour on them. The list is written back from the cards and
       // marked as already on them, so nothing rebuilds them.
+      cancelPendingOpen();
       setCanvases(prev => withCardsSwapped(prev, source.idx, target.idx));
       setFiles(markFilesOnCards(photosOnCards(withCardsSwapped(canvases, source.idx, target.idx))));
     }
