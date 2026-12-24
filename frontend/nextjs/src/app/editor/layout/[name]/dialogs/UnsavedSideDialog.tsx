@@ -3,7 +3,7 @@
 import { useId, useRef } from 'react';
 import { useModalA11y } from '@/lib/use-modal-a11y';
 
-/** Asked in the canvas editor before moving to another side or design with changes that were not saved. */
+/** Asked before moving to another side or design in the canvas editor, or going Back from a full-screen editor, with changes that were not saved. */
 export function UnsavedSideDialog({ onLeave, onStay }: { onLeave: () => void; onStay: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const stayRef = useRef<HTMLButtonElement>(null);

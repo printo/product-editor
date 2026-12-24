@@ -30,6 +30,8 @@ import type { CanvasItem, FitMode, FrameState, Overlay, TextOverlay, ImageOverla
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 export interface CanvasEditorSidebarProps {
+  /** Leaves a sideways trackpad swipe to the browser (Back); off in the embed. */
+  allowBackSwipe?: boolean;
   editingCanvas: CanvasItem | null;
   layout: any;
   selectedLayer: LayerSelection;
@@ -324,6 +326,7 @@ function ScaleControl({ label = "Zoom", width, height, onScale }: { label?: stri
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function CanvasEditorSidebar({
+  allowBackSwipe,
   editingCanvas,
   layout,
   selectedLayer,
@@ -771,7 +774,7 @@ export function CanvasEditorSidebar({
       )}
 
       {/* ── Scrollable body ────────────────────────────────────────────────── */}
-      <div ref={scrollBodyRef} className="flex-1 overflow-y-auto overscroll-contain px-4 py-2 pb-[calc(1rem+env(safe-area-inset-bottom))] md:py-4 custom-scrollbar">
+      <div ref={scrollBodyRef} className={clsx('flex-1 overflow-y-auto px-4 py-2 pb-[calc(1rem+env(safe-area-inset-bottom))] md:py-4 custom-scrollbar', allowBackSwipe ? 'overscroll-y-contain' : 'overscroll-contain')}>
       {/* On a phone the content is always a pixel taller than the area, so the
           area always scrolls and keeps a drag to itself. With nothing to
           scroll, a drag on the sheet moved the page behind the editor, the

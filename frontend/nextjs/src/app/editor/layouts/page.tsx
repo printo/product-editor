@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,6 +17,8 @@ import { Toast, ToastStack } from '@/components/ui/Toast';
 import { useHeader } from '@/context/HeaderContext';
 import { canManageTemplates } from '@/lib/roles';
 import { useLayoutTags } from '@/lib/layout-tags';
+import { useBackCloses } from '@/lib/use-back-closes';
+import { UnsavedSideDialog } from '../layout/[name]/dialogs/UnsavedSideDialog';
 import { DeleteLayoutDialog } from './dialogs/DeleteLayoutDialog';
 import { FontPickerModal } from './dialogs/FontPickerModal';
 import { useOpsFonts } from './useOpsFonts';
@@ -32,7 +34,7 @@ import { CreateLayoutCards } from './CreateLayoutCards';
 import { LayoutSpecModal } from './dialogs/LayoutSpecModal';
 import { RemoveMaskDialog } from './dialogs/RemoveMaskDialog';
 import {
-  buildLayoutFormData, framesOutOfBounds,
+  buildLayoutFormData, formSnapshot, framesOutOfBounds,
   type LayoutConfig,
   requiredSizeProblems,
 } from './layout-form-utils';
@@ -100,7 +102,28 @@ export default function LayoutCreatorPage() {
   const [selectedLayout, setSelectedLayout] = useState<LayoutConfig | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [confirmMaskRemove, setConfirmMaskRemove] = useState(false);
-  const [isModalOpen, setIsModalOpen] = useModalScrollRestore();
+  const [isModalOpen, setModalOpen] = useModalScrollRestore();
+  // Back closes the editor and shows the list, asking first if the form was changed.
+  const [askUnsaved, setAskUnsaved] = useState(false);
+  const formNow = formSnapshot(form);
+  const formAtOpen = useRef('');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the form as it was filled when the editor opened
+  useEffect(() => { formAtOpen.current = formNow; }, [isModalOpen]);
+  const backEntry = useBackCloses(() => {
+    if (formNow !== formAtOpen.current) {
+      setAskUnsaved(true);
+      return false;
+    }
+    setConfirmMaskRemove(false);
+    setModalOpen(false);
+    return true;
+  });
+  const setIsModalOpen = useCallback((open: boolean) => {
+    setModalOpen(open);
+    setAskUnsaved(false);
+    if (open) backEntry.enter();
+    else backEntry.leave();
+  }, [setModalOpen, backEntry]);
   // An import of an old design that is adjusting this layout before its
   // artwork is cut to it (components/ImportDesignDialog.tsx): the layout's
   // name, and the design's pictures to show behind the print areas.
@@ -280,7 +303,7 @@ export default function LayoutCreatorPage() {
     (name) => setError(`Layout "${name}" was not found. Check the link, or pick it from the list.`));
   useEffect(() => () => { if (importGuide) URL.revokeObjectURL(importGuide.url); }, [importGuide]);
   const importing = isModalOpen && importFor !== null && importFor === layoutId;
-  useEditInAddress(isModalOpen, isEditMode, layoutId, importing);
+  useEditInAddress(isModalOpen, isEditMode, layoutId, importing, askUnsaved);
 
   const openCopyModal = async (name: string) => {
     const data = await fetchLayoutDetail(name);
@@ -309,7 +332,7 @@ export default function LayoutCreatorPage() {
     // That used to be a write to document.body.style in an effect (which also put
     // back 'auto' rather than whatever was there). Now the page is simply as tall
     // as the space under the header and clips what overflows it, so the document
-    // has nothing to scroll; the modal itself is overscroll-contain.
+    // has nothing to scroll; the modal itself is overscroll-y-contain.
     <div
       style={isModalOpen ? { height: `calc(100dvh - ${headerHeight}px)` } : undefined}
       className={isModalOpen ? 'overflow-hidden bg-transparent flex flex-col' : 'min-h-screen bg-transparent flex flex-col'}
@@ -416,6 +439,13 @@ export default function LayoutCreatorPage() {
           importGuide={importGuide}
           tagList={tagList}
           tagListError={tagListError}
+        />
+      )}
+
+      {askUnsaved && isModalOpen && (
+        <UnsavedSideDialog
+          onStay={() => setAskUnsaved(false)}
+          onLeave={() => { setConfirmMaskRemove(false); setIsModalOpen(false); }}
         />
       )}
 

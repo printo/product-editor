@@ -442,3 +442,55 @@ describe('a product of two sides', () => {
     expect([back.frames[0].fileName, back.overlays]).toEqual(['two.jpg', [expect.objectContaining({ text: 'Hi' })]]);
   });
 });
+
+describe('the browser Back while the canvas editor is open', () => {
+  const pressBack = () => act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+  let pushState: jest.SpyInstance;
+  let back: jest.SpyInstance;
+  beforeEach(() => {
+    pushState = jest.spyOn(window.history, 'pushState');
+    back = jest.spyOn(window.history, 'back').mockImplementation(() => undefined);
+  });
+  afterEach(() => { pushState.mockRestore(); back.mockRestore(); });
+
+  const onDashboard = () => {
+    mockSession = { data: { user: { id: 'E1', name: 'Ed' }, is_staff: false, is_ops_team: false }, status: 'authenticated' };
+    setEditorUrl('dashboard', ORDER_ID);
+  };
+
+  it('dashboard: closes the editor and stays on the layout page', async () => {
+    onDashboard();
+    renderEditor();
+    await editor();
+    expect(pushState).toHaveBeenCalledTimes(1);
+    await pressBack();
+    expect(screen.queryByRole('dialog', { name: /editor/i })).toBeNull();
+    expect(screen.getByText('Add your design')).toBeInTheDocument();
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it('dashboard: asks before unsaved changes are lost, and a button that closes takes the step off again', async () => {
+    onDashboard();
+    renderEditor();
+    await editor();
+    const user = userEvent.setup();
+    await user.upload(mainInput(), makePhoto('logo.jpg'));
+    await screen.findByRole('button', { name: 'Replace image' });
+    await pressBack();
+    await user.click(await screen.findByRole('button', { name: 'Stay here' }));
+    expect(screen.getByRole('button', { name: 'Replace image' })).toBeInTheDocument();
+    expect(pushState).toHaveBeenCalledTimes(2);
+    await pressBack();
+    await user.click(await screen.findByRole('button', { name: 'Lose changes' }));
+    expect(screen.queryByRole('dialog', { name: /editor/i })).toBeNull();
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("embed: the storefront's history is left alone", async () => {
+    renderEditor();
+    await editor();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Close editor' }));
+    expect(pushState).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
+  });
+});

@@ -61,6 +61,10 @@ export interface CanvasEditorModalProps {
   setFiles: React.Dispatch<React.SetStateAction<File[]>>;
   setError: (msg: string | null) => void;
   onClose: () => void;
+  /** Given where the browser's Back closes this editor (lib/use-back-closes.ts),
+   *  never in the embed: answers whether it closed, or stayed to ask about
+   *  unsaved changes. Also lets a sideways trackpad swipe reach the browser. */
+  backRef?: { current: (() => boolean) | null };
   onOpenCanvas: (idx: number, surfaceKey?: string) => void;
 
   // Bound image helpers from parent (using parent's caches)
@@ -101,7 +105,7 @@ const sameBox = (a: GroupBox | null, b: GroupBox | null): boolean =>
 
 export function CanvasEditorModal({
   activeCanvasIdx, editingCanvas, canvases, surfaceStates, activeSurfaceKey, layout, selectedFonts, fontLanguages,
-  setEditingCanvas, setCanvases, setFiles, onClose, onOpenCanvas, placeMainPhoto,
+  setEditingCanvas, setCanvases, setFiles, onClose, backRef, onOpenCanvas, placeMainPhoto,
   getFileUrl, loadGoogleFont, expandPdfPages, serverHeicConvert, unprintableFor, textRemovals = 0, curvedTextMode, onWarn,
   apiBase, getAuthHeaders,
 }: CanvasEditorModalProps) {
@@ -135,8 +139,8 @@ export function CanvasEditorModal({
   const [removalsAtOpen] = useState(textRemovals);
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
-  // The side or design asked for while this one has unsaved changes.
-  const [leavingFor, setLeavingFor] = useState<{ idx: number; key?: string } | null>(null);
+  // The side or design asked for (or Back, 'close') while this one has unsaved changes.
+  const [leavingFor, setLeavingFor] = useState<{ idx: number; key?: string } | 'close' | null>(null);
   // One file picker for the main photo: the prompt on the canvas and the sidebar's buttons open it.
   const mainPhotoInputRef = useRef<HTMLInputElement>(null);
   const mainPhotoSlotRef = useRef(0);
@@ -449,6 +453,20 @@ export function CanvasEditorModal({
     else onOpenCanvas(idx, key);
   };
 
+  useEffect(() => {
+    if (!backRef) return;
+    backRef.current = () => {
+      fabricEditorRef.current?.finishTextEditing();
+      if (undoStack.current.length > 0 || mainPhotoBusy) {
+        setLeavingFor('close');
+        return false;
+      }
+      onClose();
+      return true;
+    };
+    return () => { backRef.current = null; };
+  });
+
   const closeButton = (
     <button onClick={onClose} aria-label="Close editor"
       className={clsx('p-2.5 bg-white/90 backdrop-blur-md border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-white rounded-full transition-all',
@@ -520,7 +538,7 @@ export function CanvasEditorModal({
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 overscroll-contain z-[100000] bg-white flex flex-col md:flex-row overflow-hidden outline-none"
+      className={clsx('fixed inset-0 z-[100000] bg-white flex flex-col md:flex-row overflow-hidden outline-none', backRef ? 'overscroll-y-contain' : 'overscroll-contain')}
       role="dialog"
       aria-modal="true"
       aria-label="Canvas editor"
@@ -573,7 +591,7 @@ export function CanvasEditorModal({
 
         {/* Left Surface Rail — Vertical floating list for Multi-surface layouts */}
         {isMultiSurface && (
-          <div className="hidden md:flex absolute left-12 top-1/2 -translate-y-1/2 z-20 flex-col gap-2 p-1.5 bg-white/80 backdrop-blur-xl border border-indigo-100/50 rounded-xl shadow-xl max-h-[70vh] overflow-y-auto overscroll-contain custom-scrollbar">
+          <div className={clsx('hidden md:flex absolute left-12 top-1/2 -translate-y-1/2 z-20 flex-col gap-2 p-1.5 bg-white/80 backdrop-blur-xl border border-indigo-100/50 rounded-xl shadow-xl max-h-[70vh] overflow-y-auto custom-scrollbar', backRef ? 'overscroll-y-contain' : 'overscroll-contain')}>
             {surfaceStates.map((s, idx) => {
               const isActive = s.key === activeSurfaceKey;
               return (
@@ -630,6 +648,7 @@ export function CanvasEditorModal({
           onGroupSelect={handleGroupSelect}
           onGroupRefused={handleGroupRefused}
           onUploadPrompt={placeMainPhoto ? pickMainPhoto : undefined}
+          allowBackSwipe={backRef !== undefined}
         />
       </div>
 
@@ -663,6 +682,7 @@ export function CanvasEditorModal({
         textRemoved={textRemovals > removalsAtOpen}
         curveEnabled={curveEnabled}
         mainPhoto={placeMainPhoto && { place: placeMainPhoto, pick: pickMainPhoto, busy: mainPhotoBusy, setBusy: setMainPhotoBusy }}
+        allowBackSwipe={backRef !== undefined}
         mainPhotoInputRef={mainPhotoInputRef} mainPhotoSlotRef={mainPhotoSlotRef}
         apiBase={apiBase}
         getAuthHeaders={getAuthHeaders}
@@ -670,7 +690,11 @@ export function CanvasEditorModal({
       {leavingFor && (
         <UnsavedSideDialog
           onStay={() => setLeavingFor(null)}
-          onLeave={() => { setLeavingFor(null); onOpenCanvas(leavingFor.idx, leavingFor.key); }}
+          onLeave={() => {
+            setLeavingFor(null);
+            if (leavingFor === 'close') onClose();
+            else onOpenCanvas(leavingFor.idx, leavingFor.key);
+          }}
         />
       )}
     </div>

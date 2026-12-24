@@ -657,7 +657,6 @@ describe('the address: ?edit= and the design import', () => {
   });
 
   it('opening a layout puts its name in the address; Close Editor, Cancel and a save take it off', async () => {
-    const pushState = jest.spyOn(window.history, 'pushState');
     await loadPage();
     const path = () => window.location.pathname + window.location.search;
     let user = await openEdit('classic_4x6');
@@ -672,8 +671,49 @@ describe('the address: ?edit= and the design import', () => {
     await saveEditor(user);
     await waitFor(() => expect(editorOpen()).toBe(false));
     expect(path()).toBe('/editor/layouts');
-    expect(pushState).not.toHaveBeenCalled();
+  });
+
+  it('the browser Back closes the editor and shows the list; a changed form asks first', async () => {
+    const pushState = jest.spyOn(window.history, 'pushState');
+    const back = jest.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    const pressBack = () => act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    await loadPage();
+    let user = await openEdit('classic_4x6');
+    expect(pushState).toHaveBeenCalledTimes(1);
+    await pressBack();
+    expect(editorOpen()).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+    // With nothing open, Back is the browser's own.
+    await pressBack();
+    expect(pushState).toHaveBeenCalledTimes(1);
+
+    user = await openEdit('classic_4x6');
+    fireEvent.change(screen.getByDisplayValue('101.6'), { target: { value: '90' } });
+    await pressBack();
+    expect(editorOpen()).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Stay here' }));
+    expect(screen.getByDisplayValue('90')).toBeTruthy();
+    expect(pushState).toHaveBeenCalledTimes(3);
+    await pressBack();
+    await user.click(screen.getByRole('button', { name: 'Lose changes' }));
+    expect(editorOpen()).toBe(false);
+    expect(back).toHaveBeenCalledTimes(1);
     pushState.mockRestore();
+    back.mockRestore();
+  });
+
+  it('Back pressed while a save is running: the question goes with the editor', async () => {
+    const back = jest.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    fireEvent.change(screen.getByDisplayValue('101.6'), { target: { value: '120' } });
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    await saveEditor(user);
+    await waitFor(() => expect(editorOpen()).toBe(false));
+    await openEdit('mug_wrap');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    back.mockRestore();
   });
 
   it('a new layout or a copy has no name yet and leaves the address alone', async () => {

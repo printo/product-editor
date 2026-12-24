@@ -17,12 +17,22 @@ import type { LayoutTemplate, SavedTemplate } from './layout-template';
 import { usePanGesture } from './usePanGesture';
 import type { CanvasItem, FitMode, FrameState, SurfaceState } from './types';
 import { printSheetOf, wrapGuidesPx } from '@/lib/print-sheet';
+import { useBackCloses } from '@/lib/use-back-closes';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type CardTarget = { idx: number; surfaceKey: string | null };
 
 const SWAP_NEEDS_PHOTOS_TEXT = 'These two cards are different sizes. Add the missing photo first, then swap.';
 const SWAP_CHANGED_TEXT = 'Your photos changed while swapping. Please try the swap again.';
+
+/** Names the card open in the canvas editor in the address, or none. */
+function nameCardInAddress(idx: number | null) {
+  const sp = new URLSearchParams(window.location.search);
+  if (idx !== null) sp.set('canvas', idx.toString());
+  else if (sp.has('canvas')) sp.delete('canvas');
+  else return;
+  window.history.replaceState({}, '', sp.toString() ? '?' + sp.toString() : window.location.pathname);
+}
 
 /** What the grid cards do: open the editor, the quick actions (rotate, fit,
  *  blur, remove), drag-to-pan, tap-to-swap, and drag-and-drop (photos from
@@ -32,7 +42,7 @@ export function useCardActions({
   normalizedLayoutState, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas, generateCanvasesForLayout,
   repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty, setQtyUnder, setNotice,
   dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
-  setUnsupportedWarning, beforeOpenEditor, onEmptySide, onPhotoForCard, surfaceStatesRef, activeSurfaceKeyRef, templateRef,
+  setUnsupportedWarning, beforeOpenEditor, onEmptySide, onPhotoForCard, surfaceStatesRef, activeSurfaceKeyRef, templateRef, editorBackRef,
 }: {
   layout: any;
   files: File[];
@@ -82,7 +92,17 @@ export function useCardActions({
   /** The template the design is under; its decoration belongs to each SIDE,
    *  so a swap leaves it where it is (side-cards.ts `cardForSide`). */
   templateRef?: { current: SavedTemplate | LayoutTemplate | null };
+  /** Dashboard only: the browser's Back closes the canvas editor, asking the
+   *  editor first (CanvasEditorModal fills this in). Left out in the embed. */
+  editorBackRef?: { current: (() => boolean) | null };
 }) {
+  const backEntry = useBackCloses(() => {
+    if (editorBackRef?.current) return editorBackRef.current();
+    setActiveCanvasIdx(null);
+    setEditingCanvas(null);
+    return true;
+  });
+
   // Keyed by `${surfaceKey ?? ''}:${idx}` — a quick-action toggle (Fit/Cover,
   // Blur, Rotate, BG) commits into `canvases`/`surfaceStates` only after its
   // async re-render finishes inside updateCanvasState. openEditor awaits the
@@ -127,9 +147,8 @@ export function useCardActions({
     // shows one side's card on another side's size.
     if (switching) setActiveSurfaceKey(surfaceKey);
     setActiveCanvasIdx(idx);
-    const sp = new URLSearchParams(window.location.search);
-    sp.set('canvas', idx.toString());
-    window.history.replaceState({}, '', '?' + sp.toString());
+    if (editorBackRef) backEntry.enter();
+    nameCardInAddress(idx);
     setEditingCanvas({
       ...c,
       frames: c.frames.map(f => ({ ...f, offset: { ...f.offset } })),
@@ -140,12 +159,8 @@ export function useCardActions({
   const closeEditor = () => {
     setActiveCanvasIdx(null);
     setEditingCanvas(null);
-
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.has('canvas')) {
-      sp.delete('canvas');
-      window.history.replaceState({}, '', sp.toString() ? '?' + sp.toString() : window.location.pathname);
-    }
+    nameCardInAddress(null);
+    backEntry.leave();
   };
 
   const updateCanvasState = useCallback((idx: number, surfaceKey: string | null, updateFn: (c: CanvasItem) => CanvasItem | Promise<CanvasItem>) => {
@@ -388,6 +403,12 @@ export function useCardActions({
       const idx = parseInt(new URLSearchParams(window.location.search).get('canvas') || '');
       if (!isNaN(idx) && idx >= 0 && idx < canvases.length) {
         setActiveCanvasIdx(idx);
+        if (editorBackRef) {
+          // The step behind the editor names no card, or Back would open it again.
+          nameCardInAddress(null);
+          backEntry.enter();
+          nameCardInAddress(idx);
+        }
         const c = canvases[idx];
         setEditingCanvas({
           ...c,
@@ -396,7 +417,16 @@ export function useCardActions({
         });
       }
     }
-  }, [canvases, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas]);
+  }, [canvases, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, editorBackRef, backEntry]);
+
+  // The browser's Forward comes back to an address that names a card whose
+  // editor was closed: left there, the next change to any card opened it.
+  useEffect(() => {
+    if (!editorBackRef || activeCanvasIdx !== null) return;
+    const onPopState = () => nameCardInAddress(null);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [editorBackRef, activeCanvasIdx]);
 
   // A cover is edited by making it the active surface. Once its editor is
   // closed, hand the page back to the month surface, whose cards the grid

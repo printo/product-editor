@@ -132,7 +132,7 @@ export function LayoutEditorModal({
     .sort((a, b) => a - b).slice(0, 4).map(v => round2(mmToUnit(v, unit))).join(', ');
 
   return (
-    <div style={{ top: headerHeight }} className="fixed inset-x-0 bottom-0 z-[1000] flex flex-col bg-white overflow-hidden overscroll-contain">
+    <div style={{ top: headerHeight }} className="fixed inset-x-0 bottom-0 z-[1000] flex flex-col bg-white overflow-hidden overscroll-y-contain">
       <div className="flex-1 flex flex-col min-h-0">
         {/* Redundant local header removed — Titles now in global header */}
 

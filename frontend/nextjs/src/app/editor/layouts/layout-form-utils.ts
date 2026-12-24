@@ -261,6 +261,12 @@ export interface LayoutFormState {
   printSheet: PrintSheetState;
 }
 
+/** What a save would store, as text, to tell whether the form was changed. */
+export const formSnapshot = (s: LayoutFormState): string => JSON.stringify([
+  s.layoutId, s.layoutName, s.layoutType, s.tagKeys, s.orientationRotatable, s.vectorOutput, s.singleDesign,
+  s.surfaces, s.widthMm, s.heightMm, s.dpi, s.frames, s.frameMask, s.printSheet,
+], (_key, value) => (value instanceof File ? `${value.name}:${value.size}` : value));
+
 /** The multipart body of POST ops/layouts: mask files first, then name, display_name and the layout JSON. */
 export const buildLayoutFormData = (s: LayoutFormState): FormData => {
   let layoutData: any;
