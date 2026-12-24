@@ -341,7 +341,7 @@ describe('editor page — the other things a customer does to a design with a wa
   });
 
   it('counts a photo still waited for: a full order takes no extra photo', async () => {
-    backend.editorInit = { order_id: ORDER_ID, qty: 2 };
+    backend.editorInit = { order_id: ORDER_ID, qty: 1 };
     twoAreas([[['f-1', 'a.jpg'], ['f-2', 'lost.jpg']]], ['f-1']);
     renderEditor();
     await waitFor(() => expect(badges()).toHaveLength(1));
@@ -353,7 +353,7 @@ describe('editor page — the other things a customer does to a design with a wa
   });
 
   it('an automatic repeat does not count as a photo: the last photo of the order takes its place', async () => {
-    backend.editorInit = { order_id: ORDER_ID, qty: 4 };
+    backend.editorInit = { order_id: ORDER_ID, qty: 2 };
     twoAreas([[['f-1', 'l1.jpg'], ['f-2', 'l2.jpg']]], []);
     renderEditor();
     await waitFor(() => expect(badges()).toHaveLength(1));
@@ -363,6 +363,57 @@ describe('editor page — the other things a customer does to a design with a wa
     await addPhotos('p.jpg');
 
     await waitFor(() => expect(savedAreas()).toEqual([['n.jpg', 'm.jpg', 1], ['o.jpg', 'p.jpg', 0]]), { timeout: 8000 });
+  });
+
+  it.each([
+    ['from its badge', (name: string) => tapBadgeAndPick(0, name)],
+    ['with Add Photos', (name: string) => addPhotos(name)],
+  ])('a lost photo and its automatic repeat, added again %s, stay one photo of the order', async (_, add) => {
+    backend.editorInit = { order_id: ORDER_ID, qty: 1 };
+    twoAreas([[['f-1', 'a.jpg'], ['f-1', 'a.jpg']]], []);
+    (backend.savedEditorState as ReturnType<typeof design> & { surfaces: Array<{ canvases: Array<{ frames: object[] }> }> })
+      .surfaces[0].canvases[0].frames[1] = { ...frame('f-1', 'a.jpg'), id: 1, autoRepeat: true };
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await add('new.jpg');
+
+    await waitFor(() => expect(savedAreas()).toEqual([['new.jpg', 'new.jpg', 1]]), { timeout: 8000 });
+    expect(puts().pop()!.surfaces[0].canvases[0].frames.map(f => !!(f as { autoRepeat?: boolean }).autoRepeat)).toEqual([false, true]);
+    // The count is on the button, or in the shortfall banner that stands in for it.
+    expect(screen.getAllByText(/Add Files \(1\/2\)|1 of 2 images uploaded/).length).toBeGreaterThan(0);
+    await addPhotos('second.jpg');
+    await waitFor(() => expect(savedAreas()).toEqual([['new.jpg', 'second.jpg', 1]]), { timeout: 8000 });
+  });
+
+  it('a lost photo repeated on the last card holds one place in the order, not two', async () => {
+    backend.editorInit = { order_id: ORDER_ID, qty: 2 };
+    twoAreas([[['f-1', 'lost.jpg'], ['f-2', 'b.jpg']], [['f-3', 'c.jpg'], ['f-1', 'lost.jpg']]], ['f-2', 'f-3']);
+    (backend.savedEditorState as { surfaces: Array<{ canvases: Array<{ frames: Array<{ autoRepeat?: boolean }> }> }> })
+      .surfaces[0].canvases[1].frames[1].autoRepeat = true;
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(2));
+
+    await addPhotos('d.jpg');
+
+    await waitFor(() => expect(savedAreas()).toEqual([['lost.jpg', 'b.jpg', 1], ['c.jpg', 'd.jpg', 1]]), { timeout: 8000 });
+    expect(badges()).toHaveLength(1);
+  });
+
+  it('takes the place of a photo repeated from another card, and never makes more cards than were ordered', async () => {
+    backend.editorInit = { order_id: ORDER_ID, qty: 3 };
+    twoAreas([[['f-1', 'a.jpg'], ['f-2', 'lost.jpg']]], ['f-1']);
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await addPhotos('n.jpg', 'm.jpg', 'o.jpg');
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    await addPhotos('p.jpg');
+
+    await waitFor(() => expect(savedAreas()).toEqual([['a.jpg', 'lost.jpg', 1], ['n.jpg', 'm.jpg', 0], ['o.jpg', 'p.jpg', 0]]), { timeout: 8000 });
+    await addPhotos('q.jpg');
+    expect(await screen.findByText(/1 photo wasn't added|More images than ordered/)).toBeInTheDocument();
+    expect(cards()).toHaveLength(3);
   });
 
   it('a front and back product: the pick fills its own side, text kept, and the other side goes on waiting', async () => {

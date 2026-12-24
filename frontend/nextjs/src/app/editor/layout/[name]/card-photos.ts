@@ -25,10 +25,21 @@ export function isWaitingFrame(frame: FrameState): boolean {
   return !frame.originalFile && !!(frame.fileId || frame.fileName);
 }
 
+/** The photos added to the design themselves, not only as an automatic repeat. */
+function ownPhotos(cards: ReadonlyArray<CanvasItem>): Set<File | null> {
+  return new Set(cards.flatMap(c => c.frames).filter(f => !f.autoRepeat).map(f => f.originalFile));
+}
+
 /** Every photo on the cards, in card and print-area order: what a restore
- *  sets the page's list to. A print area still waiting has no entry. */
+ *  sets the page's list to. A print area still waiting has no entry, nor has
+ *  an automatic repeat, unless the photo it repeats has gone. */
 export function photosOnCards(cards: ReadonlyArray<CanvasItem>): File[] {
-  return cards.flatMap(c => c.frames.map(f => f.originalFile)).filter((f): f is File => !!f);
+  const listed = ownPhotos(cards);
+  return cards.flatMap(c => c.frames).flatMap(({ originalFile: file, autoRepeat }) => {
+    if (!file || (autoRepeat && listed.has(file))) return [];
+    listed.add(file);
+    return [file];
+  });
 }
 
 /** Whether rebuilding the cards from `files` would give the cards as they
@@ -101,11 +112,13 @@ export function locateCard(
  * `old` holding a new photo. The turn and the crop are the new photo's
  * (`placed`); Fit or Cover and the blur are the card's and stay.
  * The stored id goes: it named the photo that was there, and without one the
- * page stores the new photo under an id of its own.
+ * page stores the new photo under an id of its own. `isCopy`: the same pick
+ * also went into an earlier area of the card, so an automatic repeat stays one.
  */
-export function frameWithPhoto(old: FrameState, placed: FrameState): FrameState {
+export function frameWithPhoto(old: FrameState, placed: FrameState, isCopy = false): FrameState {
   const kept: FrameState = { ...old };
   delete kept.fileId;
+  if (!isCopy) delete kept.autoRepeat;
   return {
     ...kept,
     originalFile: placed.originalFile,
@@ -135,7 +148,7 @@ export async function fillFrames(
     return [...card.frames, await place(slot, null)].sort((a, b) => a.id - b.id);
   }
   const frames = [...card.frames];
-  for (const i of targets) frames[i] = frameWithPhoto(frames[i], await place(frames[i].id, frames[i]));
+  for (const i of targets) frames[i] = frameWithPhoto(frames[i], await place(frames[i].id, frames[i]), i !== targets[0]);
   return frames;
 }
 
@@ -150,7 +163,8 @@ export function hasOpenArea(cards: ReadonlyArray<CanvasItem>): boolean {
 /**
  * Where photos added to the page go while the list does not describe the
  * cards: into print areas with no photo, then in place of a repeat (a photo
- * already in an earlier area of its card); `rest` is left for new cards.
+ * already in an earlier area of its card, or an automatic repeat of one on
+ * another card, on this device or not); `rest` is left for new cards.
  * A card none of whose photos are on this device is filled (Kannan,
  * 2026-12-24); one that has a photo here goes on waiting for the others, and
  * so does an area whose photo is on its way (`isArriving`).
@@ -172,9 +186,11 @@ export function planPhotosOnCards(
       for (const same of framesToFill(card, i)) placed[c].set(same, file);
     });
   });
+  const own = cards.flatMap(c => c.frames).filter(f => !f.autoRepeat);
   cards.forEach((card, c) => card.frames.forEach((f, i) => {
-    const isRepeat = !!f.originalFile && card.frames.findIndex(x => x.originalFile === f.originalFile) < i;
-    if (isRepeat && rest.length) placed[c].set(i, rest.shift()!);
+    const isRepeat = (!!f.originalFile && card.frames.findIndex(x => x.originalFile === f.originalFile) < i)
+      || (!!f.autoRepeat && !isArriving(f) && own.some(o => samePhotoFrame(o, f)));
+    if (isRepeat && !placed[c].has(i) && rest.length) placed[c].set(i, rest.shift()!);
   }));
   return { placed, rest };
 }

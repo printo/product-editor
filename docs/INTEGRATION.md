@@ -86,8 +86,8 @@ calendar pages; the other 8 repeat those photos."*
 
 | Field | Meaning |
 |---|---|
-| `ordered_qty` | The `qty` you set on the session |
-| `placed_photos` | Photos actually placed for print, counted by our server from the submission (one photo repeated into 3 slots counts as 3) |
+| `ordered_qty` | How many photos the `qty` you set stands for: the same number for a product with one photo space, `qty` × spaces for one with several |
+| `placed_photos` | Photos actually placed for print, counted by our server from the submission (one photo repeated into 3 slots counts as 3, also when the editor repeats it by itself to fill the last sheet) |
 | `shortfall` | `ordered_qty − placed_photos`, never below 0 |
 | `summary` | One ready-to-display line for your production notes. Exactly one of: *"Customer agreed to proceed with 8 photos instead of the 12 ordered."* · *"Customer submitted 8 photos instead of the 12 ordered (acknowledgement not received)."* · *"Customer submitted all 12 ordered photos."* Use the numeric fields for logic, this for humans |
 | `customer_acknowledged_shortfall` | `true` when the customer was shown "You have uploaded only X out of Y photos" and chose to submit anyway. Always `false` when `shortfall` is 0 |
@@ -563,8 +563,10 @@ curl -X POST https://product-editor.printo.in/api/embed/session \
   }'
 ```
 
-`qty` is the number of items the customer ordered: a whole number from 1 to
-10000. Omit it and no quantity is enforced. A bad value is rejected with **400**
+`qty` is the number of items the customer ordered (prints, sheets, frames): a
+whole number from 1 to 10000. **On a layout with several photo spaces it still
+counts the items, not the photos**: `qty: 2` on a frame that holds 3 photos takes
+up to 6 photos. Omit it and no quantity is enforced. A bad value is rejected with **400**
 at session creation, so it fails at your call rather than silently at the
 customer's:
 
@@ -598,13 +600,15 @@ the same way whether the customer goes through our iframe, or **your own
 backend posts to `POST /api/editor/render` directly** with your api_key for
 an order that has a `qty` set on its session.
 
+"Ordered" below is `qty` × the photo spaces on one item, so plain `qty` for most products.
+
 | Photos placed | Behaviour |
 |---|---|
-| More than `qty` | **Blocked, twice.** A modal offers *Keep first N* (trims the selection) or *Choose again* (discards it) — there is no way to proceed with more in the editor. And `POST /api/editor/render` independently rejects an over-count submission with **400** for that order_id, whether it's called through the editor or posted to directly. |
+| More than ordered | **Blocked, twice.** A modal offers *Keep first N* (trims the selection) or *Choose again* (discards it) — there is no way to proceed with more in the editor. And `POST /api/editor/render` independently rejects an over-count submission with **400** for that order_id, whether it's called through the editor or posted to directly. |
 
 `order_id` on `POST /api/editor/render` (header or body) and on `POST /api/layout/generate` must match `^[A-Za-z0-9_.\-]{1,64}$`, the same shape `POST /api/embed/session` has always required; anything else is a **400** (since 2026-11-18). The editor's own `PE-<hex>` ids qualify. |
-| Fewer than `qty` | **Allowed, with warnings.** A banner offers Auto-fill / pick-to-fill, and the pre-submit modal repeats the shortfall. The customer can still submit — they will receive fewer prints than ordered, and the server accepts it. |
-| Exactly `qty` | Nothing shown. |
+| Fewer than ordered | **Allowed, with warnings.** A banner offers Auto-fill / pick-to-fill, and the pre-submit modal repeats the shortfall. The customer can still submit — they will receive fewer prints than ordered, and the server accepts it. |
+| Exactly as ordered | Nothing shown. |
 
 Under-upload is deliberately not blocked, on the server either: `qty` comes from
 you, and treating it as a hard gate in both directions would let one wrong value

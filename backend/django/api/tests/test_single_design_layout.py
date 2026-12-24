@@ -72,6 +72,14 @@ class SingleDesignLayoutTest(APITestCase):
         self.assertEqual(response.status_code, 202, response.data)
         self.assertIsNone(RenderJob.objects.get(id=response.data["job_id"]).render_state["qty_summary"])
 
+    def test_without_it_the_quantity_counts_sheets_of_several_photos(self):
+        self._save(frames=[FRAME, FRAME, FRAME])
+        response = self._submit(3, qty=1, one_card=True)
+        self.assertEqual(response.status_code, 202, response.data)
+        summary = RenderJob.objects.get(id=response.data["job_id"]).render_state["qty_summary"]
+        self.assertEqual((summary["ordered_qty"], summary["shortfall"]), (3, 0))
+        self.assertEqual(self._submit(4, qty=1, one_card=True).status_code, 400)
+
     def test_a_second_design_is_refused_with_or_without_a_quantity(self):
         self._save(singleDesign=True)
         for qty in (None, 5):

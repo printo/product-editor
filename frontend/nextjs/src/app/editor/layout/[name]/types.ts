@@ -15,6 +15,10 @@ export interface FrameState {
    *  have a photo" instead of letting it print blank. */
   fileName?: string;
   fileSize?: number;
+  /** The editor repeated a photo here to fill the last card; nobody added it
+   *  for this area. Saved with the design, so a reload does not count it as a
+   *  photo. A repeat the customer chose never carries it. */
+  autoRepeat?: boolean;
   offset: { x: number; y: number };
   scale: number;
   rotation: number; // 0, 90, 180, 270

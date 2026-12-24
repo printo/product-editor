@@ -15,7 +15,7 @@ from services.layout_frames import SUBMIT_REFUSED, surfaces_without_frames
 from services.layout_orientation import apply_orientation
 from services.print_sheet import any_transparent_background
 from services.order_qty import (
-    calendar_qty_summary, count_placed_photos, is_single_design, qty_summary, qty_violation, single_design_violation,
+    calendar_qty_summary, count_placed_photos, count_print_areas, is_single_design, qty_summary, qty_violation, single_design_violation,
 )
 from services.restore_manifest import normalise_restore_payload
 from services.arc_text import refuse_rings
@@ -568,7 +568,9 @@ class EditorRenderView(APIView):
             "twice creates a second job.\n\n"
             "**Ordered quantity.** When the embed session was created with a `qty`, "
             "it is looked up directly from that session (by `order_id` + your api_key) "
-            "and a submission placing more photos than that is rejected with 400 — "
+            "and a submission placing more photos than that is rejected with 400 "
+            "(`qty` counts printed pieces: a layout with several photo spaces takes "
+            "`qty` × spaces photos) — "
             "enforced the same way whether this is called via the embed proxy or "
             "posted here directly with your own key. Fewer is accepted — the "
             "asymmetry is deliberate, so a wrong `qty` cannot strand an order. "
@@ -642,7 +644,7 @@ class EditorRenderView(APIView):
                     "queue": drf_serializers.CharField(),
                 },
             ),
-            400: OpenApiResponse(description="Missing order_id or one that is not `^[A-Za-z0-9_.\\-]{1,64}$` (header or body), unknown layout, empty canvases, an upload_id that resolves to no stored file, or more photos than the embed session's `qty`."),
+            400: OpenApiResponse(description="Missing order_id or one that is not `^[A-Za-z0-9_.\\-]{1,64}$` (header or body), unknown layout, empty canvases, an upload_id that resolves to no stored file, or more photos than the embed session's `qty` takes (`qty` × the layout's photo spaces)."),
             403: OpenApiResponse(description="This API key may not generate layouts."),
             507: OpenApiResponse(description="Insufficient disk space to accept the job."),
         },
@@ -779,7 +781,7 @@ class EditorRenderView(APIView):
             placed, layout_def, request.data.get('qty_shortfall_acknowledged'),
         )
         if order_qty is not None and order_qty_summary is None:
-            over = qty_violation(placed, order_qty, layout_def)
+            over = qty_violation(placed, order_qty, layout_def, count_print_areas(canvases_payload))
             if over:
                 logger.warning(
                     "EditorRenderView: rejected over-quantity submission for "

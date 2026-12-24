@@ -532,7 +532,7 @@ export function CanvasEditorSidebar({
       offset = await calculateSmartCropOffsets(element, fw, fh, 0, fileId ? `${fileId}:${fw}x${fh}:0` : undefined);
     }
     const frames = editingCanvas.frames.map((f, i) => i === fIdx
-      ? { ...f, originalFile: file, fileId, fileName: file.name, fileSize: file.size, offset, scale: 1, rotation: 0 }
+      ? { ...f, originalFile: file, fileId, fileName: file.name, fileSize: file.size, autoRepeat: undefined, offset, scale: 1, rotation: 0 }
       : f);
     let overlays = editingCanvas.overlays;
     if (removeOverlayIdx !== undefined) {

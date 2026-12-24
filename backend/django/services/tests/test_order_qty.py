@@ -32,6 +32,7 @@ from services.order_qty import (
     MAX_ORDER_QTY,
     InvalidOrderQty,
     count_placed_photos,
+    count_print_areas,
     is_qty_enforceable,
     is_single_design,
     layout_surface_count,
@@ -332,6 +333,35 @@ def test_the_session_qty_rule_still_exempts_calendars():
     # (calendars bought) must never cap or summarise them.
     assert qty_violation(20, 1, CALENDAR_12) is None
     assert qty_summary(4, 1, CALENDAR_12, True) is None
+
+
+# ── several print areas on one sheet: qty counts sheets ──────────────────────
+
+TWO_AREAS = {**SINGLE, 'frames': [{}, {}]}
+THREE_AREAS_ONE_SIDE = {'type': 'product', 'surfaces': [{'key': 'front', 'frames': [{}, {}, {}]}]}
+
+
+def test_quantity_counts_sheets_so_each_takes_a_photo_per_print_area():
+    # 3 photos on two-area sheets go out as [a,b],[c,a]: the repeat that fills
+    # the last sheet was refused as a 4th photo when qty was read as photos.
+    assert qty_violation(4, 2, TWO_AREAS, 4) is None
+    assert qty_violation(3, 1, THREE_AREAS_ONE_SIDE, 3) is None
+    assert '4 photos' in qty_violation(6, 2, TWO_AREAS, 6)
+    assert qty_violation(6, 1, THREE_AREAS_ONE_SIDE, 6) is not None
+
+
+def test_half_empty_sheets_cannot_print_more_sheets_than_ordered():
+    canvases = _canvases(1, 1, blanks=1)
+    assert count_placed_photos(canvases) == 2 and count_print_areas(canvases) == 4
+    assert qty_violation(2, 1, TWO_AREAS, 4) is not None
+    # One print area a sheet is measured by its photos alone, as before.
+    assert qty_violation(1, 1, SINGLE, 2) is None
+
+
+def test_summary_measures_sheets_in_photos():
+    s = qty_summary(4, 3, TWO_AREAS, True)
+    assert (s['ordered_qty'], s['placed_photos'], s['shortfall']) == (6, 4, 2), s
+    assert qty_summary(6, 3, TWO_AREAS, False)['shortfall'] == 0
 
 
 def test_one_design_products_take_one_card():

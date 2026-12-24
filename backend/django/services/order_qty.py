@@ -130,6 +130,31 @@ def is_qty_enforceable(layout: Optional[Mapping[str, Any]]) -> bool:
     return layout_surface_count(layout) <= 1
 
 
+def print_area_count(layout: Mapping[str, Any]) -> int:
+    """Print areas on one printed sheet of a single-surface layout, at least 1."""
+    side = (layout.get('surfaces') or [layout])[0] if layout.get('type') == 'product' else layout
+    return len(side.get('frames') or []) or 1
+
+
+def photo_quota(order_qty: Optional[int], layout: Optional[Mapping[str, Any]]) -> Optional[int]:
+    """
+    How many photos the ordered quantity stands for, or `None` for no limit.
+
+    `qty` counts printed pieces (sheets, frames), so a layout with several
+    print areas takes that many photos for each one ordered (Kannan,
+    2026-12-24). Mirrors `photoQty` in the editor's page.tsx.
+    """
+    if order_qty is None or order_qty <= 0 or not is_qty_enforceable(layout):
+        return None
+    return order_qty * print_area_count(layout)
+
+
+def count_print_areas(canvases: Optional[Iterable[Mapping[str, Any]]]) -> int:
+    """Print areas submitted, blank ones included: the engine prints a sheet for
+    every `print_area_count` of them, however they are split into cards."""
+    return sum(len(c.get('frames') or []) for c in canvases or [] if isinstance(c, Mapping))
+
+
 def is_single_design(layout: Optional[Mapping[str, Any]]) -> bool:
     """
     Does this product take ONE design however many are ordered (badges,
@@ -147,15 +172,12 @@ def single_design_violation(
     """
     The 400 detail for more than one design on such a product, else `None`.
 
-    Frames are counted as well as cards, blank ones included: the engine prints
-    a file for every `print areas` frames, however they are split into cards.
+    Frames are counted as well as cards, blank ones included (`count_print_areas`).
     """
     if not is_single_design(layout):
         return None
-    side = (layout.get('surfaces') or [layout])[0] if layout.get('type') == 'product' else layout
-    areas = len(side.get('frames') or []) or 1
     cards = [c for c in canvases or [] if isinstance(c, Mapping)]
-    if len(cards) <= 1 and sum(len(c.get('frames') or []) for c in cards) <= areas:
+    if len(cards) <= 1 and count_print_areas(cards) <= print_area_count(layout):
         return None
     return 'This product takes one design per order. Remove the extra designs or photos and submit again.'
 
@@ -168,7 +190,9 @@ def count_placed_photos(canvases: Optional[Iterable[Mapping[str, Any]]]) -> int:
     Frame *placements*, not distinct files — the qty auto-fill deliberately
     repeats one photo across the remaining slots, so a 3-photo pick filling a
     12-item order arrives as 12 placements of 3 uploads and must read as 12,
-    matching `files.length` at the moment `checkOrderQty` ran.
+    matching `files.length` at the moment `checkOrderQty` ran. (The editor also
+    repeats photos to fill the last sheet of a layout with several print areas;
+    those are placements too, and `photo_quota` leaves room for them.)
 
     A frame whose photo was lost client-side carries no `upload_id` and prints
     blank, so it is not a placed photo.
@@ -202,24 +226,29 @@ def qty_violation(
     placed: int,
     order_qty: Optional[int],
     layout: Optional[Mapping[str, Any]],
+    submitted_areas: int = 0,
 ) -> Optional[str]:
     """
     The 400 detail for a submission that carries more photos than were ordered,
     or `None` to let it through.
 
+    On a layout with several print areas `submitted_areas` (`count_print_areas`)
+    counts too, or half-empty sheets would print more sheets than were ordered.
+
     The Python twin of `checkOrderQty`, minus the 'under' verdict — the server
     has no banner to show and no auto-fill to offer, so a shortfall is simply
     accepted. Keep it that way; see the module docstring.
     """
-    if order_qty is None or order_qty <= 0:
+    quota = photo_quota(order_qty, layout)
+    if quota is None:
         return None
-    if not is_qty_enforceable(layout):
-        return None
-    if placed <= order_qty:
+    if print_area_count(layout) > 1:
+        placed = max(placed, submitted_areas)
+    if placed <= quota:
         return None
     return (
-        f'This order is for {order_qty} photo'
-        f'{"" if order_qty == 1 else "s"}, but the submission carries {placed}. '
+        f'This order is for {quota} photo'
+        f'{"" if quota == 1 else "s"}, but the submission carries {placed}. '
         'Remove the extras and submit again.'
     )
 
@@ -235,24 +264,24 @@ def qty_summary(
     order carries no enforceable quantity.
 
     The counts are the server's own — `placed` from `count_placed_photos`,
-    `order_qty` from `EmbedSession.qty` — never the browser's. Only the
+    `ordered_qty` the photos `EmbedSession.qty` stands for (`photo_quota`) —
+    never the browser's. Only the
     acknowledgement comes from the client: it says the customer was shown the
     shortfall notice and submitted anyway. It is reported only when there is a
     shortfall to acknowledge, and anything but a literal `True` reads as not
     acknowledged (an older editor build, or a direct API call).
     """
-    if order_qty is None or order_qty <= 0:
+    quota = photo_quota(order_qty, layout)
+    if quota is None:
         return None
-    if not is_qty_enforceable(layout):
-        return None
-    shortfall = max(order_qty - placed, 0)
+    shortfall = max(quota - placed, 0)
     acked = shortfall > 0 and acknowledged is True
     return {
-        'ordered_qty': order_qty,
+        'ordered_qty': quota,
         'placed_photos': placed,
         'shortfall': shortfall,
         'customer_acknowledged_shortfall': acked,
-        'summary': _qty_summary_text(placed, order_qty, shortfall, acked),
+        'summary': _qty_summary_text(placed, quota, shortfall, acked),
     }
 
 

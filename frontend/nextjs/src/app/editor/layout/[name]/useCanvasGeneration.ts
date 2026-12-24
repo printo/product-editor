@@ -63,6 +63,12 @@ export function useRenderCanvas(layout: any, getFileUrl: (file: File) => string)
   return renderCanvas;
 }
 
+/** A card's frames, those past the end of the photo list marked: they hold an
+ *  earlier photo again, only to fill the card. `start` is the card's first
+ *  place in the list. */
+const markRepeats = (frames: FrameState[], start: number, photoCount: number): FrameState[] =>
+  frames.map(f => ({ ...f, autoRepeat: start + f.id >= photoCount || undefined }));
+
 /** Builds the cards from the photos (orientation, smart crop, reusing each
  *  photo's previous edits), and re-renders them when the customer flips
  *  Fit/Cover or Blur Effect for the whole design. */
@@ -212,7 +218,7 @@ export function useCanvasGeneration({
       const seed = carry ? null : seedCard(templateRef?.current ?? null, layoutDef.key || activeSurfaceKey, surfaceGeometry(layoutDef));
       const item: CanvasItem = {
         id: i,
-        frames: canvasFrames,
+        frames: markRepeats(canvasFrames, i * frameCount, surfaceFiles.length),
         overlays: carry?.overlays || seed?.overlays || [],
         bgColor: carry?.bgColor || seed?.bgColor || '#ffffff',
         paperColor: carry?.paperColor || seed?.paperColor || '#ffffff',
@@ -331,7 +337,7 @@ export function useCanvasGeneration({
             const seed = carry ? null : seedCard(templateRef?.current ?? null, activeSurfaceKey, surfaceGeometry(layout));
             const item: CanvasItem = {
               id: batchIdx,
-              frames: canvasFrames,
+              frames: markRepeats(canvasFrames, batchIdx * frameCount, files.length),
               overlays: carry?.overlays || seed?.overlays || [],
               bgColor: carry?.bgColor || seed?.bgColor || '#ffffff',
               paperColor: carry?.paperColor || seed?.paperColor || '#ffffff',

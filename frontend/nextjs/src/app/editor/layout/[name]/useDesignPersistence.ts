@@ -16,6 +16,7 @@ import { MAX_SKELETON_CARDS, ORPHAN_FILE_MIN_AGE_MS, readCardCountHint, writeCar
 import { renderCanvas as renderCanvasCore } from './fabric-renderer';
 import { collectFileIds, unreferencedFileIds } from './file-refs';
 import { isEmptyFrame, withoutUntouchedCards } from './blank-design';
+import { photosOnCards } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
 import { sideFilesFor } from './side-cards';
 import type { RestoredPhotos } from './restored-photos';
@@ -758,9 +759,7 @@ export function useAutosaveAndRestore({
             // swallowed the user's NEXT real upload (blank grid), and any
             // post-restore re-pick lost the identity merge. The flag suppresses
             // exactly this one legitimate generate fire.
-            const restoredFiles = hydrated
-              .flatMap(c => c.frames.map(f => f.originalFile))
-              .filter((f): f is File => !!f);
+            const restoredFiles = photosOnCards(hydrated);
             if (restoredFiles.length) setFiles(markFilesOnCards(restoredFiles));
             // Restoring the saved fit mode must NOT re-run smartcrop over the
             // customer's manual pans — the fit-mode effect only recomputes
