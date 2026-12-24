@@ -443,6 +443,21 @@ describe('a product of two sides', () => {
   });
 });
 
+it('the close button asks before unsaved changes are lost', async () => {
+  renderEditor();
+  await editor();
+  const user = userEvent.setup();
+  await user.upload(mainInput(), makePhoto('logo.jpg'));
+  await screen.findByRole('button', { name: 'Replace image' });
+  await user.click(screen.getByRole('button', { name: 'Close editor' }));
+  await user.click(await screen.findByRole('button', { name: 'Stay here' }));
+  expect(screen.getByRole('button', { name: 'Replace image' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Close editor' }));
+  await user.click(await screen.findByRole('button', { name: 'Lose changes' }));
+  expect(screen.queryByRole('dialog', { name: /editor/i })).toBeNull();
+  expect(screen.getByText('Add your design')).toBeInTheDocument();
+});
+
 describe('the browser Back while the canvas editor is open', () => {
   const pressBack = () => act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
   let pushState: jest.SpyInstance;

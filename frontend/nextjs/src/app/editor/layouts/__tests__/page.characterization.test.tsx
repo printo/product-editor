@@ -702,6 +702,18 @@ describe('the address: ?edit= and the design import', () => {
     back.mockRestore();
   });
 
+  it.each(['Close Editor', 'Cancel'])('%s asks before a changed form is lost', async (name) => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    fireEvent.change(screen.getByDisplayValue('101.6'), { target: { value: '120' } });
+    await user.click(screen.getByRole('button', { name }));
+    await user.click(screen.getByRole('button', { name: 'Stay here' }));
+    expect(screen.getByDisplayValue('120')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name }));
+    await user.click(screen.getByRole('button', { name: 'Lose changes' }));
+    expect(editorOpen()).toBe(false);
+  });
+
   it('Back pressed while a save is running: the question goes with the editor', async () => {
     const back = jest.spyOn(window.history, 'back').mockImplementation(() => undefined);
     await loadPage();

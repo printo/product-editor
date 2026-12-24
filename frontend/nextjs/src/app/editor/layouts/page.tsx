@@ -103,17 +103,21 @@ export default function LayoutCreatorPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [confirmMaskRemove, setConfirmMaskRemove] = useState(false);
   const [isModalOpen, setModalOpen] = useModalScrollRestore();
-  // Back closes the editor and shows the list, asking first if the form was changed.
+  // Back, Close Editor and Cancel show the list, asking first if the form was changed.
   const [askUnsaved, setAskUnsaved] = useState(false);
   const formNow = formSnapshot(form);
   const formAtOpen = useRef('');
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the form as it was filled when the editor opened
   useEffect(() => { formAtOpen.current = formNow; }, [isModalOpen]);
+  const formLatest = useRef('');
+  useEffect(() => { formLatest.current = formNow; });
+  const askIfChanged = useCallback(() => {
+    const changed = formLatest.current !== formAtOpen.current;
+    if (changed) setAskUnsaved(true);
+    return changed;
+  }, []);
   const backEntry = useBackCloses(() => {
-    if (formNow !== formAtOpen.current) {
-      setAskUnsaved(true);
-      return false;
-    }
+    if (askIfChanged()) return false;
     setConfirmMaskRemove(false);
     setModalOpen(false);
     return true;
@@ -124,6 +128,10 @@ export default function LayoutCreatorPage() {
     if (open) backEntry.enter();
     else backEntry.leave();
   }, [setModalOpen, backEntry]);
+  // Stable: the header keeps a snapshot of its Close Editor button.
+  const requestClose = useCallback(() => {
+    if (!askIfChanged()) setIsModalOpen(false);
+  }, [askIfChanged, setIsModalOpen]);
   // An import of an old design that is adjusting this layout before its
   // artwork is cut to it (components/ImportDesignDialog.tsx): the layout's
   // name, and the design's pictures to show behind the print areas.
@@ -147,7 +155,7 @@ export default function LayoutCreatorPage() {
   const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
 
   useLayoutsHeader({
-    isModalOpen, setIsModalOpen, isEditMode, searchQuery, setSearchQuery, activeTagFilter, setActiveTagFilter,
+    isModalOpen, onClose: requestClose, isEditMode, searchQuery, setSearchQuery, activeTagFilter, setActiveTagFilter,
     tagList, selectedFonts, layouts, canManageHolidays, setShowFontModal,
   });
 
@@ -431,7 +439,7 @@ export default function LayoutCreatorPage() {
           headerHeight={headerHeight}
           isSaving={isSaving}
           handleCreateLayout={handleCreateLayout}
-          setIsModalOpen={setIsModalOpen}
+          onClose={requestClose}
           setConfirmMaskRemove={setConfirmMaskRemove}
           selectedFrameId={selectedFrameId}
           setSelectedFrameId={setSelectedFrameId}

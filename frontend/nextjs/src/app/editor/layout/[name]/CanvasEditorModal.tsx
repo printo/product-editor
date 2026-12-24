@@ -139,7 +139,7 @@ export function CanvasEditorModal({
   const [removalsAtOpen] = useState(textRemovals);
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
-  // The side or design asked for (or Back, 'close') while this one has unsaved changes.
+  // The side or design asked for (or closing, 'close') while this one has unsaved changes.
   const [leavingFor, setLeavingFor] = useState<{ idx: number; key?: string } | 'close' | null>(null);
   // One file picker for the main photo: the prompt on the canvas and the sidebar's buttons open it.
   const mainPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -453,22 +453,25 @@ export function CanvasEditorModal({
     else onOpenCanvas(idx, key);
   };
 
+  // Closing without saving, by the close button or Back. False: it stayed open to ask.
+  const requestClose = () => {
+    fabricEditorRef.current?.finishTextEditing();
+    if (undoStack.current.length > 0 || mainPhotoBusy) {
+      setLeavingFor('close');
+      return false;
+    }
+    onClose();
+    return true;
+  };
+
   useEffect(() => {
     if (!backRef) return;
-    backRef.current = () => {
-      fabricEditorRef.current?.finishTextEditing();
-      if (undoStack.current.length > 0 || mainPhotoBusy) {
-        setLeavingFor('close');
-        return false;
-      }
-      onClose();
-      return true;
-    };
+    backRef.current = requestClose;
     return () => { backRef.current = null; };
   });
 
   const closeButton = (
-    <button onClick={onClose} aria-label="Close editor"
+    <button onClick={requestClose} aria-label="Close editor"
       className={clsx('p-2.5 bg-white/90 backdrop-blur-md border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-white rounded-full transition-all',
         isPhone ? 'shrink-0' : 'absolute top-4 right-4 z-30 shadow-lg')}>
       <X className="w-5 h-5" />

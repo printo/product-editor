@@ -31,14 +31,14 @@ const LayoutFabricPreview = dynamic(
 );
 
 export function LayoutEditorModal({
-  form, headerHeight, isSaving, handleCreateLayout, setIsModalOpen, setConfirmMaskRemove,
+  form, headerHeight, isSaving, handleCreateLayout, onClose, setConfirmMaskRemove,
   selectedFrameId, setSelectedFrameId, importing, importGuide, tagList, tagListError,
 }: {
   form: ReturnType<typeof useLayoutForm>;
   headerHeight: number;
   isSaving: boolean;
   handleCreateLayout: (e: React.FormEvent) => void;
-  setIsModalOpen: (open: boolean) => void;
+  onClose: () => void;
   setConfirmMaskRemove: (open: boolean) => void;
   selectedFrameId: string | null;
   setSelectedFrameId: (id: string | null) => void;
@@ -715,7 +715,7 @@ export function LayoutEditorModal({
         <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/30 flex justify-end gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => setIsModalOpen(false)}
+            onClick={onClose}
             className="px-4 py-1.5 text-[11px] font-bold uppercase tracking-tight text-slate-500 hover:bg-slate-100 hover:text-slate-700 rounded-lg transition-all"
             disabled={isSaving}
           >

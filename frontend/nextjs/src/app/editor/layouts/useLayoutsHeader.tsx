@@ -13,11 +13,11 @@ import { useHeader } from '@/context/HeaderContext';
 import type { LayoutTagInfo } from '@/lib/layout-tags';
 
 export function useLayoutsHeader({
-  isModalOpen, setIsModalOpen, isEditMode, searchQuery, setSearchQuery, activeTagFilter, setActiveTagFilter,
+  isModalOpen, onClose, isEditMode, searchQuery, setSearchQuery, activeTagFilter, setActiveTagFilter,
   tagList, selectedFonts, layouts, canManageHolidays, setShowFontModal,
 }: {
   isModalOpen: boolean;
-  setIsModalOpen: (open: boolean) => void;
+  onClose: () => void;
   isEditMode: boolean;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
@@ -37,7 +37,7 @@ export function useLayoutsHeader({
       setCenterActions(null);
       setRightActions(
         <button
-          onClick={() => setIsModalOpen(false)}
+          onClick={onClose}
           aria-label="Close Editor"
           className="flex items-center gap-1.5 p-2.5 md:px-3 md:py-1.5 bg-slate-50 text-slate-600 text-[10px] font-bold uppercase rounded-full md:rounded border border-slate-200 hover:border-slate-300 transition-colors"
         >
@@ -108,5 +108,5 @@ export function useLayoutsHeader({
     // without it the dropdown would keep rendering the tag selected at mount.
     // The access flag likewise: the Holidays link is in that snapshot, so it
     // would stay hidden for an ops user whose session resolved after mount.
-  }, [isModalOpen, setIsModalOpen, isEditMode, setTitle, setDescription, setCenterActions, setRightActions, searchQuery, setSearchQuery, activeTagFilter, setActiveTagFilter, tagList, selectedFonts.length, layouts.length, canManageHolidays, setShowFontModal]);
+  }, [isModalOpen, onClose, isEditMode, setTitle, setDescription, setCenterActions, setRightActions, searchQuery, setSearchQuery, activeTagFilter, setActiveTagFilter, tagList, selectedFonts.length, layouts.length, canManageHolidays, setShowFontModal]);
 }
