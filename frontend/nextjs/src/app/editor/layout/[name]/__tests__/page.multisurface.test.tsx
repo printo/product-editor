@@ -201,26 +201,21 @@ it('the canvas editor always opens at the size of the side it edits', async () =
   }
 });
 
-it('choosing an empty side inside the canvas editor keeps the editor open and fills that side', async () => {
+it('choosing an empty side inside the canvas editor opens that side, with nothing put on it', async () => {
   await oneSideFilled();
   const user = userEvent.setup();
-  const replaceInput = document.querySelector<HTMLInputElement>('input[type="file"]:not([multiple])')!;
-  const pick = jest.spyOn(replaceInput, 'click');
+  const pick = jest.spyOn(document.querySelector<HTMLInputElement>('input[type="file"]:not([multiple])')!, 'click');
 
   await user.click(sideCard(1));
   await screen.findByRole('dialog', { name: 'canvas editor' });
   await user.click(screen.getByRole('button', { name: 'Side Magnet 2' }));
 
-  // The editor stays on Magnet 1 (its unsaved edits are not thrown away)...
-  expect(pick).toHaveBeenCalled();
-  expect(screen.getByRole('dialog', { name: 'canvas editor' })).toBeInTheDocument();
-  expect(mockModalMounts.at(-1)?.surface).toBe('magnet_1');
-  // ...and the picked photo lands on Magnet 2 behind it.
-  await user.upload(replaceInput, makePhoto('two.jpg'));
-  await waitFor(() => expect(within(sideCard(2)).getByRole('img')).toBeInTheDocument());
-  expect(mockModalMounts.at(-1)?.surface).toBe('magnet_1');
+  await waitFor(() => expect(mockModalMounts.at(-1)?.surface).toBe('magnet_2'));
+  expect(mockModalMounts.at(-1)?.card.frames.map(f => f.originalFile)).toEqual([null]);
+  expect(pick).not.toHaveBeenCalled();
+  // Nothing was put on it: side 1 keeps its photo and side 2 still asks for one.
+  expect(within(sideCard(1)).getByRole('img')).toBeInTheDocument();
 });
-
 
 // ── Add Photos on a product of separate sides ─────────────────────────────
 // It used to deal the new pick out from the first side again and empty every

@@ -253,6 +253,23 @@ describe('editor page — swapping the sides of a restored front and back produc
   });
 });
 
+describe('editor page — swapping with a side that holds only text', () => {
+  it.each([['the same size', square], ['another size', wide]])('the text and the photo change places, both drawn (%s)', async (_what, backSize) => {
+    backend.layout = sidesLayout(['front', 'Front', square], ['back', 'Back', backSize]) as unknown as Record<string, unknown>;
+    mockKept = new Map([['f-a', makePhoto('a.jpg')]]);
+    const words = { ...card('', '', [text('o-1', 'Only words')]), frames: [{ id: 0, originalFile: null, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover' }] };
+    backend.savedEditorState = design('front', [sideDesign('front', [card('f-a', 'a.jpg')]), sideDesign('back', [words])]);
+    await restored(['Front', 'Back']);
+    await waitFor(() => expect(hasCard('Front') && hasCard('Back')).toBe(true));
+
+    await tapSwap('Front', 'Back');
+
+    await waitFor(() => expect(savedSides()).toEqual({ front: [null], back: ['a.jpg'] }), { timeout: 8000 });
+    expect(puts().at(-1)!.surfaces[0].canvases[0].overlays.map(o => o.text)).toEqual(['Only words']);
+    await waitFor(() => expect(showsPreview('Front') && showsPreview('Back')).toBe(true));
+  });
+});
+
 describe('editor page — a set of sides, neither of the swapped two being the open one', () => {
   it('swaps two sides that were never loaded into the page', async () => {
     backend.layout = sidesLayout(['one', 'One'], ['two', 'Two'], ['three', 'Three']) as unknown as Record<string, unknown>;

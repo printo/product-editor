@@ -423,13 +423,18 @@ export function useParentRestore({
     await Promise.all(Array.from({ length: Math.min(PHOTOS_AT_ONCE, photos.length) }, worker));
     const arrived = files.filter((f): f is File => !!f);
     if (!aliveRef.current) return 0;
-    setRestoreProgress(null);
-    // Not over work the customer began while the photos were on their way.
-    const started = surfaceStatesRef.current.some(s => s.canvases.length > 0) || canvasesRef.current.length > 0;
-    if (!arrived.length || started || !placePhotosRef?.current) return 0;
-    markRestored();
-    await placePhotosRef.current(arrived);
-    return arrived.length;
+    // The progress stays up until the photos are on the page: a one-design
+    // product makes no blank card and opens no editor while it is.
+    try {
+      // Not over work the customer began while the photos were on their way.
+      const started = surfaceStatesRef.current.some(s => s.canvases.length > 0) || canvasesRef.current.length > 0;
+      if (!arrived.length || started || !placePhotosRef?.current) return 0;
+      markRestored();
+      await placePhotosRef.current(arrived);
+      return arrived.length;
+    } finally {
+      setRestoreProgress(null);
+    }
   }, [fetchStandIn, surfaceStatesRef, canvasesRef, placePhotosRef]);
 
   // ── A calendar's date photos. The design names each by an upload of the

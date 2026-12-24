@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { X, Minus, Undo2, Redo2, Plus, ChevronRight, CheckCircle2 } from 'lucide-react';
 import { clsx } from 'clsx';
 // FabricImage is used only inside an async callback — imported lazily at call-site below
-import type { CanvasItem, FitMode, Overlay, SurfaceState } from './types';
+import type { CanvasItem, FitMode, FrameState, Overlay, SurfaceState } from './types';
 import { renderCanvas as renderCanvasCore, calculateSmartCropOffsets } from './fabric-renderer';
 import { getImageMetadata } from '@/lib/image-utils';
 import { useModalA11y } from '@/lib/use-modal-a11y';
@@ -26,6 +26,8 @@ import {
 } from './group-selection';
 import { alignOverlay, isLostLocalImage, type OverlayAlignment } from './editor-utils';
 import { markEditedTemplateOverlays } from './layout-template';
+import { sideFilesFor } from './side-cards';
+import { UnsavedSideDialog } from './dialogs/UnsavedSideDialog';
 import type { ServerHeicConverter } from '@/lib/heic-convert';
 import { wrapGuidesPx } from '@/lib/print-sheet';
 
@@ -82,6 +84,10 @@ export interface CanvasEditorModalProps {
   curvedTextMode?: CurvedTextMode;
   /** A warning that does not block the save (two curved texts run into each other); shown by the page, since this editor closes. */
   onWarn?: (message: string) => void;
+  /** Turns and crops a photo for a print area of this side (the page's
+   *  buildFrame). Given on a product that takes one design: its main photo is
+   *  then added, replaced and removed here, and the page's photo list follows. */
+  placeMainPhoto?: (file: File, frameIdx: number, fitMode: FitMode) => Promise<FrameState>;
 }
 
 // ─── Items selected together ─────────────────────────────────────────────────
@@ -95,7 +101,7 @@ const sameBox = (a: GroupBox | null, b: GroupBox | null): boolean =>
 
 export function CanvasEditorModal({
   activeCanvasIdx, editingCanvas, canvases, surfaceStates, activeSurfaceKey, layout, selectedFonts, fontLanguages,
-  setEditingCanvas, setCanvases, onClose, onOpenCanvas,
+  setEditingCanvas, setCanvases, setFiles, onClose, onOpenCanvas, placeMainPhoto,
   getFileUrl, loadGoogleFont, expandPdfPages, serverHeicConvert, unprintableFor, textRemovals = 0, curvedTextMode, onWarn,
   apiBase, getAuthHeaders,
 }: CanvasEditorModalProps) {
@@ -129,6 +135,17 @@ export function CanvasEditorModal({
   const [removalsAtOpen] = useState(textRemovals);
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
+  // The side or design asked for while this one has unsaved changes.
+  const [leavingFor, setLeavingFor] = useState<{ idx: number; key?: string } | null>(null);
+  // One file picker for the main photo: the prompt on the canvas and the sidebar's buttons open it.
+  const mainPhotoInputRef = useRef<HTMLInputElement>(null);
+  const mainPhotoSlotRef = useRef(0);
+  // A picked photo being converted and turned is not on the design yet: Save waits for it, and leaving loses it.
+  const [mainPhotoBusy, setMainPhotoBusy] = useState(false);
+  const pickMainPhoto = (frameIdx: number) => {
+    mainPhotoSlotRef.current = frameIdx;
+    mainPhotoInputRef.current?.click();
+  };
 
   // Refs
   // An undo or redo entry is the design and nothing else. The canvas is never
@@ -266,6 +283,8 @@ export function CanvasEditorModal({
   const handleSaveChanges = async () => {
     if (!editingCanvas) return;
     if (renderTimeoutRef.current) { clearTimeout(renderTimeoutRef.current); renderTimeoutRef.current = null; }
+    // An empty side that was only looked at stays empty.
+    if (!canvases[activeCanvasIdx] && undoStack.current.length === 0) { onClose(); return; }
     // Always render off-screen via fabric-renderer.ts rather than snapshotting
     // the live Fabric canvas with toFullResDataURL(). That canvas's backing
     // buffer tracks the modal's responsive viewport container (see the
@@ -281,6 +300,11 @@ export function CanvasEditorModal({
     const overlays = markEditedTemplateOverlays(canvases[activeCanvasIdx]?.overlays ?? [], editingCanvas.overlays);
     updated[activeCanvasIdx] = { ...editingCanvas, overlays, dataUrl: freshDataUrl };
     setCanvases(updated);
+    // The page counts photos, and allows the submit, by its own list.
+    const before = canvases[activeCanvasIdx]?.frames ?? [];
+    if (placeMainPhoto && editingCanvas.frames.some((f, i) => f.originalFile !== (before[i]?.originalFile ?? null))) {
+      setFiles(sideFilesFor(updated));
+    }
     onClose();
   };
 
@@ -416,6 +440,15 @@ export function CanvasEditorModal({
     : activeCanvasIdx;
   const totalCount = isMultiSurface ? surfaceStates.length : canvases.length;
 
+  // Moving to another side or design starts from what is saved, so changes
+  // made here would be gone: ask first.
+  const goTo = (idx: number, key?: string) => {
+    if (isMultiSurface ? key === activeSurfaceKey : idx === activeCanvasIdx) return;
+    fabricEditorRef.current?.finishTextEditing();
+    if (undoStack.current.length > 0 || mainPhotoBusy) setLeavingFor({ idx, key });
+    else onOpenCanvas(idx, key);
+  };
+
   const closeButton = (
     <button onClick={onClose} aria-label="Close editor"
       className={clsx('p-2.5 bg-white/90 backdrop-blur-md border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-white rounded-full transition-all',
@@ -431,8 +464,8 @@ export function CanvasEditorModal({
       <button
         disabled={currentIdx === 0}
         onClick={() => {
-          if (isMultiSurface) onOpenCanvas(0, surfaceStates[currentIdx - 1].key);
-          else onOpenCanvas(currentIdx - 1);
+          if (isMultiSurface) goTo(0, surfaceStates[currentIdx - 1].key);
+          else goTo(currentIdx - 1);
         }}
         aria-label={isMultiSurface ? 'Previous side' : 'Previous design'}
         className="p-2 text-slate-500 hover:text-indigo-600 disabled:opacity-20 transition-all rounded-lg hover:bg-slate-50 motion-safe:active:scale-90"
@@ -449,8 +482,8 @@ export function CanvasEditorModal({
       <button
         disabled={currentIdx === totalCount - 1}
         onClick={() => {
-          if (isMultiSurface) onOpenCanvas(0, surfaceStates[currentIdx + 1].key);
-          else onOpenCanvas(currentIdx + 1);
+          if (isMultiSurface) goTo(0, surfaceStates[currentIdx + 1].key);
+          else goTo(currentIdx + 1);
         }}
         aria-label={isMultiSurface ? 'Next side' : 'Next design'}
         className="p-2 text-slate-500 hover:text-indigo-600 disabled:opacity-20 transition-all rounded-lg hover:bg-slate-50 motion-safe:active:scale-90"
@@ -511,7 +544,7 @@ export function CanvasEditorModal({
                 {surfaceStates.map((s) => (
                   <button
                     key={s.key}
-                    onClick={() => onOpenCanvas(0, s.key)}
+                    onClick={() => goTo(0, s.key)}
                     aria-pressed={s.key === activeSurfaceKey}
                     className={clsx(
                       "px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest whitespace-nowrap transition-all",
@@ -529,8 +562,8 @@ export function CanvasEditorModal({
               </>
             )}
             {undoRedo}
-            <button onClick={handleSaveChanges} aria-label="Save changes"
-              className="h-10 px-3 shrink-0 flex items-center gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-lg font-medium uppercase text-[11px] motion-safe:active:scale-[0.98] transition-all">
+            <button onClick={handleSaveChanges} disabled={mainPhotoBusy} aria-label="Save changes"
+              className="disabled:opacity-50 h-10 px-3 shrink-0 flex items-center gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-lg font-medium uppercase text-[11px] motion-safe:active:scale-[0.98] transition-all">
               <CheckCircle2 className="w-4 h-4 hidden min-[380px]:block" aria-hidden />
               Save
             </button>
@@ -546,7 +579,7 @@ export function CanvasEditorModal({
               return (
                 <button
                   key={s.key}
-                  onClick={() => onOpenCanvas(0, s.key)}
+                  onClick={() => goTo(0, s.key)}
                   className={clsx(
                     "px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all duration-500 whitespace-nowrap text-left flex items-center gap-3 group",
                     isActive 
@@ -596,6 +629,7 @@ export function CanvasEditorModal({
           selectedGroup={group.ids}
           onGroupSelect={handleGroupSelect}
           onGroupRefused={handleGroupRefused}
+          onUploadPrompt={placeMainPhoto ? pickMainPhoto : undefined}
         />
       </div>
 
@@ -628,9 +662,17 @@ export function CanvasEditorModal({
         unprintableFor={unprintableFor}
         textRemoved={textRemovals > removalsAtOpen}
         curveEnabled={curveEnabled}
+        mainPhoto={placeMainPhoto && { place: placeMainPhoto, pick: pickMainPhoto, busy: mainPhotoBusy, setBusy: setMainPhotoBusy }}
+        mainPhotoInputRef={mainPhotoInputRef} mainPhotoSlotRef={mainPhotoSlotRef}
         apiBase={apiBase}
         getAuthHeaders={getAuthHeaders}
       />
+      {leavingFor && (
+        <UnsavedSideDialog
+          onStay={() => setLeavingFor(null)}
+          onLeave={() => { setLeavingFor(null); onOpenCanvas(leavingFor.idx, leavingFor.key); }}
+        />
+      )}
     </div>
   );
 }

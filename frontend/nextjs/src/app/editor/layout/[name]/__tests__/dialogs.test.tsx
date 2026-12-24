@@ -286,7 +286,7 @@ describe('EmbedDisclaimerDialog', () => {
   });
 
   it('shows the pre-submit notices', () => {
-    setup({ emptySurfaces: [{ key: 'back', label: 'Back' }] });
+    setup({ emptySurfaces: [{ key: 'back', label: 'Back', prints: 'nothing' }] });
     expect(screen.getByText('One side has no photo')).toBeInTheDocument();
   });
 

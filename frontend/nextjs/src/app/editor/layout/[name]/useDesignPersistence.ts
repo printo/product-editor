@@ -15,6 +15,7 @@ import { reconcilePageCount } from './book-pages';
 import { MAX_SKELETON_CARDS, ORPHAN_FILE_MIN_AGE_MS, readCardCountHint, writeCardCountHint } from './editor-utils';
 import { renderCanvas as renderCanvasCore } from './fabric-renderer';
 import { collectFileIds, unreferencedFileIds } from './file-refs';
+import { isEmptyFrame, withoutUntouchedCards } from './blank-design';
 import { markFilesOnCards } from './files-on-cards';
 import { sideFilesFor } from './side-cards';
 import type { RestoredPhotos } from './restored-photos';
@@ -644,12 +645,13 @@ export function useAutosaveAndRestore({
           }
           for (const [key, cards] of Object.entries(otherSides)) {
             const def = normalizedLayoutState?.surfaces.find(sf => sf.key === key);
-            // A vector design has no photos; its cards are drawn for their text.
+            // A vector design has no photos; its cards are drawn for their text, as is a side with text but no photo.
+            const drawable = (c: CanvasItem) => c.frames.some(f => f.originalFile || isEmptyFrame(f));
             const vector = Boolean(normalizedLayoutState?._raw?.vectorOutput);
-            if (!def || (!vector && !cards.some(c => c.frames.some(f => f.originalFile)))) continue;
+            if (!def || (!vector && !cards.some(drawable))) continue;
             const sideLayout = { ...normalizedLayoutState?._raw, ...def };
             void Promise.all(cards.map(async c => {
-              if (!vector && !c.frames.some(f => f.originalFile)) return c;
+              if (!vector && !drawable(c)) return c;
               try { return { ...c, dataUrl: await renderCanvasCore(c, sideLayout, getFileUrl, { thumbnail: true }) }; } catch { return c; }
             })).then(withPreviews => {
               // By the card itself, not its place: a Remove or a Swap may have moved it meanwhile.
@@ -798,7 +800,8 @@ export function useAutosaveAndRestore({
           });
           // 404 = first visit, no state to restore
           const data = res.ok ? await res.json() : null;
-          const editorState = data?.editor_state;
+          const saved = data?.editor_state;
+          const editorState = Array.isArray(saved?.surfaces) && (layout?.singleDesign || layout?.vectorOutput) ? withoutUntouchedCards(saved) : saved;
           if (editorState?.surfaces?.length && !(editorState.layoutName && editorState.layoutName !== layoutName)) {
             // Bound the store before hydrating (Phase 3): age out other orders'
             // blobs and evict oldest-first under pressure. Never touches the

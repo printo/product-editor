@@ -1,20 +1,20 @@
 import { renderHook, waitFor } from '@testing-library/react';
 
 import type { CanvasItem, SurfaceState } from '../types';
-import { useVectorCards } from '../useVectorCards';
+import { useBlankCards } from '../useBlankCards';
 
 const side = { key: 'default', label: 'Canvas', def: { key: 'default', frames: [{}] }, files: [], canvases: [], globalFitMode: 'contain' } as unknown as SurfaceState;
 
 function run(layout: { vectorOutput?: boolean }, ready: boolean, canvases: CanvasItem[] = []) {
   const setCanvases = jest.fn();
-  renderHook(() => useVectorCards({
+  renderHook(() => useBlankCards({
     layout, ready, canvases, setCanvases, surfaceStates: [side], setSurfaceStates: jest.fn(),
     activeSurfaceKey: 'default', template: null, renderCanvas: async () => 'data:preview',
   }));
   return setCanvases;
 }
 
-describe('useVectorCards', () => {
+describe('useBlankCards', () => {
   it('gives a vector layout with no design one blank card', async () => {
     const setCanvases = run({ vectorOutput: true }, true);
     await waitFor(() => expect(setCanvases).toHaveBeenCalled());
@@ -38,7 +38,7 @@ describe('useVectorCards', () => {
     const setCanvases = jest.fn();
     const setSurfaceStates = jest.fn();
     const back = { ...side, key: 'back', def: { key: 'back', frames: [{}] } } as unknown as SurfaceState;
-    renderHook(() => useVectorCards({
+    renderHook(() => useBlankCards({
       layout: { vectorOutput: true }, ready: true, canvases: [{ id: 0 } as CanvasItem], setCanvases,
       surfaceStates: [side, back], setSurfaceStates, activeSurfaceKey: 'default', template: null,
       renderCanvas: async () => 'data:preview',

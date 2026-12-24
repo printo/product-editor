@@ -62,14 +62,15 @@ const GREETING: Overlay = {
 
 /** Holds the card being edited, as the editor page does. */
 let design: CanvasItem;
-function Page({ first, layout }: { first: CanvasItem; layout: unknown }) {
+const picked = jest.fn();
+function Page({ first, layout, oneDesign }: { first: CanvasItem; layout: unknown; oneDesign?: boolean }) {
   const [current, setCurrent] = React.useState<CanvasItem | null>(first);
   React.useEffect(() => { if (current) design = current; }, [current]);
   if (!current) return null;
   const props: CanvasEditorModalProps = {
     activeCanvasIdx: 0,
     editingCanvas: current,
-    canvases: [first],
+    canvases: oneDesign ? [first, first] : [first],
     layout,
     globalFitMode: 'cover',
     selectedFonts: [],
@@ -85,6 +86,7 @@ function Page({ first, layout }: { first: CanvasItem; layout: unknown }) {
     loadGoogleFont: () => {},
     skipNextGenerateRef: { current: false },
     expandPdfPages: async files => files,
+    ...(oneDesign ? { placeMainPhoto: async () => photoFrame() } : {}),
   };
   return <CanvasEditorModal {...props} />;
 }
@@ -140,8 +142,8 @@ const nextStep = () => settle(330);
 
 const OWN = ['frame', 'text', 'shape', 'image'];
 
-async function openEditor(first: CanvasItem = card(), layout: unknown = LAYOUT) {
-  render(<Page first={first} layout={layout} />);
+async function openEditor(first: CanvasItem = card(), layout: unknown = LAYOUT, oneDesign = false) {
+  render(<Page first={first} layout={layout} oneDesign={oneDesign} />);
   await settle();
   const fc = (centerCanvasViewport as jest.Mock).mock.calls[0]?.[0] as Canvas;
   const all = (kind: string) => fc.getObjects().filter(o => o.__fabricEditor === kind) as FabricObject[];
@@ -569,5 +571,42 @@ describe('what is selected after a rebuild', () => {
     expect(fc.getObjects().some(o => o.__fabricEditor === 'shape')).toBe(false);
     expect(sidebar.selectedLayer).toEqual({ type: 'canvas', index: -1 });
     expect(fc.getActiveObject()).toBeUndefined();
+  });
+});
+
+describe('the empty print area of a one-design product', () => {
+  const empty = () => card({ ...photoFrame(), url: undefined } as never);
+  const prompts = (fc: Canvas) => fc.getObjects().filter(o => o.__promptIdx !== undefined);
+
+  it('shows the prompt, a click on it opens the picker, and a photo takes it away', async () => {
+    const { fc, clickAt, change, all } = await openEditor(empty(), LAYOUT, true);
+    expect(prompts(fc)).toHaveLength(2);
+    sidebar.mainPhotoInputRef!.current = { click: picked } as unknown as HTMLInputElement;
+    await clickAt({ x: 600, y: 900 });
+    expect(picked).toHaveBeenCalledTimes(1);
+    await change(c => ({ ...c, frames: [photoFrame({ originalFile: new File(['x'], 'logo.png') })] }));
+    expect(prompts(fc)).toHaveLength(0);
+    expect(all('frame')).toHaveLength(1);
+  });
+
+  it('stays under a text the customer adds', async () => {
+    const { fc, change, all } = await openEditor(empty(), LAYOUT, true);
+    await change(c => ({ ...c, overlays: [GREETING] }));
+    expect(prompts(fc)).toHaveLength(2);
+    const order = fc.getObjects();
+    expect(order.indexOf(all('text')[0])).toBeGreaterThan(Math.max(...prompts(fc).map(o => order.indexOf(o))));
+  });
+
+  it('is absent on every other product', async () => {
+    const { fc } = await openEditor(empty());
+    expect(prompts(fc)).toHaveLength(0);
+  });
+
+  it('text still being typed on the canvas counts as unsaved when moving to another design', async () => {
+    const { fc, all, button } = await openEditor({ ...card(), overlays: [GREETING] }, LAYOUT, true);
+    const box = all('text')[0] as Textbox;
+    await act(async () => { fc.setActiveObject(box); box.enterEditing(); box.set({ text: 'Typed' }); });
+    await act(async () => { button('Next design').click(); });
+    expect(screen.getByRole('alertdialog', { name: 'Your changes are not saved' })).toBeInTheDocument();
   });
 });

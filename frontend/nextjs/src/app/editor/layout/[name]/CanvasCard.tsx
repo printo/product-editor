@@ -9,6 +9,8 @@ import type { LowDpiFrame } from '@/lib/dpi-utils';
 import { FEW_CARDS, activatesCard, canvasCardWidthClass, canvasCardStyle, isLostLocalImage, photoZoneOf, surfaceCardStyle } from './editor-utils';
 import { UNPRINTABLE_HELP } from './EditorNotices';
 import { restoreNoteForCard, type RestoredPhotoStatus } from './restored-photos';
+import { isUntouchedCard } from './blank-design';
+import type { LayoutTemplate } from './layout-template';
 import type { CanvasItem, SurfaceState } from './types';
 import { useQuickRailBelow } from './useQuickRailBelow';
 import { transparentBackground } from '@/lib/print-sheet';
@@ -42,7 +44,7 @@ const QUICK_ROW_CLASS = 'flex flex-wrap justify-end gap-1.5 px-2 py-2 [--touch-h
 export type CardProps = {
   /** A vector layout: its cards hold no photo, so they have no photo actions. */
   vector?: boolean;
-  layout: { canvas?: { width?: number; height?: number }; frames?: unknown[]; printSheet?: unknown };
+  layout: { canvas?: { width?: number; height?: number }; frames?: unknown[]; printSheet?: unknown; singleDesign?: boolean };
   dragOverIdx: CardTarget;
   setDragOverIdx: Dispatch<SetStateAction<CardTarget>>;
   repositionMode: boolean;
@@ -72,6 +74,9 @@ export type CardProps = {
   /** The card (`<surfaceKey>:<idx>`) whose full-size photo is being loaded
    *  before its editor opens. */
   openingCard?: string | null;
+  /** The template the design uses: its decoration is not the customer's work. */
+  template?: LayoutTemplate | null;
+  activeSurfaceKey?: string;
 };
 
 const RESTORE_FAILED_TEXT = "Couldn't load this photo. Tap to try again.";
@@ -139,7 +144,7 @@ export function SurfaceCard({
   surface, sideCount, dragOverIdx, setDragOverIdx, repositionMode, handleDragStart, handleDragOver, handleDrop, openEditor,
   handleCardClick, handlePanStart, handlePanMove, handlePanEnd, requestReplacePhoto, lowDpiByCard, unprintableByCard,
   handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur, swapSource, setSwapSource, handleQuickDelete,
-  restoredPhotoStatus, retryRestoredPhotos, openingCard, vector,
+  restoredPhotoStatus, retryRestoredPhotos, openingCard, vector, template,
 }: CardProps & { surface: SurfaceState; sideCount: number }) {
     const restoreProps = { restoredPhotoStatus, retryRestoredPhotos, openingCard };
     const [previewRef, railBelow] = useQuickRailBelow();
@@ -147,9 +152,10 @@ export function SurfaceCard({
     const ch = surface.def.canvas?.height || 1800;
     const surfaceCanvas = surface.canvases[0] || null;
     // A side with no photo yet: tapping it opens the photo picker for that side
-    // (useCardActions' onEmptySide), so it says "Add photo", always visible
+    // (useCardActions' onEmptySide), or the canvas editor when a card is on it, so it says "Add photo", always visible
     // (a phone shows no hover), and carries none of the photo actions.
-    const isEmpty = !surfaceCanvas;
+    // So is one whose photo was removed again.
+    const isEmpty = !surfaceCanvas || (!vector && isUntouchedCard(surfaceCanvas, template, surface.key));
     const sideName = surface.label || surface.key;
     const fewSides = sideCount <= FEW_CARDS;
     const rail = (
@@ -362,9 +368,9 @@ export function OneInkFilter() {
 }
 
 /** The heading over a card: the caller's own, else "Image N", or for a vector design (no photo) "Your design". */
-function cardTitle(title: string | undefined, vector: boolean | undefined, idx: number, cardCount: number): string {
+function cardTitle(title: string | undefined, oneDesign: boolean | undefined, idx: number, cardCount: number): string {
   if (title) return title;
-  if (!vector) return `Image ${idx + 1}`;
+  if (!oneDesign) return `Image ${idx + 1}`;
   return cardCount === 1 ? 'Your design' : `Design ${idx + 1}`;
 }
 
@@ -373,7 +379,7 @@ export function CanvasCard({
   canvas, idx, cardCount, layout, dragOverIdx, setDragOverIdx, repositionMode, handleDragStart, handleDragOver, handleDrop,
   openEditor, handleCardClick, handlePanStart, handlePanMove, handlePanEnd, requestReplacePhoto, lowDpiByCard, unprintableByCard,
   handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur, swapSource, setSwapSource, handleQuickDelete,
-  restoredPhotoStatus, retryRestoredPhotos, openingCard, vector,
+  restoredPhotoStatus, retryRestoredPhotos, openingCard, vector, template, activeSurfaceKey = 'default',
   title, subtitle, children,
 }: CardProps & {
   canvas: CanvasItem;
@@ -391,6 +397,8 @@ export function CanvasCard({
   // the grid only.
   const photoZone = children ? photoZoneOf(layout.frames, layout.canvas) : null;
   const restoreProps = { restoredPhotoStatus, retryRestoredPhotos, openingCard };
+  // A one-design product with nothing on it yet: the card asks for the design and has no photo to act on.
+  const untouched = Boolean(layout.singleDesign) && isUntouchedCard(canvas, template, activeSurfaceKey);
   const [previewRef, railBelow] = useQuickRailBelow();
   const rail = (
     <div className={railBelow ? QUICK_ROW_CLASS : QUICK_RAIL_CLASS}>
@@ -480,7 +488,7 @@ export function CanvasCard({
           repeated per card. */}
       <div className="px-1 py-1.5 flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight truncate">
-          {cardTitle(title, vector, idx, cardCount)}
+          {cardTitle(title, vector || layout.singleDesign, idx, cardCount)}
         </h3>
         {subtitle && (
           <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-slate-500">{subtitle}</span>
@@ -546,7 +554,14 @@ export function CanvasCard({
           ) : (
             <div className="absolute inset-0 group/photo">
               {canvas.dataUrl && <LazyImg src={canvas.dataUrl} style={vector ? ONE_INK : undefined} className="absolute inset-0 w-full h-full object-fill" alt={`Image ${idx + 1}`} />}
-              {!repositionMode && <EditHint placement={children ? 'top' : 'center'} />}
+              {untouched ? (
+                <span className="absolute inset-0 z-[5] flex items-center justify-center p-3">
+                  <span className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-md">
+                    <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                    Add your design
+                  </span>
+                </span>
+              ) : !repositionMode && <EditHint placement={children ? 'top' : 'center'} />}
             </div>
           )}
           {children}
@@ -595,9 +610,9 @@ export function CanvasCard({
           </div>
         ))}
 
-        {!railBelow && !vector && rail}
+        {!railBelow && !vector && !untouched && rail}
       </div>
-      {railBelow && !vector && rail}
+      {railBelow && !vector && !untouched && rail}
     </div>
   </div>
   );

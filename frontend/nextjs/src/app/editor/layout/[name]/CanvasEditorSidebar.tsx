@@ -22,7 +22,10 @@ import { DEFAULT_OVERLAY_FONT, fontOptionLabel, loadRingFonts, overlayFontFamily
 import { editRing, newRing, positionPatch, ringLetters, sideHasRoom, SIDE_FULL, type RingPatch } from '@/lib/arc-text-edit';
 import { ringEditEnv } from '@/lib/arc-text-env';
 import { CurvePanel } from './CurvePanel';
-import type { CanvasItem, FitMode, Overlay, TextOverlay, ImageOverlay } from './types';
+import { isImageComplete } from '@/lib/image-utils';
+import { withoutPhoto } from './blank-design';
+import { frameWithPhoto } from './card-photos';
+import type { CanvasItem, FitMode, FrameState, Overlay, TextOverlay, ImageOverlay } from './types';
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -69,6 +72,18 @@ export interface CanvasEditorSidebarProps {
   textRemoved?: boolean;
   /** The Curve section is offered (lib/curved-text.ts: the setting, the product and the side). */
   curveEnabled?: boolean;
+  /** On a product that takes one design (CanvasEditorModal's placeMainPhoto):
+   *  the main photo's picker and how a photo is placed. Absent elsewhere,
+   *  where the main photo is changed on the page. */
+  mainPhoto?: {
+    place: (file: File, frameIdx: number, fitMode: FitMode) => Promise<FrameState>;
+    pick: (frameIdx: number) => void;
+    /** A picked photo is being prepared. */
+    busy: boolean;
+    setBusy: (busy: boolean) => void;
+  };
+  mainPhotoInputRef?: React.RefObject<HTMLInputElement | null>;
+  mainPhotoSlotRef?: React.RefObject<number>;
   /** The page's API proxy and its auth headers, for the icon search. */
   apiBase?: string;
   getAuthHeaders?: () => Record<string, string>;
@@ -334,7 +349,7 @@ export function CanvasEditorSidebar({
   onUploadWarning,
   unprintableFor,
   textRemoved = false,
-  curveEnabled, apiBase,
+  curveEnabled, mainPhoto, mainPhotoInputRef, mainPhotoSlotRef, apiBase,
   getAuthHeaders,
 }: CanvasEditorSidebarProps) {
 
@@ -556,6 +571,34 @@ export function CanvasEditorSidebar({
     return accepted;
   };
 
+  const handleMainPhotoPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    const slot = mainPhotoSlotRef?.current ?? 0;
+    if (!mainPhoto || picked.length === 0) return;
+    mainPhoto.setBusy(true);
+    try {
+      const [file] = await prepareImageFiles(picked, 1);
+      if (!file) return;
+      if (!(await isImageComplete(file))) {
+        onUploadWarning('That image appears incomplete. Please export it again and try once more.');
+        return;
+      }
+      const placed = await mainPhoto.place(file, slot, latestCanvas.current?.frames[slot]?.fitMode ?? 'contain');
+      // The card as it is now; null when the editor was closed meanwhile.
+      const card = latestCanvas.current;
+      if (!card?.frames[slot]) return;
+      pushUndo(card, true);
+      debouncedRender({ ...card, frames: card.frames.map((f, i) => (i === slot ? frameWithPhoto(f, placed) : f)) });
+      setSelectedLayer({ type: 'frame', index: slot });
+    } catch (err) {
+      console.error('[main-photo]', err);
+      onUploadWarning('That image could not be opened. Please try another one.');
+    } finally {
+      mainPhoto.setBusy(false);
+    }
+  };
+
   const convertToLineArt = async (files: File[]) => {
     setConverting(true);
     try {
@@ -700,6 +743,10 @@ export function CanvasEditorSidebar({
     // Save and the layers bar are not in it: Save sits in the modal's top row.
     // md+: the classic fixed-width right rail.
     <div className="w-full h-[48dvh] max-h-[340px] md:h-auto border-t rounded-t-2xl shadow-2xl md:w-[380px] md:max-w-[380px] md:max-h-none md:border-t-0 md:rounded-none md:shadow-xl shrink-0 flex-none border-l border-slate-200/50 bg-white/95 backdrop-blur-3xl flex flex-col overflow-hidden relative z-20">
+      {mainPhoto && (
+        <input ref={mainPhotoInputRef} type="file" accept={IMAGE_AND_PDF_ACCEPT_ATTR} className="hidden"
+          aria-label="Upload your image" onChange={e => { void handleMainPhotoPicked(e); }} />
+      )}
       {/* Subtle Background Blobs for Premium feel */}
       <div className="absolute -top-32 -right-32 w-80 h-80 bg-indigo-50/50 blur-[100px] -z-10 rounded-full" />
       <div className="absolute top-1/2 -left-32 w-64 h-64 bg-fuchsia-50/30 blur-[80px] -z-10 rounded-full" />
@@ -764,6 +811,7 @@ export function CanvasEditorSidebar({
           const fIdx = selectedLayer.type === 'frame' ? selectedLayer.index : 0;
           const frame = editingCanvas.frames[fIdx];
           if (!frame) return null;
+          const pickLabel = frame.originalFile ? 'Replace image' : 'Upload your image';
           // On a phone Zoom sits with the other sliders, above the fold.
           const zoomControl = (
             <ScaleControl label="Zoom" width={frame.scale * 100} height={100}
@@ -771,7 +819,27 @@ export function CanvasEditorSidebar({
           );
           return (
             <div className="space-y-1 md:space-y-3">
-              {!frame.originalFile && (
+              {mainPhoto && (
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => mainPhoto.pick(fIdx)} disabled={mainPhoto.busy}
+                    className="disabled:opacity-60 flex-1 flex items-center justify-center gap-2 p-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all">
+                    <ImagePlus className="w-4 h-4 shrink-0" aria-hidden />
+                    <span className="text-[11px] font-medium uppercase">{mainPhoto.busy ? 'Preparing image…' : pickLabel}</span>
+                  </button>
+                  {frame.originalFile && (
+                    <button type="button"
+                      onClick={() => {
+                        pushUndo(editingCanvas, true);
+                        debouncedRender({ ...editingCanvas, frames: editingCanvas.frames.map((f, i) => (i === fIdx ? withoutPhoto(f) : f)) });
+                      }}
+                      className="flex-1 flex items-center justify-center gap-2 p-3 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100 transition-all">
+                      <Trash2 className="w-4 h-4 shrink-0" aria-hidden />
+                      <span className="text-[11px] font-medium uppercase">Remove image</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {!frame.originalFile && !mainPhoto && (
                 <label className="group w-full flex items-center justify-center gap-3 p-3 bg-slate-50 border-2 border-dashed border-slate-200 rounded-lg text-indigo-600 hover:bg-white hover:border-indigo-200 transition-all cursor-pointer">
                   <ImagePlus className="w-5 h-5 shrink-0" />
                   <span className="text-[11px] font-medium uppercase">
@@ -1314,8 +1382,8 @@ export function CanvasEditorSidebar({
       {/* ── Save Button ─────────────────────────────────────────────────── */}
       {!isPhone && (
       <div className="px-4 py-3 bg-white border-t border-slate-100">
-        <button onClick={handleSaveChanges}
-          className="w-full h-12 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-lg font-medium uppercase text-[11px] hover:shadow-lg hover:shadow-indigo-100 motion-safe:active:scale-[0.98] transition-all flex items-center justify-center gap-2 group">
+        <button onClick={handleSaveChanges} disabled={mainPhoto?.busy}
+          className="disabled:opacity-50 w-full h-12 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-lg font-medium uppercase text-[11px] hover:shadow-lg hover:shadow-indigo-100 motion-safe:active:scale-[0.98] transition-all flex items-center justify-center gap-2 group">
           <CheckCircle2 className="w-4 h-4 transition-transform motion-safe:group-hover:scale-110" />
           Save Changes
         </button>

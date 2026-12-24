@@ -215,7 +215,7 @@ export function LayoutEditorModal({
                     <span className="block text-[10px] text-slate-500">
                       {layoutType === 'product'
                         ? 'Always on for multi-surface products: customers add one design, with its own photo on each surface, whatever quantity they order.'
-                        : 'For badges, letterheads, packaging and other products printed with the same design on every piece. Customers add one design, whatever quantity they order. Leave it off for photo products, where each piece can have its own photo.'}
+                        : 'For badges, letterheads, packaging and other products printed with the same design on every piece. The product opens straight in the canvas editor and customers add one design, whatever quantity they order. Leave it off for photo products, where each piece can have its own photo.'}
                     </span>
                   </span>
                 </label>
