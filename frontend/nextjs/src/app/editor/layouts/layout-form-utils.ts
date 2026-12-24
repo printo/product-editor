@@ -7,6 +7,7 @@ import { mmToPx as mmToPxExact, pxToMm as pxToMmExact, type LengthUnit } from '@
 import { resolveMaskSlots } from '@/lib/mask-slots';
 import { readPrintSheet, type PrintSheet, type PrintSheetMode } from '@/lib/print-sheet';
 import type { MaskSlotSource } from './LayoutFabricPreview';
+import { snapshotOf } from '@/lib/use-ask-before-leaving';
 
 export interface LayoutFrame {
   id?: string;
@@ -260,6 +261,12 @@ export interface LayoutFormState {
   frameMask: MaskSlotSource;
   printSheet: PrintSheetState;
 }
+
+/** What a save would store, as text, to tell whether the form was changed. */
+export const formSnapshot = (s: LayoutFormState): string => snapshotOf([
+  s.layoutId, s.layoutName, s.layoutType, s.tagKeys, s.orientationRotatable, s.vectorOutput, s.singleDesign,
+  s.surfaces, s.widthMm, s.heightMm, s.dpi, s.frames, s.frameMask, s.printSheet,
+]);
 
 /** The multipart body of POST ops/layouts: mask files first, then name, display_name and the layout JSON. */
 export const buildLayoutFormData = (s: LayoutFormState): FormData => {

@@ -26,7 +26,7 @@ const canvas = (over: Partial<CanvasItem> = {}, frames = [frame()]): CanvasItem 
 const side = (key: string, files: File[], c: CanvasItem[] = [canvas()]): SurfaceState =>
   ({ key, label: key, def: { canvas: { width: 1000, height: 600 }, frames: [{ x: 0, y: 0, width: 1, height: 1 }] }, files, canvases: c, globalFitMode: 'cover' }) as unknown as SurfaceState;
 
-type Init = { files?: File[]; canvases?: CanvasItem[]; surfaceStates?: SurfaceState[]; activeSurfaceKey?: string; orderQty?: number | null; isProcessing?: boolean; layout?: unknown; template?: LayoutTemplate | null };
+type Init = { files?: File[]; canvases?: CanvasItem[]; surfaceStates?: SurfaceState[]; activeSurfaceKey?: string; orderQty?: number | null; isProcessing?: boolean; layout?: unknown; template?: LayoutTemplate | null; editorBackRef?: { current: (() => boolean) | null }; beforeOpenEditor?: () => Promise<void> };
 /** The cards the page builds from `files`: one card per `perCard` photos, each print area holding its photo. */
 const cardsOf = (files: File[], perCard = 1): CanvasItem[] =>
   Array.from({ length: Math.ceil(files.length / perCard) }, (_, c) =>
@@ -65,6 +65,8 @@ function setup(init: Init = {}) {
       deleteConfirm, setDeleteConfirm, orderQty: init.orderQty ?? null, setQtyUnder, dragOverIdx, setDragOverIdx,
       isProcessing: init.isProcessing ?? false, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert: undefined,
       setUnsupportedWarning, onPhotoForCard, setNotice, surfaceStatesRef, activeSurfaceKeyRef, templateRef,
+      editorBackRef: init.editorBackRef,
+      beforeOpenEditor: init.beforeOpenEditor,
     });
     return { ...actions, files, canvases, surfaceStates, setSurfaceStates, activeSurfaceKey, activeCanvasIdx, editingCanvas, swapSource, setSwapSource, deleteConfirm, qtyUnder, dragOverIdx, heicConverting, unsupportedWarning };
   });
@@ -104,6 +106,28 @@ describe('useCardActions — the editor', () => {
     const { result } = setup();
     expect(result.current.activeCanvasIdx).toBe(2);
     expect(result.current.editingCanvas?.id).toBe(2);
+  });
+
+  it('dashboard: Back closes a card opened from a ?canvas= link, and Forward does not leave it to open by itself', async () => {
+    const pushState = jest.spyOn(window.history, 'pushState');
+    const pop = (address: string) => act(async () => {
+      window.history.replaceState(null, '', address);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    window.history.replaceState(null, '', '/editor/layout/x?canvas=2');
+    const { result } = setup({ editorBackRef: { current: null } });
+    expect(result.current.activeCanvasIdx).toBe(2);
+    expect(pushState).toHaveBeenCalledTimes(1);
+    // The step behind the editor names no card.
+    expect(String(pushState.mock.calls[0][2])).not.toContain('canvas=');
+    expect(window.location.search).toBe('?canvas=2');
+    await pop('/editor/layout/x');
+    expect(result.current.activeCanvasIdx).toBeNull();
+    await pop('/editor/layout/x?canvas=2');
+    expect(window.location.search).toBe('');
+    await act(async () => { result.current.handleQuickToggleBlur(0); });
+    expect(result.current.activeCanvasIdx).toBeNull();
+    pushState.mockRestore();
   });
 
   it('ignores a ?canvas= past the last card', () => {
@@ -508,3 +532,30 @@ describe('useCardActions — a card waiting for its photo', () => {
   });
 });
 
+
+describe('a card still loading its full-size photos when the cards change', () => {
+  const sides = () => [side('front', [photo('a.jpg')]), side('back', [photo('b.jpg')])];
+  type Hook = ReturnType<typeof setup>['result'];
+  it.each<[string, Init, string | undefined, (r: Hook) => Promise<void>]>([
+    ['a card is removed', {}, undefined, async r => { act(() => r.current.removeCards(new Set([0]))); }],
+    ['two cards are swapped', {}, undefined, async r => {
+      await act(async () => { await r.current.handleDrop(dragEvent({ canvasIdx: '0' }), 1); });
+    }],
+    ['a side is emptied', { surfaceStates: sides(), activeSurfaceKey: 'front' }, 'back', async r => {
+      act(() => r.current.handleQuickDelete(0, 'back'));
+      act(() => r.current.confirmDelete());
+    }],
+    ['two sides are swapped', { surfaceStates: sides(), activeSurfaceKey: 'front' }, 'back', async r => {
+      await act(async () => { await r.current.handleDrop(dragEvent({ canvasIdx: '0', surfaceKey: 'front' }), 0, 'back'); });
+    }],
+  ])('does not open by its old place once %s', async (_what, init, key, change) => {
+    const loading = deferred<void>();
+    const { result } = setup({ ...init, beforeOpenEditor: () => loading.promise });
+    let opening!: Promise<void>;
+    act(() => { opening = result.current.openEditor(0, key); });
+    await change(result);
+    await act(async () => { loading.resolve(); await opening; });
+    expect(result.current.editingCanvas).toBeNull();
+    expect(result.current.activeCanvasIdx).toBeNull();
+  });
+});

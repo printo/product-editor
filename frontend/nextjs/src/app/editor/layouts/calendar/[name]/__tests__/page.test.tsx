@@ -12,7 +12,7 @@
  * a 4-step wizard — Save/Cancel only render on step 4, reached by clicking
  * the `step-4` indicator pill.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Page from '@/app/editor/layouts/calendar/[name]/page';
 import { HeaderProvider } from '@/context/HeaderContext';
@@ -316,5 +316,81 @@ describe('CalendarLayoutEditor wrapper — save flow', () => {
     await goToReviewStep();
     await userEvent.click(screen.getByTestId('cancel-btn'));
     expect(mockPush).toHaveBeenCalledWith('/editor/layouts');
+  });
+});
+
+describe('unsaved changes', () => {
+  const back = () => act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+  const question = () => screen.queryByRole('alertdialog', { name: 'Your changes are not saved' });
+  const openExisting = async () => {
+    mockParams.name = 'family_calendar';
+    global.fetch = makeFetchStub({
+      'calendar-styles/modern-genz': { body: STYLE_RESPONSE },
+      'holidays/en-IN': { body: HOLIDAYS_RESPONSE },
+      'ops/layouts': { body: { layout: { maskUrl: '/api/layouts/masks/desk.png' } } },
+      'layouts/family_calendar': { body: { ...EXISTING_LAYOUT, displayName: 'Family Calendar' } },
+    });
+    renderPage();
+    await screen.findByTestId('calendar-layout-editor');
+  };
+  beforeEach(() => {
+    jest.spyOn(window.history, 'pushState');
+    jest.spyOn(window.history, 'back').mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('Cancel and Back ask before a changed form is lost', async () => {
+    await openExisting();
+    expect(window.history.pushState).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByTestId('layout-display-name'), ' X');
+    expect(window.history.pushState).toHaveBeenCalledTimes(1);
+
+    back();
+    await userEvent.click(screen.getByRole('button', { name: 'Stay here' }));
+    expect(question()).toBeNull();
+    expect((screen.getByTestId('layout-display-name') as HTMLInputElement).value).toBe('Family Calendar X');
+
+    await goToReviewStep();
+    await userEvent.click(screen.getByTestId('cancel-btn'));
+    expect(question()).not.toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Lose changes' }));
+    // Over the history step, not after it.
+    expect(mockReplace).toHaveBeenCalledWith('/editor/layouts');
+  });
+
+  it('nothing is asked once the change is undone or saved', async () => {
+    await openExisting();
+    await userEvent.type(screen.getByTestId('layout-display-name'), 'X{Backspace}');
+    expect(window.history.back).toHaveBeenCalledTimes(1);
+    await userEvent.type(screen.getByTestId('layout-display-name'), 'X');
+    await userEvent.click(screen.getByTestId('step-2'));
+    await userEvent.upload(screen.getByTestId('mask-file-input'), new File(['png'], 'desk.png', { type: 'image/png' }));
+    await goToReviewStep();
+    await userEvent.click(screen.getByTestId('save-btn'));
+    await waitFor(() => expect(window.history.back).toHaveBeenCalledTimes(2));
+    // Locked until it has gone back to the list by itself.
+    await screen.findByTestId('save-success-toast');
+    expect(screen.getByTestId('calendar-layout-editor')).toHaveAttribute('inert');
+    await waitFor(() => expect(mockPush).toHaveBeenCalled(), { timeout: 3000 });
+    expect(question()).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith('/editor/layouts');
+  });
+
+  it('a save that fails still asks', async () => {
+    await openExisting();
+    await userEvent.type(screen.getByTestId('layout-display-name'), 'X');
+    let answer!: (r: unknown) => void;
+    global.fetch = jest.fn(() => new Promise((resolve) => { answer = resolve; })) as unknown as typeof fetch;
+    await goToReviewStep();
+    await userEvent.click(screen.getByTestId('save-btn'));
+    // While it runs the form takes no edits, and the step is gone so a new layout's address replaces the form's.
+    expect(screen.getByTestId('calendar-layout-editor')).toHaveAttribute('inert');
+    expect(window.history.back).toHaveBeenCalledTimes(1);
+    await act(async () => { answer({ ok: false, status: 500, json: async () => ({}) }); });
+    await screen.findByTestId('save-error');
+    expect(screen.getByTestId('calendar-layout-editor')).not.toHaveAttribute('inert');
+    await userEvent.click(screen.getByTestId('cancel-btn'));
+    expect(question()).not.toBeNull();
   });
 });

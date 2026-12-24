@@ -3,7 +3,7 @@
  * the editor has no control for survive a save, and newly chosen mask PNGs
  * go up as multipart `mask_<role>`.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Page from '@/app/editor/layouts/book/[name]/page';
 import { HeaderProvider } from '@/context/HeaderContext';
@@ -82,4 +82,69 @@ it('uploads a chosen cover mask as multipart mask_cover', async () => {
   expect(form.get('mask_innerPage')).toBeNull();
   expect(JSON.parse(form.get('layout_data') as string).book.pageOverrides).toEqual(STORED.book.pageOverrides);
   expect(await screen.findByTestId('cover-mask-current')).toHaveTextContent('softcover_a4_cover_mask.png');
+});
+
+describe('unsaved changes', () => {
+  const back = () => act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+  const question = () => screen.queryByRole('alertdialog', { name: 'Your changes are not saved' });
+  beforeEach(() => {
+    jest.spyOn(window.history, 'pushState');
+    jest.spyOn(window.history, 'back').mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('Cancel and Back ask before a changed form is lost', async () => {
+    stubFetch();
+    render(<HeaderProvider><Page /></HeaderProvider>);
+    await screen.findByTestId('book-layout-editor');
+    expect(window.history.pushState).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByTestId('book-display-name-input'), ' X');
+    expect(window.history.pushState).toHaveBeenCalledTimes(1);
+
+    back();
+    await userEvent.click(screen.getByRole('button', { name: 'Stay here' }));
+    expect(question()).toBeNull();
+    expect((screen.getByTestId('book-display-name-input') as HTMLInputElement).value).toBe('Softcover A4 X');
+
+    await userEvent.click(screen.getByTestId('cancel-btn'));
+    expect(question()).not.toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Lose changes' }));
+    // Over the history step, not after it.
+    expect(mockReplace).toHaveBeenCalledWith('/editor/layouts');
+  });
+
+  it('nothing is asked once the change is undone or saved', async () => {
+    stubFetch();
+    render(<HeaderProvider><Page /></HeaderProvider>);
+    await screen.findByTestId('book-layout-editor');
+    await userEvent.type(screen.getByTestId('book-display-name-input'), 'X{Backspace}');
+    expect(window.history.back).toHaveBeenCalledTimes(1);
+    await userEvent.type(screen.getByTestId('book-display-name-input'), 'X');
+    await userEvent.upload(screen.getByTestId('cover-mask-input'), new File(['png'], 'cover.png', { type: 'image/png' }));
+    await userEvent.click(screen.getByTestId('save-btn'));
+    await waitFor(() => expect(window.history.back).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('save-btn')).toBeEnabled());
+    await userEvent.click(screen.getByTestId('cancel-btn'));
+    expect(question()).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith('/editor/layouts');
+  });
+
+  it('a save that fails still asks', async () => {
+    stubFetch();
+    render(<HeaderProvider><Page /></HeaderProvider>);
+    await screen.findByTestId('book-layout-editor');
+    await userEvent.type(screen.getByTestId('book-display-name-input'), 'X');
+    let answer!: (r: unknown) => void;
+    global.fetch = jest.fn(() => new Promise((resolve) => { answer = resolve; })) as unknown as typeof fetch;
+    await userEvent.click(screen.getByTestId('save-btn'));
+    // While it runs the form takes no edits, and the step is gone so a new layout's address replaces the form's.
+    expect(screen.getByTestId('book-layout-editor')).toHaveAttribute('inert');
+    expect(window.history.back).toHaveBeenCalledTimes(1);
+    await act(async () => { answer({ ok: false, status: 500, json: async () => ({}) }); });
+    await screen.findByTestId('save-error');
+    expect(screen.getByTestId('book-layout-editor')).not.toHaveAttribute('inert');
+    await userEvent.click(screen.getByTestId('cancel-btn'));
+    expect(question()).not.toBeNull();
+  });
 });

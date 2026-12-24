@@ -83,8 +83,9 @@ export function useModalA11y(
       document.removeEventListener('keydown', onKeyDown, true);
       const at = openModals.indexOf(token);
       if (at !== -1) openModals.splice(at, 1);
-      // Restore focus to whatever opened the modal.
-      previouslyFocused?.focus?.();
+      // Restore focus to whatever opened the modal, without moving the page:
+      // the person may have scrolled away from it.
+      previouslyFocused?.focus?.({ preventScroll: true });
     };
   }, [containerRef, active, initialFocusRef]);
 }

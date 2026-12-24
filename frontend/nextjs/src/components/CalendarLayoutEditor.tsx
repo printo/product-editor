@@ -37,12 +37,14 @@ import {
   resolveThemeColors,
   yearOfMonth,
 } from '@/lib/calendar';
+import { UnsavedSideDialog } from '@/app/editor/layout/[name]/dialogs/UnsavedSideDialog';
 import { MonthTileThumb } from '@/components/MonthTileThumb';
 import { CalendarCoversPanel, coverToJson, validateCover, type CoverDraft, type CoverKey } from '@/components/CalendarCoversPanel';
 import { MmRectFields } from '@/components/CalendarMmRectFields';
 import { NumberField } from '@/components/ui/NumberField';
 import { TagPicker } from '@/components/ui/TagPicker';
 import type { LayoutTagInfo } from '@/lib/layout-tags';
+import { snapshotOf, useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
 
 // Fabric.js references `window` at module load time — skip SSR.
 const CalendarFabricPreview = dynamic(
@@ -199,8 +201,9 @@ export interface CalendarLayoutEditorProps {
     /** Newly chosen cover masks, uploaded with the save as `mask_frontCover` / `mask_backCover`. */
     coverMaskFiles?: Partial<Record<CoverKey, File>>,
   ) => void | Record<string, unknown> | Promise<void | Record<string, unknown>>;
-  /** Called on Cancel button click. Parent navigates away or resets. */
-  onCancel?: () => void;
+  /** Leaves the editor, once unsaved changes were asked about. `lost`: some were
+   *  given up, so replace the address instead of adding one (`useAskBeforeLeaving`). */
+  onCancel?: (lost: boolean) => void;
 }
 
 // ─── Holiday source as the print reads it ───────────────────────────────────
@@ -963,6 +966,12 @@ export function CalendarLayoutEditor({
     typeof draft.defaultYear === 'number' ? String(draft.defaultYear) : ''
   );
 
+  const leaving = useAskBeforeLeaving({
+    snapshot: snapshotOf([draft, posterCustomLayout, maskFile, coverMaskFiles]),
+    saving: busy,
+    onLeave: onCancel,
+  });
+
   const patch = (next: Partial<CalendarLayoutDraft>) =>
     setDraft((d) => ({ ...d, ...next }));
   const patchStyle = (next: Partial<LayoutCalendarStyle>) =>
@@ -1036,22 +1045,23 @@ export function CalendarLayoutEditor({
     setBusy(true);
     try {
       const stored = await onSave(draftToLayoutJson(draft, { posterCustomLayout }), draft.displayName ?? '', maskFile, coverMaskFiles);
-      // The draft holds the chosen file's bare name until the upload; a later
+      // The draft holds a chosen file's bare name until the upload; a later
       // save in this session must send the stored path, not that name.
-      if (maskFile && stored && typeof stored.maskUrl === 'string') {
-        patch({ maskUrl: stored.maskUrl });
-        setMaskFile(null);
-      }
-      // Same for each cover's mask: adopt the stored path in place of the file name.
+      const maskPath = maskFile && stored && typeof stored.maskUrl === 'string' ? stored.maskUrl : null;
       const storedCovers = stored as { frontCover?: { maskUrl?: string }; backCover?: { maskUrl?: string } } | undefined;
-      for (const key of ['frontCover', 'backCover'] as CoverKey[]) {
-        const path = storedCovers?.[key]?.maskUrl;
-        const current = draft[key];
-        if (coverMaskFiles[key] && current && typeof path === 'string') {
-          patch({ [key]: { ...current, maskUrl: path } });
+      const withStoredMasks = (d: CalendarLayoutDraft): CalendarLayoutDraft => {
+        const next = maskPath === null ? { ...d } : { ...d, maskUrl: maskPath };
+        for (const key of ['frontCover', 'backCover'] as CoverKey[]) {
+          const path = storedCovers?.[key]?.maskUrl;
+          const current = next[key];
+          if (coverMaskFiles[key] && current && typeof path === 'string') next[key] = { ...current, maskUrl: path };
         }
-      }
+        return next;
+      };
+      setDraft(withStoredMasks);
+      if (maskPath !== null) setMaskFile(null);
       setCoverMaskFiles({});
+      leaving.markSaved(snapshotOf([withStoredMasks(draft), posterCustomLayout, maskPath === null ? maskFile : null, {}]));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed.');
     } finally {
@@ -1236,7 +1246,8 @@ export function CalendarLayoutEditor({
           {onCancel && (
             <button
               type="button"
-              onClick={onCancel}
+              onClick={leaving.requestLeave}
+              disabled={busy}
               className="px-3 py-1.5 text-sm text-zinc-600 hover:text-zinc-900"
               data-testid="cancel-btn"
             >
@@ -1258,7 +1269,7 @@ export function CalendarLayoutEditor({
   );
 
   return (
-    <div className="max-w-5xl mx-auto px-6 pb-6" data-testid="calendar-layout-editor">
+    <div className="max-w-5xl mx-auto px-6 pb-6" data-testid="calendar-layout-editor" inert={busy}>
       {/* ── Unified step bar — always visible at the top ─────────────────── */}
       {StepBar}
 
@@ -1920,6 +1931,7 @@ export function CalendarLayoutEditor({
           />
         );
       })()}
+      {leaving.asking && <UnsavedSideDialog onStay={leaving.stay} onLeave={leaving.loseChanges} />}
     </div>
   );
 }

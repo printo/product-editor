@@ -99,6 +99,9 @@ interface FabricEditorProps {
   /** When given, an empty print area shows "Upload your image here" and a
    *  click on it calls this. On screen only: cards and prints never draw it. */
   onUploadPrompt?: (frameIdx: number) => void;
+  /** Leaves a sideways trackpad swipe to the browser (Back) instead of taking
+   *  it as zoom. Fixed for the editor's life. */
+  allowBackSwipe?: boolean;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -355,7 +358,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   selectedGroup,
   onGroupSelect,
   onGroupRefused,
-  onUploadPrompt,
+  onUploadPrompt, allowBackSwipe,
 }, ref) {
   const onUploadPromptRef = useRef(onUploadPrompt);
   useEffect(() => { onUploadPromptRef.current = onUploadPrompt; });
@@ -681,6 +684,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
     // ── #1 Native Zoom (mouse wheel) ─────────────────────────────────────
     fc.on('mouse:wheel', (opt) => {
+      if (allowBackSwipe && Math.abs(opt.e.deltaX) > Math.abs(opt.e.deltaY)) return;
       const delta = opt.e.deltaY;
       let zoom = fc.getZoom();
       zoom *= 0.999 ** delta;

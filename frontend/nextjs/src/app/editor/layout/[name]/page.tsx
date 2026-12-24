@@ -476,6 +476,7 @@ export default function LayoutEditorPage() {
 
   // useFileIntake comes after useCardActions; an empty side's card asks it for a photo.
   const requestReplacePhotoRef = useRef<((canvasIdx: number, frameIdx: number, surfaceKey?: string | null) => void) | null>(null);
+  const editorBackRef = useRef<(() => boolean) | null>(null);
   const refillStrayRepeatsRef = useRef<((cards: CanvasItem[]) => Promise<void>) | null>(null);
   const placePhotoOnCardRef = useRef<((canvasIdx: number, frameIdx: number, file: File) => Promise<void>) | null>(null);
   const {
@@ -488,6 +489,7 @@ export default function LayoutEditorPage() {
     repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty: photoQty, setQtyUnder,
     dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
     setUnsupportedWarning, beforeOpenEditor: prepareOriginals, surfaceStatesRef, activeSurfaceKeyRef, templateRef: activeTemplateRef,
+    editorBackRef: embedToken ? undefined : editorBackRef,
     setNotice: (text) => { setUploadWarning(text); setTimeout(() => setUploadWarning(null), 8000); },
     onEmptySide: (key) => requestReplacePhotoRef.current?.(0, 0, key),
     onStrayRepeats: async (left) => { await refillStrayRepeatsRef.current?.(left); },
@@ -964,6 +966,7 @@ export default function LayoutEditorPage() {
           setFiles={setFiles}
           setError={setError}
           onClose={closeEditor}
+          backRef={embedToken ? undefined : editorBackRef}
           onOpenCanvas={(idx, key) => { void openEditor(idx, key, true); }}
           placeMainPhoto={oneDesign ? (file, slot, fitMode) => buildFrame(layout, file, slot, fitMode) : undefined}
           getFileUrl={getEditFileUrl}

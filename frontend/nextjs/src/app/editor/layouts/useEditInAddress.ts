@@ -7,12 +7,13 @@
  * imported onto the layout `&import=1` rides along, so a reload carries the
  * import on instead of dropping it.
  *
- * `replaceState`, never `pushState`: Back keeps leaving the page, as before,
- * rather than closing the editor or stepping through every layout opened.
+ * `replaceState`, never `pushState`: the open editor's own history step is
+ * made by lib/use-back-closes.ts, and this names the layout on it. That step is
+ * made afresh when Back asks about unsaved changes (`asking`), so it is named again.
  */
 import { useEffect, useRef } from 'react';
 
-export function useEditInAddress(isModalOpen: boolean, isEditMode: boolean, layoutId: string, importing: boolean) {
+export function useEditInAddress(isModalOpen: boolean, isEditMode: boolean, layoutId: string, importing: boolean, asking: boolean) {
   // Only take `?edit=` off an address this hook put it on: on the first
   // render the editor is still closed while useEditFromAddress waits for the
   // session to read an `?edit=` the page was opened with.
@@ -29,5 +30,5 @@ export function useEditInAddress(isModalOpen: boolean, isEditMode: boolean, layo
     else url.searchParams.delete('import');
     if (url.search === before) return;
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }, [isModalOpen, isEditMode, layoutId, importing]);
+  }, [isModalOpen, isEditMode, layoutId, importing, asking]);
 }

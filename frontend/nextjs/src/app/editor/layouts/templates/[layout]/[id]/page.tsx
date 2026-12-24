@@ -30,6 +30,7 @@ import { GoogleFontLinks, useGoogleFonts } from '@/components/GoogleFontLinks';
 import { usePdfPageImport } from '@/components/use-pdf-page-import';
 import { normalizeLayout, type NormalizedLayout } from '@/lib/layout-utils';
 import { readError } from '@/lib/read-error';
+import { useBackCloses } from '@/lib/use-back-closes';
 import { DEFAULT_OVERLAY_FONT, pickerFonts } from '@/lib/overlay-fonts';
 import { CanvasEditorModal } from '@/app/editor/layout/[name]/CanvasEditorModal';
 import { renderCanvas } from '@/app/editor/layout/[name]/fabric-renderer';
@@ -290,11 +291,20 @@ export default function TemplateEditorPage() {
     return () => { cancelled = true; };
   }, [previewOn, normalized, surfaces, sample, layoutName, facing, getFileUrl]);
 
+  // Back closes the canvas editor first, not the whole template page.
+  const editorBackRef = useRef<(() => boolean) | null>(null);
+  const backEntry = useBackCloses(() => {
+    if (editorBackRef.current) return editorBackRef.current();
+    setEditingCanvas(null);
+    return true;
+  });
+
   const openEditor = (key: string = activeKey) => {
     const s = surfaces.find(x => x.key === key);
     if (!s) return;
     setActiveKey(key);
     setEditingCanvas(s.canvases[0]);
+    backEntry.enter();
   };
 
   // The modal writes the edited card back through this setter.
@@ -680,7 +690,8 @@ export default function TemplateEditorPage() {
           setCanvases={setActiveCanvases}
           setFiles={() => undefined}
           setError={setError}
-          onClose={() => setEditingCanvas(null)}
+          onClose={() => { setEditingCanvas(null); backEntry.leave(); }}
+          backRef={editorBackRef}
           onOpenCanvas={(_idx, key) => openEditor(key ?? activeKey)}
           getFileUrl={getFileUrl}
           loadGoogleFont={loadGoogleFont}

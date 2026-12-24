@@ -228,7 +228,7 @@ export default function BookLayoutEditorPage() {
       tagOptions={tagOptions}
       tagOptionsError={tagOptionsError}
       onSave={handleSave}
-      onCancel={() => router.push('/editor/layouts')}
+      onCancel={(lost) => (lost ? router.replace('/editor/layouts') : router.push('/editor/layouts'))}
     />
   );
 }

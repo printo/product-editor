@@ -20,9 +20,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { spineWidthMm } from '@/lib/book-layout';
+import { UnsavedSideDialog } from '@/app/editor/layout/[name]/dialogs/UnsavedSideDialog';
 import { NumberField } from '@/components/ui/NumberField';
 import { TagPicker } from '@/components/ui/TagPicker';
 import type { LayoutTagInfo } from '@/lib/layout-tags';
+import { snapshotOf, useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
 
 // ─── Draft types ─────────────────────────────────────────────────────────────
 
@@ -105,8 +107,9 @@ export interface BookLayoutEditorProps {
     displayName: string,
     maskFiles: BookMaskFiles,
   ) => void | Record<string, unknown> | Promise<void | Record<string, unknown>>;
-  /** Called on Cancel button click. Parent navigates away or resets. */
-  onCancel?: () => void;
+  /** Leaves the editor, once unsaved changes were asked about. `lost`: some were
+   *  given up, so replace the address instead of adding one (`useAskBeforeLeaving`). */
+  onCancel?: (lost: boolean) => void;
 }
 
 function defaultRole(widthMm: number, heightMm: number): BookRoleDraft {
@@ -466,6 +469,8 @@ export function BookLayoutEditor({
   const [saved, setSaved] = useState(false);
   const [maskFiles, setMaskFiles] = useState<BookMaskFiles>({});
 
+  const leaving = useAskBeforeLeaving({ snapshot: snapshotOf([draft, maskFiles]), saving: busy, onLeave: onCancel });
+
   const patch = (next: Partial<BookLayoutDraft>) => {
     setSaved(false);
     setDraft((d) => ({ ...d, ...next }));
@@ -495,17 +500,17 @@ export function BookLayoutEditor({
       // path the server stored, or a later save would send the bare name back.
       const storedBook = asObject(asObject(stored).book);
       const roles = Object.keys(uploads) as BookMaskRole[];
-      if (roles.length) {
-        setDraft((d) => {
-          const next = { ...d };
-          for (const role of roles) {
-            const url = asObject(storedBook[role]).maskUrl;
-            if (typeof url === 'string') next[role] = { ...d[role], maskUrl: url };
-          }
-          return next;
-        });
-      }
+      const withStoredMasks = (d: BookLayoutDraft): BookLayoutDraft => {
+        const next = { ...d };
+        for (const role of roles) {
+          const url = asObject(storedBook[role]).maskUrl;
+          if (typeof url === 'string') next[role] = { ...d[role], maskUrl: url };
+        }
+        return next;
+      };
+      setDraft(withStoredMasks);
       setMaskFiles({});
+      leaving.markSaved(snapshotOf([withStoredMasks(draft), {}]));
       setSaved(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed.');
@@ -515,7 +520,7 @@ export function BookLayoutEditor({
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6" data-testid="book-layout-editor">
+    <div className="max-w-4xl mx-auto p-6" data-testid="book-layout-editor" inert={busy}>
       <div className="mb-6 flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-xs max-w-xs">
           <span className="font-medium text-zinc-700">Display name</span>
@@ -663,7 +668,8 @@ export function BookLayoutEditor({
         {onCancel && (
           <button
             type="button"
-            onClick={onCancel}
+            onClick={leaving.requestLeave}
+            disabled={busy}
             className="px-3 py-1.5 text-sm text-zinc-600 hover:text-zinc-900"
             data-testid="cancel-btn"
           >
@@ -680,6 +686,7 @@ export function BookLayoutEditor({
           {busy ? 'Saving…' : 'Save'}
         </button>
       </div>
+      {leaving.asking && <UnsavedSideDialog onStay={leaving.stay} onLeave={leaving.loseChanges} />}
     </div>
   );
 }
