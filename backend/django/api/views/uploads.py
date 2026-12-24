@@ -458,8 +458,10 @@ class ChunkedUploadCompleteView(APIView):
         )
 
         # Assemble chunks in order into the order's upload directory.
+        from services.restore_manifest import safe_entry_name
         from services.storage import order_upload_dir
-        final_name = get_random_string(8) + '_' + meta['filename']
+        filename = safe_entry_name(meta['filename'])
+        final_name = get_random_string(8) + '_' + filename
         target_dir = order_upload_dir(order_id)
         os.makedirs(target_dir, exist_ok=True)
         final_path = os.path.join(target_dir, final_name)
@@ -513,18 +515,18 @@ class ChunkedUploadCompleteView(APIView):
             UploadedFile.objects.create(
                 api_key=api_key,
                 file_path=final_path,
-                original_filename=meta['filename'],
+                original_filename=filename,
                 file_size_bytes=assembled_size,
                 file_type='image',
                 upload_session_id=upload_id,
                 order_id=order_id,
             )
 
-        logger.info("Chunked upload completed: %s (%d bytes) → %s", meta['filename'], assembled_size, final_path)
+        logger.info("Chunked upload completed: %s (%d bytes) → %s", filename, assembled_size, final_path)
 
         return Response({
             'file_path': final_path,
-            'filename': meta['filename'],
+            'filename': filename,
             'file_size': assembled_size,
             'upload_id': upload_id,
         }, status=status.HTTP_201_CREATED)
