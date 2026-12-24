@@ -34,6 +34,12 @@ describe('photosOnCards', () => {
     expect(photosOnCards(cards)).toEqual([a, b, a]);
     expect(photosOnCards([])).toEqual([]);
   });
+
+  it('leaves out an automatic repeat, unless the photo it repeats has gone', () => {
+    const last = card(1, [frame(0, c), frame(1, a, { autoRepeat: true })]);
+    expect(photosOnCards([card(0, [frame(0, a), frame(1, b)]), last])).toEqual([a, b, c]);
+    expect(photosOnCards([last])).toEqual([c, a]);
+  });
 });
 
 describe('filesMatchCards', () => {
@@ -116,6 +122,15 @@ describe('fillFrames', () => {
     expect(place.mock.calls.map(call => call[0])).toEqual([0, 2]);
   });
 
+  it('one pick into a photo and its automatic repeat stays one photo', async () => {
+    const auto = { autoRepeat: true };
+    const listed = async (...frames: FrameState[]) => photosOnCards([card(0, await fillFrames(card(0, frames), 0, place))]);
+    expect(await listed(frame(0, a), frame(1, a, auto))).toEqual([b]);
+    expect(await listed(waiting(0, 'f-1'), { ...waiting(1, 'f-1'), ...auto })).toEqual([b]);
+    // A repeat the customer chose still counts.
+    expect(await listed(frame(0, a), frame(1, a))).toEqual([b, b]);
+  });
+
   it('gives a card with no print area there its first free one', async () => {
     expect((await fillFrames(card(0, []), 0, place)).map(f => f.id)).toEqual([0]);
     expect(place).toHaveBeenLastCalledWith(0, null);
@@ -191,6 +206,12 @@ describe('planPhotosOnCards', () => {
 
   it('fills a card with none of its photos here, every copy of the lost photo with one pick', () => {
     expect(plan([card(0, [waiting(0, 'f-1'), waiting(1, 'f-1')])], [n])).toEqual({ placed: [['0:n.jpg', '1:n.jpg']], rest: [] });
+  });
+
+  it('takes the place of an automatic repeat of a lost photo, not the lost photo’s own, nor one on its way', () => {
+    const cards = [card(0, [waiting(0, 'f-1'), frame(1, b)]), card(1, [frame(0, c), { ...waiting(1, 'f-1'), autoRepeat: true }])];
+    expect(plan(cards, [n, m])).toEqual({ placed: [[], ['1:n.jpg']], rest: ['m.jpg'] });
+    expect(plan(cards, [n], () => true)).toEqual({ placed: [[], []], rest: ['n.jpg'] });
   });
 
   it('leaves an area waiting beside a photo, and one whose photo is on its way', () => {

@@ -4,7 +4,7 @@
  * Add Photos. The card must keep everything already on it (canvas-merge.ts).
  * Same stubs as the characterization suite; timers are real.
  */
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CanvasItem } from '../types';
 import { FakeBackend, LAYOUT_4X6, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
@@ -80,9 +80,9 @@ const savedCards = () => {
   const put = backend.callsTo('canvas-state/', 'PUT').pop()?.body as { editor_state: { surfaces: Array<{ canvases: CanvasItem[] }> } } | undefined;
   return put?.editor_state.surfaces[0].canvases ?? [];
 };
-async function addPhoto(name: string) {
+async function addPhoto(...names: string[]) {
   const input = document.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
-  await userEvent.setup().upload(input, [makePhoto(name)]);
+  await userEvent.setup().upload(input, names.map(n => makePhoto(n)));
 }
 
 const TEXT = { id: 'o-1', type: 'text', text: 'Happy Birthday', x: 50, y: 50, fontSize: 60, fontFamily: 'Inter', color: '#000000' } as unknown as CanvasItem['overlays'][number];
@@ -132,5 +132,70 @@ describe('editor page — a second photo on a card with two print areas', () => 
     expect(card.frames[0]).toMatchObject({ rotation: 90, offset: { x: 12, y: -8 }, scale: 1.4 });
     expect(cards()).toHaveLength(1);
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+// The ordered quantity counts sheets: two sheets of two print areas take four photos.
+describe('editor page — the ordered quantity on a layout with two print areas', () => {
+  beforeEach(() => { backend.editorInit = { order_id: 'TWO-AREAS-1', qty: 2 }; });
+
+  it('takes a photo for every print area of every sheet ordered', async () => {
+    renderEditor();
+    await waitFor(() => expect(document.querySelector('input[type="file"][multiple]')).not.toBeNull());
+    await addPhoto('a.jpg', 'b.jpg', 'c.jpg');
+    await waitFor(() => expect(cards()).toHaveLength(2), { timeout: 5000 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    await addPhoto('d.jpg');
+
+    await waitFor(() => expect(savedCards().map(c => c.frames.map(f => f.fileName))).toEqual([['a.jpg', 'b.jpg'], ['c.jpg', 'd.jpg']]), { timeout: 8000 });
+  });
+
+  it('asks before a photo more than the sheets hold', async () => {
+    renderEditor();
+    await waitFor(() => expect(document.querySelector('input[type="file"][multiple]')).not.toBeNull());
+    await addPhoto('a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg');
+
+    expect(await screen.findByRole('alertdialog', { name: 'More images than ordered' })).toHaveTextContent('4 images');
+  });
+
+  /** Three photos on the two sheets: the last sheet repeats the first photo. Then the page is loaded again. */
+  const reloadWith = async (fill?: () => Promise<void>) => {
+    const { unmount } = renderEditor();
+    await waitFor(() => expect(document.querySelector('input[type="file"][multiple]')).not.toBeNull());
+    await addPhoto('a.jpg', 'b.jpg', 'c.jpg');
+    await waitFor(() => expect(cards()).toHaveLength(2), { timeout: 5000 });
+    await fill?.();
+    await waitFor(() => expect(savedCards().flatMap(c => c.frames.map(f => f.fileId)).filter(Boolean)).toHaveLength(4), { timeout: 8000 });
+    backend.savedEditorState = (backend.callsTo('canvas-state/', 'PUT').pop()!.body as { editor_state: unknown }).editor_state;
+    unmount();
+    renderEditor();
+    await waitFor(() => expect(cards()).toHaveLength(2), { timeout: 5000 });
+  };
+
+  it('counts the photos the same after a reload, and still takes the missing one', async () => {
+    await reloadWith();
+    expect(await screen.findByText('Add Files (3/4)')).toBeInTheDocument();
+
+    await addPhoto('d.jpg');
+
+    await waitFor(() => expect(savedCards().map(c => c.frames.map(f => f.fileName))).toEqual([['a.jpg', 'b.jpg'], ['c.jpg', 'd.jpg']]), { timeout: 8000 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a repeat the customer chose is a photo of the order, after a reload too', async () => {
+    const user = userEvent.setup();
+    await reloadWith(async () => {
+      await user.click(screen.getByRole('button', { name: /Choose which to repeat/ }));
+      const picker = await screen.findByRole('dialog', { name: 'Choose images to repeat' });
+      await user.click(within(picker).getByAltText('a.jpg'));
+      await user.click(within(picker).getAllByRole('button').pop()!);
+      await waitFor(() => expect(savedCards()[1]?.frames[1]).toMatchObject({ fileName: 'a.jpg' }), { timeout: 8000 });
+      await waitFor(() => expect(savedCards()[1].frames[1].autoRepeat).toBeUndefined(), { timeout: 8000 });
+    });
+
+    await waitFor(() => expect(screen.queryByText('Add Files (3/4)')).toBeNull());
+    await addPhoto('d.jpg');
+    expect(await screen.findByRole('alertdialog', { name: 'More images than ordered' })).toHaveTextContent('4 images');
   });
 });

@@ -12,7 +12,7 @@ import { pageCountBounds, resolvePageCount, type BookLayoutLike } from '@/lib/bo
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { reconcilePageCount } from './book-pages';
 import { countCanvasesLosingEdits } from './canvas-merge';
-import { fillFrames, frameWithPhoto, hasOpenArea, isWaitingFrame, locateCard, photosOnCards, planPhotosOnCards } from './card-photos';
+import { fillFrames, frameWithPhoto, hasOpenArea, isWaitingFrame, locateCard, photosOnCards, planPhotosOnCards, samePhotoFrame } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
 import { addToSidesNotice, bookPagesNotice, planAddToSides, sidePhotos } from './surface-allocation';
 import type { RestoredPhotoStatus } from './restored-photos';
@@ -316,7 +316,8 @@ export function useFileIntake({
       const filled = await Promise.all(cards.map(async (card, c) => new Map(await Promise.all(
         [...plan.placed[c]].map(async ([i, file]) => {
           const old = card.frames[i];
-          return [i, frameWithPhoto(old, await buildFrame(layout, file, old.id, old.fitMode || globalFitModeRef.current))] as const;
+          const isCopy = [...plan.placed[c]].some(([j, other]) => j < i && other === file && samePhotoFrame(card.frames[j], old));
+          return [i, frameWithPhoto(old, await buildFrame(layout, file, old.id, old.fitMode || globalFitModeRef.current), isCopy)] as const;
         }),
       ))));
       const fresh = forNewCards.length ? await generateCanvasesForLayout(layout, forNewCards, globalFitModeRef.current, []) : [];
