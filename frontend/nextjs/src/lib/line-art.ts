@@ -1,6 +1,6 @@
-/** The line art a one-ink layout prints in place of a coloured picture
- *  (services/line_art.py), or null to keep the picture: it is already one ink,
- *  or the server could not convert it. */
+/** What a vector layout prints in place of an uploaded picture
+ *  (services/line_art.py), or null to keep the picture: it needs no change, or
+ *  the server could not convert it. */
 export async function fetchLineArt(
   file: File, apiBase: string, getAuthHeaders?: () => Record<string, string>,
 ): Promise<File | null> {

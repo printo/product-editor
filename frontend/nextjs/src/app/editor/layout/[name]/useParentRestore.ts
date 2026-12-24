@@ -8,6 +8,7 @@ import {
   readRestoreOrderId, requestRestore, restoreStatusFor, sendRestoreResult,
   type RestorePhoto, type RestoreResult, type RestoreWindow,
 } from './restore-messages';
+import { photosOnCards } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
 import { RestoredPhotos, type RestoredPhotoStatus } from './restored-photos';
 import type { CanvasItem, SurfaceState } from './types';
@@ -135,9 +136,6 @@ export const RESTORE_NOTICE_TEXT: Record<RestoreNotice, string> = {
   photos_only: 'We brought back your photos from last time. Cropping may look different, and text or stickers were not saved. Please look through them before you continue.',
   layout_changed: 'This product has changed a little since your last order. Your photos may sit differently. Please look at each one before you continue.',
 };
-
-const framesFiles = (canvases: CanvasItem[]): File[] =>
-  canvases.flatMap(c => c.frames.map(f => f.originalFile)).filter((f): f is File => !!f);
 
 /** Restoring a design from the copy the embedding company keeps.
  *
@@ -275,7 +273,7 @@ export function useParentRestore({
       // cards, which is exactly what must not happen to a restored design
       // (cards still waiting for their photo are not in this list, and a
       // rebuild from it drops them).
-      setFiles(markFilesOnCards(framesFiles(activeFilled)));
+      setFiles(markFilesOnCards(photosOnCards(activeFilled)));
     }
     setStatus([...byId.keys()].map(id => [id, null]));
 

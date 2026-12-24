@@ -15,6 +15,10 @@ export interface FrameState {
    *  have a photo" instead of letting it print blank. */
   fileName?: string;
   fileSize?: number;
+  /** The editor repeated a photo here to fill the last card; nobody added it
+   *  for this area. Saved with the design, so a reload does not count it as a
+   *  photo. A repeat the customer chose never carries it. */
+  autoRepeat?: boolean;
   offset: { x: number; y: number };
   scale: number;
   rotation: number; // 0, 90, 180, 270
@@ -67,10 +71,10 @@ export interface ImageOverlay {
   templateEdited?: boolean;
   src: string;
   originalFile?: File;
-  /** On a one-ink layout: the picture this one is not showing, the customer's
-   *  own or its line art. Held in memory only, so it is gone after a reload. */
+  /** On a vector layout: the picture this one is not showing, the customer's
+   *  own or the one made for the print. Held in memory only, so it is gone after a reload. */
   altFile?: File;
-  /** `originalFile` is the line art. */
+  /** `originalFile` is the one made for the print. */
   isLineArt?: boolean;
   /** UUID for IndexedDB blob recovery (only set for `source === 'local'`). */
   fileId?: string;

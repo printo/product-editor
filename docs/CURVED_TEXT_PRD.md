@@ -189,7 +189,7 @@ Why Indian scripts wait: letters join and reorder (in कि the vowel sign is d
 
 | Place | What is built | Reuses |
 |---|---|---|
-| **Vector PDF** (`vector_print.py`) | A new `_arc_text` beside `_text` (`:270-297`): same glyph loop, but each glyph's transform comes from the rule. Black only, as today. The cheapest of the four. | `_Font` (`:240-268`), `printable_text`, the outline pen **[read]** |
+| **Vector PDF** (`vector_print.py`) | A new `_arc_text` beside `_text` (`:270-297`): same glyph loop, but each glyph's transform comes from the rule. Black only at the time (the customer's colours since 2026-12-24). The cheapest of the four. | `_Font` (`:240-268`), `printable_text`, the outline pen **[read]** |
 | **Raster print** (`overlay_renderer.py`) | A new `_draw_arc_text`: each cluster drawn to a small strip and placed with the existing turn-and-paste helper, including the see-through handling. | `_composite_rotated` (`:520`), the font loader, `_cap` **[read]** |
 | **Live editor** (`FabricEditor.tsx`) | A new branch beside the text branch (`:1311-1318`, which builds a `Textbox`): **one Fabric object per ring**, a `FabricText` subclass that places each letter itself (6.2). Scaling and rotation locked and handles hidden (C2). | The font stack, the in-place update, the hold rules |
 | **Thumbnail** (`fabric-renderer.ts`) | The same subclass, in the text branch at `:502-508`, sizes multiplied by the thumbnail multiplier. | as above |

@@ -463,13 +463,15 @@ export default function LayoutEditorPage() {
   });
 
   // The photo count the "X of Y photos" banner, repeat picker and pre-submit
-  // notice measure against: the order quantity, or for a calendar its own
+  // notice measure against: the order quantity × the print areas on one piece
+  // (the qty counts pieces; server twin: photo_quota), or for a calendar its own
   // pages × photo windows (the session's qty counts calendars bought), or for a
   // one-design product that design's print areas (the qty is copies of it).
-  let photoQty: number | null = orderQty;
+  const areasPerPiece = layout?.frames?.length || 1;
+  let photoQty: number | null = orderQty === null ? null : orderQty * areasPerPiece;
   if (isCalendarProduct) photoQty = layout?.calendarPhotoSlots ?? null;
   else if (layout?.vectorOutput) photoQty = null;
-  else if (layout?.singleDesign) photoQty = layout.frames?.length || 1;
+  else if (layout?.singleDesign) photoQty = areasPerPiece;
 
   // useFileIntake comes after useCardActions; an empty side's card asks it for a photo.
   const requestReplacePhotoRef = useRef<((canvasIdx: number, frameIdx: number, surfaceKey?: string | null) => void) | null>(null);
@@ -855,12 +857,6 @@ export default function LayoutEditorPage() {
             restoredPhotoStatus={restoredPhotoStatus} retryRestoredPhotos={retryRestoredPhotos} openingCard={openingCard}
             calendar={calendarCardsConfig}
           />
-
-          {layout?.vectorOutput && canvases.length > 0 && (
-            <p className="text-center text-xs text-slate-500">
-              Shown here in black. It prints in the ink colour you choose on the product page. White stays blank.
-            </p>
-          )}
 
           {calendarCovers.back && (
             <CalendarCoverCard

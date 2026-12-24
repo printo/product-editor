@@ -220,12 +220,11 @@ export async function renderCanvas(
     ? seeThroughPrintBoxPx(sheetRaw, { width: canvasW, height: canvasH }, frames, canvasW / multiplier)
     : null;
 
-  // A vector design's card shows only what its PDF prints: the items, never the
-  // background or paper colour, outlines, labels or product picture (on the
-  // card every colour turns black, so these would too).
+  // A vector design's card shows what its PDF prints, the items in their own
+  // colours, on the product picture: never the background or paper colour,
+  // which the PDF does not carry, nor outlines or labels.
   const printOnly = thumbnail && Boolean(usedLayout.vectorOutput);
   const paperColor = printOnly ? '#ffffff' : canvasItem.paperColor || '#ffffff';
-  const drawMask = includeMask && !printOnly;
 
   // Create an off-screen Fabric canvas
   const canvasEl = document.createElement('canvas');
@@ -265,7 +264,7 @@ export async function renderCanvas(
       fabricCanvas.add(maskImg);
     } catch { /* ignore failed mask */ }
   };
-  if (seeThrough && frameMaskUrl && drawMask && !isExport) await addMask(frameMaskUrl);
+  if (seeThrough && frameMaskUrl && includeMask && !isExport) await addMask(frameMaskUrl);
 
   // Pre-compute frame rects once — reused by the image loop, paper mask, outline loop, and label loop
   const pxPerMm = (canvasW / multiplier) / (usedLayout.canvas?.widthMm || 1);
@@ -567,8 +566,8 @@ export async function renderCanvas(
   // On a see-through layout the frame picture is already underneath; it is
   // drawn again here only on a Bleed area print, with the bleed area cut out
   // of it, so whatever the print file leaves out is hidden.
-  if (artworkMaskUrl && (drawMask || isExport)) await addMask(artworkMaskUrl);
-  if (frameMaskUrl && drawMask && !isExport) {
+  if (artworkMaskUrl && (includeMask || isExport)) await addMask(artworkMaskUrl);
+  if (frameMaskUrl && includeMask && !isExport) {
     if (!seeThrough) await addMask(frameMaskUrl);
     else if (seeThroughBox) await addMask(frameMaskUrl, seeThroughBox);
   }

@@ -212,6 +212,25 @@ describe('editor page — a copy of each photo on our server', () => {
     }
   });
 
+  it('photos that come back from their copies are counted without the automatic repeat', async () => {
+    mockStoreEmpty = true;
+    backend.editorInit = { order_id: ORDER_ID, qty: 2 };
+    backend.layout = { ...backend.layout, frames: [{ id: 'top', x: 0, y: 0, width: 1, height: 0.5 }, { id: 'bottom', x: 0, y: 0.5, width: 1, height: 0.5 }] };
+    const frameOf = (id: number, fileId: string, extra = {}) => ({ id, originalFile: null, fileId, fileName: `${fileId}.jpg`, fileSize: 9, offset: { x: 0, y: 0 }, scale: 1, rotation: 0, fitMode: 'cover', ...extra });
+    const cardOf = (id: number, frames: object[]) => ({ id, frames, overlays: [], bgColor: '#ffffff', paperColor: '#ffffff', dataUrl: null });
+    backend.savedEditorState = {
+      layoutName: LAYOUT_NAME, activeSurfaceKey: 'default', template: null,
+      surfaces: [{ key: 'default', globalFitMode: 'cover', canvases: [
+        cardOf(0, [frameOf(0, 'f-1'), frameOf(1, 'f-2')]),
+        cardOf(1, [frameOf(0, 'f-3'), frameOf(1, 'f-1', { autoRepeat: true })]),
+      ] }],
+      photoCopies: Object.fromEntries([1, 2, 3].map(n => [`f-${n}`, { uploadId: upload(n), width: 3000, height: 2000 }])),
+    };
+    renderEditor();
+
+    expect(await screen.findByText('Add Files (3/4)', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
   it('a photo the device lost comes back from its copy, and the submit sends the copy without uploading', async () => {
     mockStoreEmpty = true;
     backend.savedEditorState = {

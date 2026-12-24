@@ -63,6 +63,12 @@ export function useRenderCanvas(layout: any, getFileUrl: (file: File) => string)
   return renderCanvas;
 }
 
+/** A card's frames, those past the end of the photo list marked: they hold an
+ *  earlier photo again, only to fill the card. `start` is the card's first
+ *  place in the list. */
+const markRepeats = (frames: FrameState[], start: number, photoCount: number): FrameState[] =>
+  frames.map(f => ({ ...f, autoRepeat: start + f.id >= photoCount || undefined }));
+
 /** Builds the cards from the photos (orientation, smart crop, reusing each
  *  photo's previous edits), and re-renders them when the customer flips
  *  Fit/Cover or Blur Effect for the whole design. */
@@ -212,7 +218,7 @@ export function useCanvasGeneration({
       const seed = carry ? null : seedCard(templateRef?.current ?? null, layoutDef.key || activeSurfaceKey, surfaceGeometry(layoutDef));
       const item: CanvasItem = {
         id: i,
-        frames: canvasFrames,
+        frames: markRepeats(canvasFrames, i * frameCount, surfaceFiles.length),
         overlays: carry?.overlays || seed?.overlays || [],
         bgColor: carry?.bgColor || seed?.bgColor || '#ffffff',
         paperColor: carry?.paperColor || seed?.paperColor || '#ffffff',
@@ -230,7 +236,7 @@ export function useCanvasGeneration({
   }, [renderCanvas, buildFrame, canvasesRef, templateRef, activeSurfaceKey]);
 
   const generateCanvases = useCallback(async () => {
-    if (!layout || files.length === 0 || isProcessing) return;
+    if (!layout || files.length === 0) return;
     setIsProcessing(true);
     setError(null);
 
@@ -331,7 +337,7 @@ export function useCanvasGeneration({
             const seed = carry ? null : seedCard(templateRef?.current ?? null, activeSurfaceKey, surfaceGeometry(layout));
             const item: CanvasItem = {
               id: batchIdx,
-              frames: canvasFrames,
+              frames: markRepeats(canvasFrames, batchIdx * frameCount, files.length),
               overlays: carry?.overlays || seed?.overlays || [],
               bgColor: carry?.bgColor || seed?.bgColor || '#ffffff',
               paperColor: carry?.paperColor || seed?.paperColor || '#ffffff',
@@ -365,19 +371,30 @@ export function useCanvasGeneration({
       setIsProcessing(false);
       setRenderProgress(null);
     }
-    // isProcessing is read as a re-entry GUARD, not a trigger — including it
-    // in deps would cause generateCanvases to re-create on every flip,
-    // re-firing the (layout, files, generateCanvases) effect below in a
-    // tight loop. globalFitMode similarly excluded — passed through into
-    // renderCanvas, which captures the latest value via its own closure.
+    // globalFitMode is excluded — passed through into renderCanvas, which
+    // captures the latest value via its own closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, files, renderCanvas]);
 
+  // Set when the photos changed while the cards were still being built (a
+  // second pick finished its checks): built once that ends, or the new photos
+  // would be in the list and on no card.
+  const missedBuildRef = useRef(false);
   useEffect(() => {
+    missedBuildRef.current = false;
     if (skipNextGenerateRef.current) { skipNextGenerateRef.current = false; return; }
     if (filesAreOnCards(files)) return;
-    if (layout && files.length > 0) generateCanvases();
+    if (isProcessing) missedBuildRef.current = true;
+    else generateCanvases();
+    // isProcessing is read as a re-entry GUARD, not a trigger: as a dependency
+    // every build would start the next.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, files, generateCanvases, skipNextGenerateRef]);
+  useEffect(() => {
+    if (isProcessing || !missedBuildRef.current) return;
+    missedBuildRef.current = false;
+    generateCanvases();
+  }, [isProcessing, generateCanvases]);
 
   useEffect(() => {
     if (surfaceStates.length === 0) return;

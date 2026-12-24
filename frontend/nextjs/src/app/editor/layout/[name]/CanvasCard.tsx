@@ -289,7 +289,7 @@ export function SurfaceCard({
                   </span>
                   <span className="text-[11px] font-bold uppercase tracking-wide">Add photo</span>
                 </div>
-              ) : surfaceCanvas.dataUrl ? <img src={surfaceCanvas.dataUrl} style={vector ? ONE_INK : undefined} className="absolute inset-0 w-full h-full object-fill" alt={surface.label} /> : <div className="absolute inset-0 flex items-center justify-center text-slate-300"><Layout className="w-10 h-10 opacity-20" /></div>}
+              ) : surfaceCanvas.dataUrl ? <img src={surfaceCanvas.dataUrl} className="absolute inset-0 w-full h-full object-fill" alt={surface.label} /> : <div className="absolute inset-0 flex items-center justify-center text-slate-300"><Layout className="w-10 h-10 opacity-20" /></div>}
               {!repositionMode && !isEmpty && <EditHint />}
             </div>
 
@@ -346,25 +346,6 @@ export function SurfaceCard({
         </div>
       </div>
     );
-}
-
-/** A vector design prints in one ink: its card shows every colour but white as black. */
-const ONE_INK = { filter: 'url(#pe-one-ink)' };
-
-/** Black unless red, green and blue are all near full (`black_ink` in vector_print.py). */
-export function OneInkFilter() {
-  return (
-    <svg width="0" height="0" className="absolute" aria-hidden>
-      <filter id="pe-one-ink" colorInterpolationFilters="sRGB">
-        <feComponentTransfer>
-          <feFuncR type="linear" slope="255" intercept="-249" />
-          <feFuncG type="linear" slope="255" intercept="-249" />
-          <feFuncB type="linear" slope="255" intercept="-249" />
-        </feComponentTransfer>
-        <feColorMatrix type="matrix" values="1 1 1 0 -2  1 1 1 0 -2  1 1 1 0 -2  0 0 0 1 0" />
-      </filter>
-    </svg>
-  );
 }
 
 /** The heading over a card: the caller's own, else "Image N", or for a vector design (no photo) "Your design". */
@@ -534,7 +515,7 @@ export function CanvasCard({
         >
           {photoZone ? (
             <>
-              {canvas.dataUrl && <LazyImg src={canvas.dataUrl} style={vector ? ONE_INK : undefined} className="absolute inset-0 w-full h-full object-fill" alt={`Image ${idx + 1}`} />}
+              {canvas.dataUrl && <LazyImg src={canvas.dataUrl} className="absolute inset-0 w-full h-full object-fill" alt={`Image ${idx + 1}`} />}
               <div
                 className={clsx(
                   'absolute group/photo transition-shadow',
@@ -553,7 +534,7 @@ export function CanvasCard({
             </>
           ) : (
             <div className="absolute inset-0 group/photo">
-              {canvas.dataUrl && <LazyImg src={canvas.dataUrl} style={vector ? ONE_INK : undefined} className="absolute inset-0 w-full h-full object-fill" alt={`Image ${idx + 1}`} />}
+              {canvas.dataUrl && <LazyImg src={canvas.dataUrl} className="absolute inset-0 w-full h-full object-fill" alt={`Image ${idx + 1}`} />}
               {untouched ? (
                 <span className="absolute inset-0 z-[5] flex items-center justify-center p-3">
                   <span className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-md">

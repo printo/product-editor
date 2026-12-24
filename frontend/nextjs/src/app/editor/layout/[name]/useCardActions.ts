@@ -320,7 +320,14 @@ export function useCardActions({
           ...files.slice(0, idx * frameCount),
           ...files.slice((idx + 1) * frameCount),
         ];
-        setCanvases(prev => prev.filter((_, i) => i !== idx));
+        // A photo of the removed card that the last card repeated goes from there
+        // too. Left on it, that card would look like another page to the rebuild
+        // (planCanvasReuse) and lose its text and colours.
+        const left = new Set(nextFiles);
+        setCanvases(prev => withoutCard(prev, idx).map(c => (
+          c.frames.every(f => !f.originalFile || left.has(f.originalFile)) ? c
+            : { ...c, frames: c.frames.filter(f => !f.originalFile || left.has(f.originalFile)) }
+        )));
         setFiles(nextFiles);
       } else {
         // The photo list does not describe the cards: a card is waiting for
