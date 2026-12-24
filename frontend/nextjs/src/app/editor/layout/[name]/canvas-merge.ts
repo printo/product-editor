@@ -14,11 +14,15 @@
  *   - canvas-level state (overlays, colours) is carried only when EVERY
  *     frame of the new canvas was claimed from the SAME source canvas and
  *     that source contributed all of its photo-bearing frames — i.e. the
- *     canvas provably represents the same page the customer edited;
+ *     canvas provably represents the same page the customer edited; or when
+ *     the card stays in its place, keeps every photo of its own, and new
+ *     photos only take empty print areas or automatic repeats (one photo
+ *     shown in every print area until there are more);
  *   - the cached thumbnail (dataUrl) is additionally reused only when every
  *     frame sits in its original slot, since any slot shuffle makes the
  *     cached pixels stale.
  */
+import { isWaitingFrame } from './card-photos';
 import type { CanvasItem, FrameState, Overlay } from './types';
 import { customerDecoration, type SavedTemplate } from './layout-template';
 
@@ -46,6 +50,10 @@ interface ClaimEntry {
   frame: FrameState;
   canvasIdx: number;
   frameIdx: number;
+  /** The same photo already sits in an earlier print area or card. */
+  isRepeat: boolean;
+  /** The new canvas that claimed this frame. */
+  claimedBy?: number;
 }
 
 /**
@@ -59,40 +67,38 @@ export function planCanvasReuse(
 ): ReusePlan {
   // Queue of claimable frames per file key, in stable (canvas, frame) order.
   const claimable = new Map<string, ClaimEntry[]>();
-  const photoFrameCount: number[] = existing.map(() => 0);
+  const entriesOf: ClaimEntry[][] = existing.map(() => []);
   existing.forEach((canvas, canvasIdx) => {
     (canvas.frames || []).forEach((frame, frameIdx) => {
       if (!frame?.originalFile) return;
-      photoFrameCount[canvasIdx]++;
       const key = fileKey(frame.originalFile);
       const queue = claimable.get(key);
-      if (queue) queue.push({ frame, canvasIdx, frameIdx });
-      else claimable.set(key, [{ frame, canvasIdx, frameIdx }]);
+      const entry: ClaimEntry = { frame, canvasIdx, frameIdx, isRepeat: !!queue };
+      entriesOf[canvasIdx].push(entry);
+      if (queue) queue.push(entry);
+      else claimable.set(key, [entry]);
     });
   });
 
   const frames: (FrameState | null)[][] = [];
   const claims: (ClaimEntry | null)[][] = [];
-  // contributed[srcIdx] = Map<newCanvasIdx, count>
-  const contributed: Map<number, number>[] = existing.map(() => new Map());
 
   slots.forEach((canvasSlots, newIdx) => {
     const rowFrames: (FrameState | null)[] = [];
     const rowClaims: (ClaimEntry | null)[] = [];
-    canvasSlots.forEach(file => {
+    canvasSlots.forEach((file, slot) => {
       if (!file) {
         rowFrames.push(null);
         rowClaims.push(null);
         return;
       }
-      const queue = claimable.get(fileKey(file));
-      const entry = queue?.shift() ?? null;
+      const queue = claimable.get(fileKey(file)) ?? [];
+      // Of several copies of one photo, a slot takes the one already in it.
+      const inPlace = queue.findIndex(e => e.canvasIdx === newIdx && e.frameIdx === slot);
+      const entry = queue.splice(Math.max(0, inPlace), 1)[0] ?? null;
       rowFrames.push(entry ? entry.frame : null);
       rowClaims.push(entry);
-      if (entry) {
-        const m = contributed[entry.canvasIdx];
-        m.set(newIdx, (m.get(newIdx) || 0) + 1);
-      }
+      if (entry) entry.claimedBy = newIdx;
     });
     frames.push(rowFrames);
     claims.push(rowClaims);
@@ -109,16 +115,20 @@ export function planCanvasReuse(
     if (hits.length === 0 && here && here.frames.length > 0 && here.frames.every(f => !f.originalFile && !f.fileId && !f.fileName)) {
       return { overlays: here.overlays || [], bgColor: here.bgColor || '#ffffff', paperColor: here.paperColor || '#ffffff', dataUrl: null };
     }
-    if (hits.length !== filledSlots) return null;          // some slot is new
     const sources = new Set(hits.map(h => h.canvasIdx));
     if (sources.size !== 1) return null;                    // mixed pages
     const srcIdx = hits[0].canvasIdx;
+    const src = existing[srcIdx];
     // The source page must have given ALL its photos to this new canvas —
     // otherwise its overlays/colours belong to photos that went elsewhere.
-    if ((contributed[srcIdx].get(newIdx) || 0) !== photoFrameCount[srcIdx]) return null;
-    const src = existing[srcIdx];
+    const movedWhole = hits.length === filledSlots && entriesOf[srcIdx].every(e => e.claimedBy === newIdx);
+    // A card that took new photos: only a repeat of another photo here may have
+    // given way, and a print area waiting for a lost photo is not an empty one.
+    const tookPhotos = srcIdx === newIdx && !src.frames.some(isWaitingFrame)
+      && entriesOf[srcIdx].every(e => e.claimedBy === newIdx || e.isRepeat);
+    if (!movedWhole && !tookPhotos) return null;
     const slotOrderUnchanged =
-      srcIdx === newIdx && rowClaims.every((c, p) => !c || c.frameIdx === p);
+      movedWhole && srcIdx === newIdx && rowClaims.every((c, p) => !c || c.frameIdx === p);
     return {
       overlays: src.overlays || [],
       bgColor: src.bgColor || '#ffffff',

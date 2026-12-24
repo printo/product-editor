@@ -295,6 +295,13 @@ describe('useCardActions — swap and drag', () => {
     expect(result.current.canvases[0].dataUrl).toBe('data:x.jpg');
   });
 
+  it('photos dropped on a side are matched against that side’s own cards, never the open side’s', async () => {
+    const sides = [side('front', [photo('f.jpg')]), side('back', [photo('b.jpg')])];
+    const { result } = setup({ surfaceStates: sides, activeSurfaceKey: 'front', files: sides[0].files, canvases: sides[0].canvases });
+    await act(async () => { await result.current.handleDrop(dragEvent({}, [photo('x.jpg')]), 0, 'back'); });
+    expect((generateCanvasesForLayout.mock.lastCall as unknown[])[3]).toBe(sides[1].canvases);
+  });
+
   it('swapping two sides of the same shape moves their cards whole and redraws both', async () => {
     const [f, b] = [photo('f.jpg'), photo('b.jpg')];
     const text = { id: 'o-1', type: 'text', text: 'Front words' } as never;
