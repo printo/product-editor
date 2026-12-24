@@ -119,6 +119,10 @@ def test_entry_names_are_safe_in_any_zip():
     assert safe_entry_name('') == 'photo' and safe_entry_name(None) == 'photo' and safe_entry_name(' . ') == 'photo'
     assert safe_entry_name('பிறந்தநாள்.jpg') == 'பிறந்தநாள்.jpg'
     assert len(safe_entry_name('x' * 400 + '.jpeg')) == 125
+    for letter in ('ப', '😀'):  # three and four bytes: cut by bytes, never through a letter
+        long_name = safe_entry_name(letter * 200 + '.jpeg')
+        assert long_name.strip(letter) == '.jpeg' and len(long_name.encode()) <= 185
+    assert safe_entry_name('broken\ud83d.jpg') == 'broken.jpg'
     assert zip_entry_name(7, 'a.jpg') == '007_a.jpg' and zip_entry_name(1234, 'a.jpg') == '1234_a.jpg'
     assert '/' not in zip_entry_name(1, '../x.jpg')
 
