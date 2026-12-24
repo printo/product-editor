@@ -139,6 +139,46 @@ export async function fillFrames(
   return frames;
 }
 
+/** Whether a card shows a print area with no photo in it, beside a photo or
+ *  one still waited for: the page's photo list has no entry for that area, so
+ *  photos added are put on the cards (`planPhotosOnCards`), not in the list. */
+export function hasOpenArea(cards: ReadonlyArray<CanvasItem>): boolean {
+  const frames = cards.flatMap(c => c.frames);
+  return frames.some(f => !f.originalFile) && frames.some(f => f.originalFile || isWaitingFrame(f));
+}
+
+/**
+ * Where photos added to the page go while the list does not describe the
+ * cards: into print areas with no photo, then in place of a repeat (a photo
+ * already in an earlier area of its card); `rest` is left for new cards.
+ * A card none of whose photos are on this device is filled (Kannan,
+ * 2026-12-24); one that has a photo here goes on waiting for the others, and
+ * so does an area whose photo is on its way (`isArriving`).
+ * `placed[card]` holds the photo for each print area filled.
+ */
+export function planPhotosOnCards(
+  cards: ReadonlyArray<CanvasItem>,
+  photos: ReadonlyArray<File>,
+  isArriving: (frame: FrameState) => boolean,
+): { placed: Map<number, File>[]; rest: File[] } {
+  const rest = [...photos];
+  const placed = cards.map(() => new Map<number, File>());
+  cards.forEach((card, c) => {
+    const hasPhotoHere = card.frames.some(f => f.originalFile);
+    card.frames.forEach((f, i) => {
+      if (f.originalFile || placed[c].has(i) || !rest.length) return;
+      if (isWaitingFrame(f) && (hasPhotoHere || isArriving(f))) return;
+      const file = rest.shift()!;
+      for (const same of framesToFill(card, i)) placed[c].set(same, file);
+    });
+  });
+  cards.forEach((card, c) => card.frames.forEach((f, i) => {
+    const isRepeat = !!f.originalFile && card.frames.findIndex(x => x.originalFile === f.originalFile) < i;
+    if (isRepeat && rest.length) placed[c].set(i, rest.shift()!);
+  }));
+  return { placed, rest };
+}
+
 /** The cards without the one at `idx`. The others are the very objects they
  *  were (a card's `id` is not read once the cards are built). */
 export function withoutCard(cards: ReadonlyArray<CanvasItem>, idx: number): CanvasItem[] {

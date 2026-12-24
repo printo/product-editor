@@ -507,6 +507,7 @@ export default function LayoutEditorPage() {
     intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache, generateCanvasesForLayout, skipNextGenerateRef,
     expandPdfPages, serverHeicConvert, setHeicConverting, setIsProcessing, setError, setColorWarning, setUploadWarning,
     setUnsupportedWarning, templateRef: activeTemplateRef, activeSurfaceKeyRef, buildFrame, renderCanvas, globalFitModeRef, setRenderProgress,
+    restoredPhotoStatus,
   });
   useEffect(() => {
     requestReplacePhotoRef.current = requestReplacePhoto;

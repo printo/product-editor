@@ -9,7 +9,7 @@
  */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FakeBackend, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
+import { FakeBackend, LAYOUT_4X6, LAYOUT_NAME, makePhoto, renderEditor, setEditorUrl } from './editor-page-harness';
 
 jest.setTimeout(30000);
 
@@ -266,6 +266,103 @@ describe('editor page — the other things a customer does to a design with a wa
 
     await waitFor(() => expect(savedCards()).toEqual([['new.jpg', 0]]), { timeout: 8000 });
     expect(badges()).toHaveLength(0);
+  });
+
+  const addPhotos = async (...names: string[]) => {
+    const add = document.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+    await userEvent.setup().upload(add, names.map(makePhoto));
+  };
+  /** Two print areas a card; `null` is an area with no photo. */
+  const twoAreas = (cardsPhotos: Array<Array<[string, string] | null>>, kept: string[]) => {
+    backend.layout = { ...LAYOUT_4X6, frames: [{ id: 'top', x: 0, y: 0, width: 1, height: 0.5 }, { id: 'bottom', x: 0, y: 0.5, width: 1, height: 0.5 }] };
+    mockKept = new Map(cardsPhotos.flat().flatMap(ph => (ph && kept.includes(ph[0]) ? [[ph[0], makePhoto(ph[1])] as const] : [])));
+    backend.savedEditorState = design(cardsPhotos.map((photos, c) => ({
+      ...card(c, '', '', [text(`o-${c}`)]),
+      frames: photos.map((ph, i) => (ph ? { ...frame(...ph), id: i, scale: 1.3 } : { ...frame('', ''), id: i, fileId: undefined, fileName: undefined, fileSize: undefined })),
+    })));
+  };
+  const savedAreas = () => (puts().pop()?.surfaces[0].canvases ?? []).map(c => [...c.frames.map(f => f.fileName ?? null), c.overlays.length]);
+
+  it('Add Photos fills the waiting card, keeps its text, and leaves the other cards alone', async () => {
+    middleMissing();
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await addPhotos('new.jpg');
+
+    await waitFor(() => expect(savedCards()).toEqual([['a.jpg', 0], ['new.jpg', 1], ['c.jpg', 1]]), { timeout: 8000 });
+    expect(badges()).toHaveLength(0);
+  });
+
+  it('Add Photos with more photos than waiting cards starts new cards for the rest', async () => {
+    middleMissing();
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await addPhotos('new.jpg', 'extra.jpg');
+
+    await waitFor(() => expect(savedCards()).toEqual([['a.jpg', 0], ['new.jpg', 1], ['c.jpg', 1], ['extra.jpg', 0]]), { timeout: 8000 });
+  });
+
+  it('a card that has one of its photos goes on waiting for the other: Add Photos starts a new card', async () => {
+    twoAreas([[['f-1', 'a.jpg'], ['f-2', 'lost.jpg']]], ['f-1']);
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await addPhotos('new.jpg');
+
+    await waitFor(() => expect(savedAreas()).toEqual([['a.jpg', 'lost.jpg', 1], ['new.jpg', 'new.jpg', 0]]), { timeout: 8000 });
+    expect(badges()).toHaveLength(1);
+  });
+
+  it('a one-design product has no second card: the photo is not added and the page says why', async () => {
+    twoAreas([[['f-1', 'a.jpg'], ['f-2', 'lost.jpg']]], ['f-1']);
+    backend.layout = { ...backend.layout, singleDesign: true };
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await addPhotos('new.jpg');
+
+    expect(await screen.findByText(/1 photo wasn't added/)).toBeInTheDocument();
+    expect(cards()).toHaveLength(1);
+    expect(badges()).toHaveLength(1);
+  });
+
+  it('a photo in the second print area stays there; the new one takes the empty first', async () => {
+    twoAreas([[null, ['f-1', 'a.jpg']]], ['f-1']);
+    renderEditor();
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    await screen.findByText(/Add Files \(1/);
+
+    await addPhotos('new.jpg');
+
+    await waitFor(() => expect(savedAreas()).toEqual([['new.jpg', 'a.jpg', 1]]), { timeout: 8000 });
+    expect(puts().pop()!.surfaces[0].canvases[0].frames[1]).toMatchObject({ scale: 1.3 });
+  });
+
+  it('counts a photo still waited for: a full order takes no extra photo', async () => {
+    backend.editorInit = { order_id: ORDER_ID, qty: 2 };
+    twoAreas([[['f-1', 'a.jpg'], ['f-2', 'lost.jpg']]], ['f-1']);
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await addPhotos('new.jpg');
+
+    expect(await screen.findByText(/1 photo wasn't added/)).toBeInTheDocument();
+    expect(cards()).toHaveLength(1);
+  });
+
+  it('an automatic repeat does not count as a photo: the last photo of the order takes its place', async () => {
+    backend.editorInit = { order_id: ORDER_ID, qty: 4 };
+    twoAreas([[['f-1', 'l1.jpg'], ['f-2', 'l2.jpg']]], []);
+    renderEditor();
+    await waitFor(() => expect(badges()).toHaveLength(1));
+
+    await addPhotos('n.jpg', 'm.jpg', 'o.jpg');
+    await waitFor(() => expect(savedAreas()).toEqual([['n.jpg', 'm.jpg', 1], ['o.jpg', 'o.jpg', 0]]), { timeout: 8000 });
+    await addPhotos('p.jpg');
+
+    await waitFor(() => expect(savedAreas()).toEqual([['n.jpg', 'm.jpg', 1], ['o.jpg', 'p.jpg', 0]]), { timeout: 8000 });
   });
 
   it('a front and back product: the pick fills its own side, text kept, and the other side goes on waiting', async () => {

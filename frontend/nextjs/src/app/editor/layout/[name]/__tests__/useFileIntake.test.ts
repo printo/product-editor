@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useFileIntake } from '../useFileIntake';
 import { reconcilePageCount } from '../book-pages';
 import { duplicateFingerprint } from '@/lib/submit-guards';
-import { filesAreOnCards } from '../files-on-cards';
+import { filesAreOnCards, markFilesOnCards } from '../files-on-cards';
 import type { BookLayoutLike } from '@/lib/book-layout';
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import type { CanvasItem, FitMode, FrameState, SurfaceState } from '../types';
@@ -54,7 +54,7 @@ const BOOK = {
 
 type Init = {
   files?: File[]; canvases?: CanvasItem[]; surfaceStates?: SurfaceState[]; activeSurfaceKey?: string; orderQty?: number | null;
-  isCalendarProduct?: boolean; book?: boolean; layout?: unknown; qtyUnder?: { uploaded: number; needed: number } | null;
+  photoStatus?: ReadonlyMap<string, 'arriving' | 'failed'>; isCalendarProduct?: boolean; book?: boolean; layout?: unknown; qtyUnder?: { uploaded: number; needed: number } | null;
 };
 
 /** The page's state around the hook, held the way the page holds it. */
@@ -98,6 +98,7 @@ function setup(init: Init = {}) {
       orderQty: init.orderQty ?? null, qtyUnder, setQtyUnder, intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache,
       generateCanvasesForLayout, skipNextGenerateRef, expandPdfPages, serverHeicConvert: undefined, setHeicConverting, setIsProcessing,
       setError, setColorWarning, setUploadWarning, setUnsupportedWarning, buildFrame, renderCanvas, globalFitModeRef, setRenderProgress,
+      restoredPhotoStatus: init.photoStatus,
     });
     intake.replacePhotoInputRef.current = replaceInput;
     return {
@@ -134,6 +135,17 @@ describe('useFileIntake — Add Photos', () => {
     await run(() => result.current.handleFileChange(pick(photo('a.jpg'))));
     expect(revoke).toHaveBeenCalledWith('blob:old');
     expect(result.current.createdObjectURLs.current.size).toBe(0);
+    revoke.mockRestore();
+  });
+
+  it('keeps the address of a picture on top of a card, which stays on the card', async () => {
+    const [a] = [photo('a.jpg')];
+    const cards = [{ ...cardsOf([a])[0], overlays: [{ id: 'o', type: 'image', source: 'local', src: 'blob:on-top' } as never] }];
+    const { result } = setup({ files: [a], canvases: cards });
+    result.current.createdObjectURLs.current.add('blob:on-top');
+    const revoke = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    await run(() => result.current.handleFileChange(pick(photo('b.jpg'))));
+    expect(revoke.mock.calls).toEqual([['blob:old']]);
     revoke.mockRestore();
   });
 
@@ -178,6 +190,63 @@ describe('useFileIntake — Add Photos', () => {
     expect(result.current.sidesNotice).toBeNull();
     expect(result.current.pendingOverFiles).toBeNull();
     expect(result.current.isProcessing).toBe(false);
+  });
+});
+
+describe('useFileIntake — a photo of the design arrives while others are added', () => {
+  const [ph, late] = [photo('a.jpg'), photo('late.jpg')];
+  /** a, one card that lost its photo (with a text), and one whose photo is still coming. */
+  const threeCards = (): CanvasItem[] => {
+    const cards = cardsOf([ph, photo('lost.jpg'), late]);
+    return cards.map((c, i) => (i === 0 ? c : {
+      ...c, overlays: i === 1 ? [{ id: 'o', type: 'text', text: 'Hi' } as never] : [], frames: c.frames.map(f => ({ ...f, originalFile: null })),
+    }));
+  };
+  const coming = new Map([['id-late.jpg', 'arriving' as const]]);
+  type Page = ReturnType<typeof setup>['result'];
+  /** What the restore does when a photo comes back: the card first, then the list read from the cards. */
+  const arrive = (result: Page) => {
+    const now = result.current.canvases.map(c => ({ ...c, frames: c.frames.map(f => (f.fileId === 'id-late.jpg' ? { ...f, originalFile: late } : f)) }));
+    result.current.setCanvases(now);
+    result.current.setFiles(markFilesOnCards(now.flatMap(c => c.frames.flatMap(f => f.originalFile ?? []))));
+  };
+  /** Adds n.jpg, and has the late photo arrive while the add is held at `mock`. */
+  const arriveDuring = async (result: Page, mock: jest.Mock, value: unknown) => {
+    let release = () => {};
+    mock.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(value); }));
+    let adding: Promise<void> | undefined;
+    await run(() => { adding = result.current.handleFileChange(pick(photo('n.jpg'))); });
+    await waitFor(() => expect(mock).toHaveBeenCalled());
+    await run(() => arrive(result));
+    await run(() => { release(); return adding; });
+  };
+  const onCards = (result: Page) => result.current.canvases.map(c => c.frames?.[0].originalFile?.name ?? null);
+
+  it('while the new photo is drawn: the list has both', async () => {
+    const { result } = setup({ files: [ph], canvases: threeCards(), photoStatus: coming });
+    await arriveDuring(result, renderCanvas, 'data:redrawn');
+    expect(onCards(result)).toEqual(['a.jpg', 'n.jpg', 'late.jpg']);
+    expect(names(result.current.files)).toEqual(['a.jpg', 'n.jpg', 'late.jpg']);
+    expect(filesAreOnCards(result.current.files)).toBe(true);
+  });
+
+  it('while the pick is checked: nothing that came is dropped', async () => {
+    const { isImageComplete } = jest.requireMock('@/lib/image-utils') as { isImageComplete: jest.Mock };
+    const { result } = setup({ files: [ph], canvases: [threeCards()[0], threeCards()[2]], photoStatus: coming });
+    await arriveDuring(result, isImageComplete, true);
+    expect(names(result.current.files)).toEqual(['a.jpg', 'late.jpg', 'n.jpg']);
+    expect(result.current.pendingRepick).toBeNull();
+  });
+
+  it('while "Keep first N" is on screen: the photo, the waiting card and its text stay, within the order', async () => {
+    const { result } = setup({ files: [ph], canvases: threeCards(), photoStatus: coming, orderQty: 3 });
+    await run(() => result.current.handleFileChange(pick(photo('n1.jpg'), photo('n2.jpg'), photo('n3.jpg'))));
+    expect(result.current.pendingOverFiles).toHaveLength(4);
+    await run(() => arrive(result));
+    await run(() => result.current.handleOverConfirm(true));
+    expect(onCards(result)).toEqual(['a.jpg', 'n1.jpg', 'late.jpg']);
+    expect(result.current.canvases[1].overlays).toHaveLength(1);
+    expect(names(result.current.files)).toEqual(['a.jpg', 'n1.jpg', 'late.jpg']);
   });
 });
 
