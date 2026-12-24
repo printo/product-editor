@@ -92,6 +92,8 @@ function existingToInitial(layout: ExistingLayoutJson): Partial<CalendarLayoutDr
   };
 }
 
+const SAVED_TOAST_MS = 1500;
+
 export default function CalendarLayoutEditorPage() {
   const router = useRouter();
   const params = useParams<{ name: string }>();
@@ -221,11 +223,11 @@ export default function CalendarLayoutEditorPage() {
     if (isNew) {
       router.replace(`/editor/layouts/calendar/${encodeURIComponent(name)}`);
     } else {
-      // Show success toast and redirect back to layouts list after 1.5s
+      // Show the success toast, then go back to the layouts list. The save ends
+      // only then, so the form stays locked and no edit is made just to be lost.
       setSaveSuccess(true);
-      setTimeout(() => {
-        router.push('/editor/layouts');
-      }, 1500);
+      await new Promise((resolve) => setTimeout(resolve, SAVED_TOAST_MS));
+      router.push('/editor/layouts');
     }
     return saved.layout;
   }
@@ -276,7 +278,7 @@ export default function CalendarLayoutEditorPage() {
         tagOptions={tagOptions}
         tagOptionsError={tagOptionsError}
         onSave={handleSave}
-        onCancel={() => router.push('/editor/layouts')}
+        onCancel={(lost) => (lost ? router.replace('/editor/layouts') : router.push('/editor/layouts'))}
       />
     </>
   );
