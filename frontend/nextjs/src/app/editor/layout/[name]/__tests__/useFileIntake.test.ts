@@ -111,7 +111,10 @@ function setup(init: Init = {}) {
 }
 const run = async (fn: () => unknown) => { await act(async () => { await fn(); }); };
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  generateCanvasesForLayout.mockImplementation(async (_l: unknown, files: File[]) => files.map((f, i) => ({ id: i, dataUrl: `data:${f.name}` }) as CanvasItem));
+});
 
 describe('useFileIntake — Add Photos', () => {
   it('appends: a second pick adds to the photos already there, never replaces them', async () => {
@@ -247,6 +250,91 @@ describe('useFileIntake — a photo of the design arrives while others are added
     expect(onCards(result)).toEqual(['a.jpg', 'n1.jpg', 'late.jpg']);
     expect(result.current.canvases[1].overlays).toHaveLength(1);
     expect(names(result.current.files)).toEqual(['a.jpg', 'n1.jpg', 'late.jpg']);
+  });
+
+  /** A pick of `name` whose check does not end until `release` is called. */
+  const heldPick = async (result: Page, name: string) => {
+    const { isImageComplete } = jest.requireMock('@/lib/image-utils') as { isImageComplete: jest.Mock };
+    let settle: (complete: boolean) => void = () => {};
+    isImageComplete.mockImplementationOnce(() => new Promise(resolve => { settle = resolve; }));
+    let adding: Promise<void> | undefined;
+    await run(() => { adding = result.current.handleFileChange(pick(photo(name))); });
+    return (complete = true) => run(() => { settle(complete); return adding; });
+  };
+
+  it('and a second pick is made while the first is still checked: both picks stay', async () => {
+    const { result } = setup({ files: [ph], canvases: [threeCards()[0], threeCards()[2]], photoStatus: coming });
+    const release = await heldPick(result, 'n.jpg');
+    await run(() => arrive(result));
+    await run(() => result.current.handleFileChange(pick(photo('m.jpg'))));
+    await release();
+    expect(names(result.current.files)).toEqual(['a.jpg', 'late.jpg', 'm.jpg', 'n.jpg']);
+  });
+
+  it('and the first pick stops at the incomplete-photo prompt after the second was made: Keep adds it', async () => {
+    const { result } = setup({ files: [ph], canvases: [threeCards()[0], threeCards()[2]], photoStatus: coming });
+    const release = await heldPick(result, 'n.jpg');
+    await run(() => arrive(result));
+    await run(() => result.current.handleFileChange(pick(photo('m.jpg'))));
+    await release(false);
+    await run(() => result.current.handleTruncatedDecision('keep'));
+    expect(names(result.current.files)).toEqual(['a.jpg', 'late.jpg', 'm.jpg', 'n.jpg']);
+  });
+
+  // The photo had failed to load, so its area was free to fill; the customer
+  // tapped "try again" while the pick was checked, and it came after all.
+  const failed = new Map([['id-late.jpg', 'failed' as const]]);
+  const arriveIntoFilledArea = async (result: Page) => {
+    generateCanvasesForLayout.mockImplementation(async (_l: unknown, files: File[]) => cardsOf(files));
+    let release = () => {};
+    renderCanvas.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve('data:redrawn'); }));
+    let adding: Promise<void> | undefined;
+    await run(() => { adding = result.current.handleFileChange(pick(photo('n1.jpg'), photo('n2.jpg'))); });
+    await waitFor(() => expect(renderCanvas).toHaveBeenCalled());
+    await run(() => arrive(result));
+    await run(() => { release(); return adding; });
+  };
+
+  it('in the very area a new photo was going to: the new photo gets a card of its own', async () => {
+    const { result } = setup({ files: [ph], canvases: threeCards(), photoStatus: failed });
+    await arriveIntoFilledArea(result);
+    expect(onCards(result)).toEqual(['a.jpg', 'n1.jpg', 'late.jpg', 'n2.jpg']);
+    expect(names(result.current.files)).toEqual(['a.jpg', 'n1.jpg', 'late.jpg', 'n2.jpg']);
+    expect(result.current.sidesNotice).toBeNull();
+    expect(result.current.isProcessing).toBe(false);
+  });
+
+  it('after "try again" was tapped while the pick was checked: its area is kept for it, and both photos stay', async () => {
+    const init: Init = { files: [ph], canvases: [threeCards()[0], threeCards()[2]], photoStatus: failed };
+    const { result, rerender } = setup(init);
+    generateCanvasesForLayout.mockImplementation(async (_l: unknown, files: File[]) => cardsOf(files));
+    const release = await heldPick(result, 'n.jpg');
+    init.photoStatus = coming;
+    rerender();
+    await release();
+    await run(() => arrive(result));
+    expect(onCards(result)).toEqual(['a.jpg', 'late.jpg', 'n.jpg']);
+  });
+
+  it('and the order has no room for one more: the page says a photo was not added', async () => {
+    const { result } = setup({ files: [ph], canvases: threeCards(), photoStatus: failed, orderQty: 3 });
+    await arriveIntoFilledArea(result);
+    expect(onCards(result)).toEqual(['a.jpg', 'n1.jpg', 'late.jpg']);
+    expect(result.current.sidesNotice).toMatch(/^1 photo wasn't added/);
+  });
+
+  it('a second pick took the free area while the first was still drawn: the first gets a card of its own', async () => {
+    const { result } = setup({ files: [ph], canvases: threeCards(), photoStatus: coming });
+    generateCanvasesForLayout.mockImplementation(async (_l: unknown, files: File[]) => cardsOf(files));
+    let release = () => {};
+    renderCanvas.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve('data:redrawn'); }));
+    let adding: Promise<void> | undefined;
+    await run(() => { adding = result.current.handleFileChange(pick(photo('n.jpg'))); });
+    await waitFor(() => expect(renderCanvas).toHaveBeenCalled());
+    await run(() => result.current.handleFileChange(pick(photo('m.jpg'))));
+    await run(() => { release(); return adding; });
+    expect(onCards(result)).toEqual(['a.jpg', 'm.jpg', null, 'n.jpg']);
+    expect(names(result.current.files)).toEqual(['a.jpg', 'm.jpg', 'n.jpg']);
   });
 });
 

@@ -99,14 +99,14 @@ export function useFileIntake({
   const [overRoom, setOverRoom] = useState<number | null>(null);
   // Re-pick confirm (Phase 3): held selection + how many edited pages would
   // lose their work if it replaced the current photos.
-  const [pendingRepick, setPendingRepick] = useState<{ files: File[]; losingCount: number } | null>(null);
+  const [pendingRepick, setPendingRepick] = useState<{ files: File[]; base: File[] | null; losingCount: number } | null>(null);
   const repickConfirmedRef = useRef(false);
   // Per-frame photo replace (Phase 3): which slot the hidden input feeds.
   const [pendingReplace, setPendingReplace] = useState<{ canvasIdx: number; frameIdx: number; surfaceKey: string | null } | null>(null);
   const replacePhotoInputRef = useRef<HTMLInputElement | null>(null);
   // Files flagged as truncated/incomplete by the client-side completeness check,
   // held pending the customer's Keep-anyway / Remove decision (see handleFileChange).
-  const [pendingTruncated, setPendingTruncated] = useState<{ all: File[]; bad: File[] } | null>(null);
+  const [pendingTruncated, setPendingTruncated] = useState<{ all: File[]; bad: File[]; base: File[] | null } | null>(null);
   const [showAutoFillPicker, setShowAutoFillPicker] = useState(false);
   // What Add Photos did on a product of separate sides, when some photos were
   // left out. Its own notice and its own timer: the upload warning's 5 s
@@ -123,17 +123,20 @@ export function useFileIntake({
   const [pickerSelected, setPickerSelected] = useState<Set<number>>(new Set());
   const filesRef = useRef(files);
   useEffect(() => { filesRef.current = files; }, [files]);
-  // The page's photos the pick in hand was added to; null when the pick is
-  // the whole list (an earlier order's photos placed again).
-  const pickBaseRef = useRef<File[] | null>(null);
+  // A photo that had failed may be on its way again by the time a pick is placed.
+  const photoStatusRef = useRef(restoredPhotoStatus);
+  useEffect(() => { photoStatusRef.current = restoredPhotoStatus; }, [restoredPhotoStatus]);
+  // The page's photos the pick held in pendingOverFiles was added to. Every
+  // pick carries its own `base`: a second one can start while the first is
+  // still checked. Null when the pick is the whole list (an earlier order's
+  // photos placed again).
+  const overBaseRef = useRef<File[] | null>(null);
   // The checks and prompts take time, and a photo of the design may arrive
   // meanwhile: the new photos go after the page's photos as they are now.
-  const onLatestPhotos = (allFiles: File[]) => {
-    const base = pickBaseRef.current;
-    if (!base) return allFiles;
+  const onLatestPhotos = (allFiles: File[], base: File[] | null) => {
+    if (!base) return { all: allFiles, base };
     const now = withoutGaps(filesRef.current);
-    pickBaseRef.current = now;
-    return [...now, ...allFiles.slice(base.length)];
+    return { all: [...now, ...allFiles.slice(base.length)], base: now };
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -170,8 +173,8 @@ export function useFileIntake({
     // A slot with no photo in it is left out (photo-list-gaps.ts): it used to
     // throw while the picked photos were checked, and the pick was lost.
     if (hasGap(files)) reportPhotoListGap('add photos', files);
-    pickBaseRef.current = withoutGaps(filesRef.current);
-    const allFiles = sideCount(surfaceStates) > 1 ? newlyPicked : [...pickBaseRef.current, ...newlyPicked];
+    const base = withoutGaps(filesRef.current);
+    const allFiles = sideCount(surfaceStates) > 1 ? newlyPicked : [...base, ...newlyPicked];
 
     // Catch truncated / incomplete photos up-front. A file cut off during
     // transfer (common with phone & WhatsApp images) still decodes leniently in
@@ -183,11 +186,11 @@ export function useFileIntake({
     const completeness = await Promise.all(newlyPicked.map(f => isImageComplete(f)));
     const truncated = newlyPicked.filter((_, i) => !completeness[i]);
     if (truncated.length > 0) {
-      setPendingTruncated({ all: allFiles, bad: truncated });
+      setPendingTruncated({ all: allFiles, bad: truncated, base });
       return; // wait for the decision, which re-enters via processSelectedFiles()
     }
 
-    await processSelectedFiles(allFiles);
+    await processSelectedFiles(allFiles, base);
   };
 
   // Process a vetted set of selected files: reset previews, run CMYK + quantity
@@ -198,7 +201,7 @@ export function useFileIntake({
   // it must be applied and used SYNCHRONOUSLY within this call (not via a
   // separate setBookPageCount + re-render) or this run would still see the
   // pre-extend page count.
-  const processSelectedFiles = async (allFiles: File[], extendToPageCount?: number) => {
+  const processSelectedFiles = async (allFiles: File[], base: File[] | null, extendToPageCount?: number) => {
     if (sideCount(surfaceStates) > 1 && normalizedLayoutState) {
       if (isBookProduct) await addToBookPages(allFiles, extendToPageCount);
       else await addToOpenSides(allFiles);
@@ -225,7 +228,7 @@ export function useFileIntake({
         `${cmykFiles.length === 1 ? `"${cmykFiles[0].name}"` : `${cmykFiles.length} files`} use CMYK colour (ISOCoated). Colours may shift — convert to sRGB for accurate on-screen preview.`
       );
     }
-    allFiles = onLatestPhotos(allFiles);
+    ({ all: allFiles, base } = onLatestPhotos(allFiles, base));
     // ── Calendar capacity (one photo per printed page) ─────────────────────
     // The product renders calendarPageCount pages (12, or 1 for a poster);
     // photos beyond pages×frames can never print. Truncate up front and say
@@ -257,6 +260,7 @@ export function useFileIntake({
       setQtyUnder({ uploaded: qtyVerdict.uploaded, needed: qtyVerdict.needed });
     } else if (qtyVerdict.status === 'over') {
       setOverRoom(null);
+      overBaseRef.current = base;
       setPendingOverFiles(allFiles);
       return; // held for the Keep-first-N / Choose-again decision
     }
@@ -268,11 +272,11 @@ export function useFileIntake({
     // photos entirely, ask before discarding that work.
     const losing = countCanvasesLosingEdits(canvasesRef.current, allFiles, templateRef?.current ?? null, activeSurfaceKey);
     if (losing > 0 && !repickConfirmedRef.current) {
-      setPendingRepick({ files: allFiles, losingCount: losing });
+      setPendingRepick({ files: allFiles, base, losingCount: losing });
       return;
     }
     repickConfirmedRef.current = false;
-    await commitPhotos(allFiles);
+    await commitPhotos(allFiles, base);
   };
 
   // The page's photos with the new ones after them. Normally the list, from
@@ -280,24 +284,23 @@ export function useFileIntake({
   // entry for (a photo not on this device, or an area left empty) a rebuild
   // from it would drop or move what is on the cards, so the new photos are put
   // on the cards themselves.
-  const commitPhotos = async (allFiles: File[]) => {
-    const held = pickBaseRef.current;
-    if (held && hasOpenArea(canvasesRef.current)) {
-      await addPhotosToCards(allFiles.slice(held.length), held.length);
+  const commitPhotos = async (allFiles: File[], base: File[] | null) => {
+    if (base && hasOpenArea(canvasesRef.current)) {
+      await addPhotosToCards(allFiles.slice(base.length));
     } else {
       setFiles(allFiles);
     }
   };
 
-  const addPhotosToCards = async (added: File[], heldCount: number) => {
+  const addPhotosToCards = async (added: File[]): Promise<void> => {
     const cards = canvasesRef.current;
-    const isArriving = (f: FrameState) => !!f.fileId && restoredPhotoStatus?.get(f.fileId) === 'arriving';
+    const isArriving = (f: FrameState) => !!f.fileId && photoStatusRef.current?.get(f.fileId) === 'arriving';
     const plan = planPhotosOnCards(cards, added, isArriving);
     // A photo still waited for has its place in the order and in the design.
     const waitingFrames = cards.flatMap((c, i) => c.frames.filter((f, j) => isWaitingFrame(f) && !plan.placed[i].has(j)));
     const waiting = waitingFrames.length;
     const used = added.length - plan.rest.length;
-    const orderRoom = orderQty === null ? Infinity : orderQty - heldCount - used - waiting;
+    const orderRoom = orderQty === null ? Infinity : orderQty - withoutGaps(filesRef.current).length - used - waiting;
     let maxCards = Infinity;
     if (layout?.singleDesign) maxCards = 1;
     else if (isCalendarProduct) maxCards = layout?.calendarPageCount ?? 12;
@@ -338,6 +341,14 @@ export function useFileIntake({
         }));
         // Again if a photo came meanwhile: its card's picture lacks it.
       } while (photosOnCards(put(canvasesRef.current)).length !== photosOnCards(drawn).length);
+      // An area may have been filled by something else during the wait (its own
+      // photo came after a retry, or an earlier pick took it). Nothing is
+      // written yet, so place the whole pick again on the cards as they are now.
+      const landed = new Set(put(canvasesRef.current).flatMap(c => c.frames));
+      if (filled.some(areas => [...areas.values()].some(f => !landed.has(f)))) {
+        await addPhotosToCards(added);
+        return;
+      }
       // The list as it is now (a photo may have come while the cards were
       // drawn) with the new photos, in card order. An automatic repeat is not
       // a photo of its own: each photo is listed as often as it was added.
@@ -680,11 +691,11 @@ export function useFileIntake({
   // confirm with the guard ref set so we don't re-prompt.
   const handleRepickConfirm = (proceed: boolean) => {
     if (!pendingRepick) return;
-    const { files: held } = pendingRepick;
+    const { files: held, base } = pendingRepick;
     setPendingRepick(null);
     if (proceed) {
       repickConfirmedRef.current = true;
-      void processSelectedFiles(held);
+      void processSelectedFiles(held, base);
     }
   };
 
@@ -703,8 +714,7 @@ export function useFileIntake({
     setQtyUnder(null);
     setShowAutoFillPicker(false);
     setPickerSelected(new Set());
-    pickBaseRef.current = files;
-    void commitPhotos(filled);
+    void commitPhotos(filled, files);
   };
 
   // ── Qty: over-upload — hard cap, keep-first-N or discard ──────────────────
@@ -723,7 +733,8 @@ export function useFileIntake({
     }
     if (!pendingOverFiles || orderQty === null) return;
     if (keepFirst) {
-      void commitPhotos(onLatestPhotos(pendingOverFiles).slice(0, orderQty));
+      const { all, base } = onLatestPhotos(pendingOverFiles, overBaseRef.current);
+      void commitPhotos(all.slice(0, orderQty), base);
     } else {
       // "Choose again" promises to let the customer pick exactly the ones
       // they want, but discarding the pick and closing the modal alone left
@@ -740,7 +751,7 @@ export function useFileIntake({
   // ── Incomplete/truncated images — customer chose Keep-anyway or Remove ─────
   const handleTruncatedDecision = (decision: 'keep' | 'remove') => {
     if (!pendingTruncated) return;
-    const { all, bad } = pendingTruncated;
+    const { all, bad, base } = pendingTruncated;
     setPendingTruncated(null);
     const chosen = decision === 'keep' ? all : all.filter(f => !bad.includes(f));
     if (chosen.length === 0) {
@@ -749,7 +760,7 @@ export function useFileIntake({
       );
       return;
     }
-    void processSelectedFiles(chosen);
+    void processSelectedFiles(chosen, base);
   };
 
   // ── Book overflow (D3) — customer chose Extend or Keep-as-is ───────────────
@@ -758,7 +769,7 @@ export function useFileIntake({
     const { files: held, suggestedCount } = pendingBookOverflow;
     setPendingBookOverflow(null);
     bookOverflowDecidedRef.current = true;
-    void processSelectedFiles(held, decision === 'extend' ? suggestedCount : undefined);
+    void processSelectedFiles(held, null, decision === 'extend' ? suggestedCount : undefined);
   };
 
   return {
@@ -767,9 +778,6 @@ export function useFileIntake({
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
     handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, placePhotoOnCard,
-    processSelectedFiles: (all: File[]) => {
-      pickBaseRef.current = null;
-      return processSelectedFiles(all);
-    },
+    processSelectedFiles: (all: File[]) => processSelectedFiles(all, null),
   };
 }
