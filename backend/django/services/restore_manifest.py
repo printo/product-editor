@@ -36,6 +36,9 @@ MAX_EDITOR_STATE_BYTES = 5 * 1024 * 1024
 MAX_FILES = 2000
 
 _FILE_ID_RE = re.compile(r'^[A-Za-z0-9_.:\-]{1,100}$')
+# A disk refuses a name over 255 bytes. This leaves room for the extension (12
+# characters, up to 48 bytes) and the short prefix callers put in front.
+_MAX_STEM_BYTES = 180
 _UNSAFE_NAME_RE = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|]+')
 
 KIND_FRAME = 'frame'
@@ -117,15 +120,17 @@ def referenced_uploads(canvases: list | None) -> list[tuple[str, str]]:
 
 
 def safe_entry_name(original_name: str | None) -> str:
-    """A file name that is safe inside a ZIP on any system, keeping what the
-    customer called the photo."""
+    """A file name that is safe on disk and inside a ZIP on any system, keeping
+    what the customer called the photo."""
     name = unicodedata.normalize('NFC', str(original_name or ''))
     name = os.path.basename(name.replace('\\', '/'))
     name = _UNSAFE_NAME_RE.sub('_', name).strip(' .')
     if not name:
         return 'photo'
     stem, ext = os.path.splitext(name)
-    return f'{stem[:120]}{ext[:12]}'
+    # Counted in bytes too: an Indian-script letter takes three.
+    stem = stem[:120].encode('utf-8', 'ignore')[:_MAX_STEM_BYTES].decode('utf-8', 'ignore')
+    return f'{stem}{ext[:12]}'
 
 
 def zip_entry_name(position: int, original_name: str | None) -> str:

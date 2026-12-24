@@ -17,7 +17,7 @@ from services.print_sheet import any_transparent_background
 from services.order_qty import (
     calendar_qty_summary, count_placed_photos, count_print_areas, is_single_design, qty_summary, qty_violation, single_design_violation,
 )
-from services.restore_manifest import normalise_restore_payload
+from services.restore_manifest import normalise_restore_payload, safe_entry_name
 from services.arc_text import refuse_rings
 from services.vector_print import check_overlays, inks_something, is_vector_layout
 from ..permissions import IsAuthenticatedWithAPIKey, CanGenerateLayouts
@@ -260,7 +260,8 @@ class GenerateLayoutView(APIView):
             storage = get_storage()
             upload_paths = []
             for f in files:
-                fname = get_random_string(8) + "_" + f.name
+                original_name = safe_entry_name(f.name)
+                fname = get_random_string(8) + "_" + original_name
                 # Per-order directory so erasure can find these by path.
                 # Optional layout_name organizes uploads: uploads/{layout_name}/{order_id}/{filename}
                 path = storage.save_upload(fname, f.file, order_id=order_id or '', layout_name=layout_name or '')
@@ -269,7 +270,7 @@ class GenerateLayoutView(APIView):
                     UploadedFile.objects.create(
                         api_key=api_key,
                         file_path=path,
-                        original_filename=f.name,
+                        original_filename=original_name,
                         file_size_bytes=f.size,
                         file_type='image',
                         # Record the owning order so DPDP erasure can find this
