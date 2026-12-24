@@ -7,7 +7,7 @@ import { getCanvasSpec, getFrames, type NormalizedLayout } from '@/lib/layout-ut
 import { getImageMetadata } from '@/lib/image-utils';
 import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
 import { checkOrderQty } from '@/lib/submit-guards';
-import { filesMatchCards, isWaitingFrame, photosOnCards, withCardsSwapped, withoutCard } from './card-photos';
+import { filesMatchCards, isWaitingFrame, photosOnCards, withCardsSwapped, withoutCards, strayRepeats } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
 import { emptyCard, isEmptyFrame } from './blank-design';
 import { calculateSmartCropOffsets } from './fabric-renderer';
@@ -32,7 +32,7 @@ export function useCardActions({
   normalizedLayoutState, activeCanvasIdx, setActiveCanvasIdx, setEditingCanvas, renderCanvas, generateCanvasesForLayout,
   repositionMode, swapSource, setSwapSource, deleteConfirm, setDeleteConfirm, orderQty, setQtyUnder, setNotice,
   dragOverIdx, setDragOverIdx, isProcessing, heicConverting, setHeicConverting, expandPdfPages, serverHeicConvert,
-  setUnsupportedWarning, beforeOpenEditor, onEmptySide, onPhotoForCard, surfaceStatesRef, activeSurfaceKeyRef, templateRef,
+  setUnsupportedWarning, beforeOpenEditor, onEmptySide, onPhotoForCard, onStrayRepeats, surfaceStatesRef, activeSurfaceKeyRef, templateRef,
 }: {
   layout: any;
   files: File[];
@@ -74,6 +74,9 @@ export function useCardActions({
   /** Puts one photo into one card (useFileIntake's placePhotoOnCard, which
    *  is made after this hook). */
   onPhotoForCard?: (canvasIdx: number, frameIdx: number, file: File) => Promise<void>;
+  /** Cards were removed and some of those left repeat a photo that went with
+   *  them (useFileIntake's refillStrayRepeats). */
+  onStrayRepeats?: (cards: CanvasItem[]) => Promise<void>;
   /** The sides and the open side as they are NOW, not as of this render: a
    *  swap waits for cards to be drawn, and a photo that arrives meanwhile
    *  (a restore still loading) must not be written over. */
@@ -294,6 +297,44 @@ export function useCardActions({
     setDeleteConfirm({ idx, surfaceKey });
   };
 
+  /** Takes the cards at `gone` out of a one-sided design with ONLY their own
+   *  photos, so the others keep theirs and their edits. */
+  const removeCards = (gone: ReadonlySet<number>) => {
+    // Card positions, so the whole frame-count block of files goes with each.
+    const frameCount = layout?.frames?.length || 1;
+    let nextFiles: File[];
+    if (filesMatchCards(files, canvases, frameCount)) {
+      nextFiles = files.filter((_, i) => !gone.has(Math.floor(i / frameCount)));
+      // A photo of a removed card that the last card repeated goes from there
+      // too. Left on it, that card would look like another page to the rebuild
+      // (planCanvasReuse) and lose its text and colours.
+      const left = new Set(nextFiles);
+      setCanvases(prev => withoutCards(prev, gone).map(c => (
+        c.frames.every(f => !f.originalFile || left.has(f.originalFile)) ? c
+          : { ...c, frames: c.frames.filter(f => !f.originalFile || left.has(f.originalFile)) }
+      )));
+      setFiles(nextFiles);
+    } else {
+      // The photo list does not describe the cards (card-photos.ts), so its
+      // positions are not the cards'. Take the cards themselves away and write
+      // the list back from the ones left, marked as already on the cards so
+      // nothing rebuilds them. The cards are updated from the latest state, so
+      // a thumbnail put on in the same moment is kept.
+      const left = withoutCards(canvases, gone);
+      const strays = left.map(c => strayRepeats(c, left));
+      nextFiles = photosOnCards(left.map((c, i) => ({ ...c, frames: c.frames.filter((_, j) => !strays[i].includes(j)) })));
+      setCanvases(prev => withoutCards(prev, gone));
+      setFiles(markFilesOnCards(nextFiles));
+      if (strays.some(s => s.length)) void onStrayRepeats?.(left);
+    }
+    // Removing can drop the placed count back under the order quantity —
+    // re-run the same check processSelectedFiles does so the shortfall
+    // banner reappears/updates instead of only ever reflecting upload-time.
+    const qtyVerdict = checkOrderQty(nextFiles.length, orderQty, sideCount(surfaceStates));
+    // A one-design product goes back to its empty card, not to a shortfall.
+    setQtyUnder(qtyVerdict.status === 'under' && !layout?.singleDesign ? { uploaded: qtyVerdict.uploaded, needed: qtyVerdict.needed } : null);
+  };
+
   const confirmDelete = () => {
     if (!deleteConfirm) return;
     const { idx, surfaceKey } = deleteConfirm;
@@ -309,44 +350,7 @@ export function useCardActions({
         }
       }
     } else {
-      // Delete removes ONLY this canvas's photo(s) (Phase 3). idx is a
-      // CANVAS index — splice the whole frame-count block of files AND the
-      // canvas itself, so every later canvas stays aligned with its photos
-      // and the identity merge preserves their edits.
-      const frameCount = layout?.frames?.length || 1;
-      let nextFiles: File[];
-      if (filesMatchCards(files, canvases, frameCount)) {
-        nextFiles = [
-          ...files.slice(0, idx * frameCount),
-          ...files.slice((idx + 1) * frameCount),
-        ];
-        // A photo of the removed card that the last card repeated goes from there
-        // too. Left on it, that card would look like another page to the rebuild
-        // (planCanvasReuse) and lose its text and colours.
-        const left = new Set(nextFiles);
-        setCanvases(prev => withoutCard(prev, idx).map(c => (
-          c.frames.every(f => !f.originalFile || left.has(f.originalFile)) ? c
-            : { ...c, frames: c.frames.filter(f => !f.originalFile || left.has(f.originalFile)) }
-        )));
-        setFiles(nextFiles);
-      } else {
-        // The photo list does not describe the cards: a card is waiting for
-        // a photo this device does not hold, so the list has no entry for it
-        // and the block at this card's position is another card's photo
-        // (card-photos.ts). Take the card itself away and write the list
-        // back from the cards that are left, marked as already on the cards
-        // so nothing rebuilds them. The cards are updated from the latest
-        // state, so a thumbnail put on in the same moment is kept.
-        nextFiles = photosOnCards(withoutCard(canvases, idx));
-        setCanvases(prev => withoutCard(prev, idx));
-        setFiles(markFilesOnCards(nextFiles));
-      }
-      // Deleting can drop the placed count back under the order quantity —
-      // re-run the same check processSelectedFiles does so the shortfall
-      // banner reappears/updates instead of only ever reflecting upload-time.
-      const qtyVerdict = checkOrderQty(nextFiles.length, orderQty, sideCount(surfaceStates));
-      // A one-design product goes back to its empty card, not to a shortfall.
-      setQtyUnder(qtyVerdict.status === 'under' && !layout?.singleDesign ? { uploaded: qtyVerdict.uploaded, needed: qtyVerdict.needed } : null);
+      removeCards(new Set([idx]));
     }
     setDeleteConfirm(null);
   };
@@ -514,7 +518,7 @@ export function useCardActions({
   };
 
   /**
-   * Swap the photos of two cards. Shared by desktop drag-drop and the
+   * Two cards change places. Shared by desktop drag-drop and the
    * touch-friendly tap-to-swap flow (Phase 3 — HTML5 drag events never fire
    * on touch, so phones had no way to swap at all).
    */
@@ -633,25 +637,11 @@ export function useCardActions({
       }
       commit(toTarget, toSource);
     } else {
-      // Single surface: swap in files array
-      const frameCount = layout?.frames?.length || 1;
-      if (!filesMatchCards(files, canvases, frameCount)) {
-        // The photo list does not describe the cards (card-photos.ts), so
-        // its positions are not the cards': the two cards change places
-        // whole, and the list is written back from them (marked as already on
-        // the cards, so nothing rebuilds them).
-        setCanvases(prev => withCardsSwapped(prev, source.idx, target.idx));
-        setFiles(markFilesOnCards(photosOnCards(withCardsSwapped(canvases, source.idx, target.idx))));
-        return;
-      }
-      const targetFileIdx = target.idx * frameCount;
-      const sourceFileIdx = source.idx * frameCount;
-
-      const nextFiles = [...files];
-      const temp = nextFiles[targetFileIdx];
-      nextFiles[targetFileIdx] = nextFiles[sourceFileIdx];
-      nextFiles[sourceFileIdx] = temp;
-      setFiles(nextFiles);
+      // One side: the two cards change places whole, with every photo, crop,
+      // text and colour on them. The list is written back from the cards and
+      // marked as already on them, so nothing rebuilds them.
+      setCanvases(prev => withCardsSwapped(prev, source.idx, target.idx));
+      setFiles(markFilesOnCards(photosOnCards(withCardsSwapped(canvases, source.idx, target.idx))));
     }
   };
 
@@ -670,7 +660,7 @@ export function useCardActions({
 
   return {
     openEditor, closeEditor, handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur,
-    handlePanStart, handlePanMove, handlePanEnd, handleCardClick, handleQuickDelete, confirmDelete,
+    handlePanStart, handlePanMove, handlePanEnd, handleCardClick, handleQuickDelete, confirmDelete, removeCards,
     handleDrop, handleDragOver, handleDragStart,
   };
 }

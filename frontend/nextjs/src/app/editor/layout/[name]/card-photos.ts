@@ -2,8 +2,8 @@
  * Acting on one card when the page's photo list does not describe the cards.
  *
  * The page keeps a list of photos (`files`) and builds its cards from it, one
- * photo per print area in order. Remove, Swap and a photo dropped on a card
- * change that list at the card's position and let the cards be rebuilt. That
+ * photo per print area in order. Remove and a photo dropped on a card change
+ * that list at the card's position and let the cards be rebuilt. That
  * is only right while the list and the cards agree. They stop agreeing when a
  * saved design comes back and a photo is not on this device: its card is on
  * screen, waiting ("Photo not on this device — tap to add"), and the list has
@@ -12,8 +12,8 @@
  * card made another card disappear (2026-12-05).
  *
  * So: a photo picked for a card is put into that card (`fillFrames`), and
- * while the list and the cards disagree (`filesMatchCards`) Remove and Swap
- * work on the cards themselves. The list is then written back from the cards
+ * while the list and the cards disagree (`filesMatchCards`) Remove works on
+ * the cards themselves, as Swap always does. The list is then written back from the cards
  * (`photosOnCards`) and marked as already on them (files-on-cards.ts). Pure,
  * no React.
  */
@@ -160,6 +160,27 @@ export function hasOpenArea(cards: ReadonlyArray<CanvasItem>): boolean {
   return frames.some(f => !f.originalFile) && frames.some(f => f.originalFile || isWaitingFrame(f));
 }
 
+/** Whether a card before the last one is filled up with an automatic repeat,
+ *  as after a swap with the last card. The list has room for one only at its
+ *  end, so photos added go on the cards then too. */
+export function hasRepeatBeforeLastCard(cards: ReadonlyArray<CanvasItem>): boolean {
+  return cards.slice(0, -1).some(c => c.frames.some(f => f.autoRepeat));
+}
+
+/** The print areas of `card` that automatically repeat a photo no longer in
+ *  the design (its card was removed), when the card has a photo of its own
+ *  here (`ownPhoto`) to show there instead. */
+export function strayRepeats(card: CanvasItem, cards: ReadonlyArray<CanvasItem>): number[] {
+  if (!ownPhoto(card)) return [];
+  const own = cards.flatMap(c => c.frames).filter(f => !f.autoRepeat);
+  return card.frames.flatMap((f, i) => (f.autoRepeat && !own.some(o => samePhotoFrame(o, f)) ? [i] : []));
+}
+
+/** The first photo a card holds itself, not only as an automatic repeat. */
+export function ownPhoto(card: CanvasItem): FrameState | undefined {
+  return card.frames.find(f => f.originalFile && !f.autoRepeat);
+}
+
 /**
  * Where photos added to the page go while the list does not describe the
  * cards: into print areas with no photo, then in place of a repeat (a photo
@@ -195,10 +216,10 @@ export function planPhotosOnCards(
   return { placed, rest };
 }
 
-/** The cards without the one at `idx`. The others are the very objects they
+/** The cards without the ones at `gone`. The others are the very objects they
  *  were (a card's `id` is not read once the cards are built). */
-export function withoutCard(cards: ReadonlyArray<CanvasItem>, idx: number): CanvasItem[] {
-  return cards.filter((_, i) => i !== idx);
+export function withoutCards(cards: ReadonlyArray<CanvasItem>, gone: ReadonlySet<number>): CanvasItem[] {
+  return cards.filter((_, i) => !gone.has(i));
 }
 
 /** The cards with the two at `a` and `b` in each other's place, each whole:
