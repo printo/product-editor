@@ -1,6 +1,6 @@
 import {
   fillFrames, filesMatchCards, frameWithPhoto, framesToFill, hasOpenArea, isWaitingFrame, locateCard, photosOnCards, planPhotosOnCards, samePhotoFrame,
-  withCardsSwapped, withoutCard,
+  withCardsSwapped, withoutCards,
 } from '../card-photos';
 import type { CanvasItem, FrameState } from '../types';
 
@@ -162,7 +162,7 @@ describe('locateCard', () => {
     const list = cards();
     expect(locateCard(list, list[1], 1, list[1].frames[0])).toBe(1);
     expect(locateCard(withCardsSwapped(list, 1, 2), list[1], 1, list[1].frames[0])).toBe(2);
-    expect(locateCard(withoutCard(list, 0), list[1], 1, list[1].frames[0])).toBe(0);
+    expect(locateCard(withoutCards(list, new Set([0])), list[1], 1, list[1].frames[0])).toBe(0);
   });
 
   it('is found by the photo it was asked for when the card object has been replaced (a thumbnail put on)', () => {
@@ -170,7 +170,7 @@ describe('locateCard', () => {
     const asked = list[1];
     const redrawn = list.map(x => ({ ...x, dataUrl: 'data:new' }));
     expect(locateCard(redrawn, asked, 1, asked.frames[0])).toBe(1);
-    expect(locateCard(withoutCard(redrawn, 0), asked, 1, asked.frames[0])).toBe(0);
+    expect(locateCard(withoutCards(redrawn, new Set([0])), asked, 1, asked.frames[0])).toBe(0);
   });
 
   it('picks the nearest of several cards showing the same photo, and -1 when none does', () => {
@@ -227,12 +227,12 @@ describe('planPhotosOnCards', () => {
   });
 });
 
-describe('withoutCard and withCardsSwapped', () => {
+describe('withoutCards and withCardsSwapped', () => {
   const cards = () => [card(0, [frame(0, a)]), card(1, [waiting(0, 'f-2')], { overlays: ['text' as never] }), card(2, [frame(0, c)])];
 
   it('takes one card away; the others are the very objects they were', () => {
     const before = cards();
-    const after = withoutCard(before, 1);
+    const after = withoutCards(before, new Set([1]));
     expect(after).toEqual([before[0], before[2]]);
     expect(after[0]).toBe(before[0]);
     expect(after[1]).toBe(before[2]);

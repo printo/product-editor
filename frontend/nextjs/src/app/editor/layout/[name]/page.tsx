@@ -61,6 +61,7 @@ import { useParentRestore } from './useParentRestore';
 import { useServerPhotoCopies } from './useServerPhotoCopies';
 import { RestoreNotice } from './RestoreNotice';
 import { AutoFillPickerDialog } from './dialogs/AutoFillPickerDialog';
+import { TooManyCardsDialog } from './dialogs/TooManyCardsDialog';
 import { BookOverflowDialog } from './dialogs/BookOverflowDialog';
 import { DeleteConfirmDialog } from './dialogs/DeleteConfirmDialog';
 import { DownloadOptionsDialog } from './dialogs/DownloadOptionsDialog';
@@ -475,10 +476,11 @@ export default function LayoutEditorPage() {
 
   // useFileIntake comes after useCardActions; an empty side's card asks it for a photo.
   const requestReplacePhotoRef = useRef<((canvasIdx: number, frameIdx: number, surfaceKey?: string | null) => void) | null>(null);
+  const refillStrayRepeatsRef = useRef<((cards: CanvasItem[]) => Promise<void>) | null>(null);
   const placePhotoOnCardRef = useRef<((canvasIdx: number, frameIdx: number, file: File) => Promise<void>) | null>(null);
   const {
     openEditor, closeEditor, handleQuickRotate, handleQuickToggleFit, handleQuickToggleBlur,
-    handlePanStart, handlePanMove, handlePanEnd, handleCardClick, handleQuickDelete, confirmDelete,
+    handlePanStart, handlePanMove, handlePanEnd, handleCardClick, handleQuickDelete, confirmDelete, removeCards,
     handleDrop, handleDragOver, handleDragStart,
   } = useCardActions({
     layout, files, setFiles, canvases, setCanvases, surfaceStates, setSurfaceStates, activeSurfaceKey, setActiveSurfaceKey,
@@ -488,6 +490,7 @@ export default function LayoutEditorPage() {
     setUnsupportedWarning, beforeOpenEditor: prepareOriginals, surfaceStatesRef, activeSurfaceKeyRef, templateRef: activeTemplateRef,
     setNotice: (text) => { setUploadWarning(text); setTimeout(() => setUploadWarning(null), 8000); },
     onEmptySide: (key) => requestReplacePhotoRef.current?.(0, 0, key),
+    onStrayRepeats: async (left) => { await refillStrayRepeatsRef.current?.(left); },
     onPhotoForCard: async (canvasIdx, frameIdx, file) => { await placePhotoOnCardRef.current?.(canvasIdx, frameIdx, file); },
   });
 
@@ -496,12 +499,23 @@ export default function LayoutEditorPage() {
     cards: canvases, hasPhotos: files.length > 0, photosComing, template: activeTemplate, surfaceKey: activeSurfaceKey, open: () => { void openEditor(0); },
   });
 
+  // A design that came back (saved, or from an earlier order) can hold more
+  // cards than are ordered now, and the server refuses those. Asked as it opens
+  // and again at the submit; the quantity counts cards.
+  const [tooManyCardsClosed, setTooManyCardsClosed] = useState(false);
+  const photosArriving = [...(restoredPhotoStatus?.values() ?? [])].includes('arriving');
+  const cardsAllowed = layout?.singleDesign ? 1 : layout?.vectorOutput ? null : orderQty;
+  const hasTooManyCards = !!cardsAllowed && canvases.length > cardsAllowed && !isCalendarProduct && !isBookProduct
+    && sideCount(surfaceStates) <= 1 && restoreSettled && !photosComing && !photosArriving && !isProcessing;
+  const showTooManyCards = hasTooManyCards && activeCanvasIdx === null && (!tooManyCardsClosed || showEmbedDisclaimer || showDownloadModal);
+  const closeTooManyCards = useCallback(() => { setTooManyCardsClosed(true); setShowEmbedDisclaimer(false); setShowDownloadModal(false); }, []);
+
   const {
     pendingOverFiles, setPendingOverFiles, overRoom, pendingRepick, setPendingRepick, replacePhotoInputRef,
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
     handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles, sidesNotice, dismissSidesNotice,
-    placePhotoOnCard,
+    placePhotoOnCard, refillStrayRepeats,
   } = useFileIntake({
     layout, files, setFiles, setCanvases, canvasesRef, surfaceStates, setSurfaceStates, surfaceStatesRef, activeSurfaceKey,
     normalizedLayoutState, isCalendarProduct, isBookProduct, bookPageCount, setBookPageCount, bookHiddenPages, setBookHiddenPages,
@@ -514,6 +528,7 @@ export default function LayoutEditorPage() {
   useEffect(() => {
     requestReplacePhotoRef.current = requestReplacePhoto;
     placePhotoOnCardRef.current = placePhotoOnCard;
+    refillStrayRepeatsRef.current = refillStrayRepeats;
   });
 
   // A multi-sided product draws every side's card, so the page has cards while
@@ -557,6 +572,7 @@ export default function LayoutEditorPage() {
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (showTooManyCards) return closeTooManyCards();
       if (showAutoFillPicker) return setShowAutoFillPicker(false);
       if (pendingRepick) return setPendingRepick(null);
       if (deleteConfirm) return setDeleteConfirm(null);
@@ -570,7 +586,7 @@ export default function LayoutEditorPage() {
     };
     document.addEventListener('keydown', onEsc);
     return () => document.removeEventListener('keydown', onEsc);
-  }, [showAutoFillPicker, pendingRepick, deleteConfirm, pendingOverFiles, pendingTruncated, pendingBookOverflow, setPendingBookOverflow, showImpositionModal, setShowImpositionModal, showDownloadModal, showEmbedDisclaimer, showTemplatePicker, setShowAutoFillPicker, setPendingRepick, setPendingOverFiles, setPendingTruncated]);
+  }, [showTooManyCards, closeTooManyCards, showAutoFillPicker, pendingRepick, deleteConfirm, pendingOverFiles, pendingTruncated, pendingBookOverflow, setPendingBookOverflow, showImpositionModal, setShowImpositionModal, showDownloadModal, showEmbedDisclaimer, showTemplatePicker, setShowAutoFillPicker, setPendingRepick, setPendingOverFiles, setPendingTruncated]);
 
   // `files` mirrors only the ACTIVE surface, so on a multi-surface product it
   // under-reports the product-wide total (a 4-photo book read as "2"). Sum the
@@ -683,6 +699,14 @@ export default function LayoutEditorPage() {
           setPickerSelected={setPickerSelected}
           onClose={() => setShowAutoFillPicker(false)}
           onConfirm={handleFillWithPicked}
+        />
+      )}
+
+      {showTooManyCards && cardsAllowed && (
+        <TooManyCardsDialog
+          cards={canvases} allowed={cardsAllowed} oneDesign={Boolean(layout?.singleDesign)} photosPerCard={areasPerPiece}
+          onKeep={kept => removeCards(new Set(canvases.flatMap((_, i) => (kept.has(i) ? [] : [i]))))}
+          onClose={closeTooManyCards}
         />
       )}
 
@@ -881,7 +905,7 @@ export default function LayoutEditorPage() {
           />
 
           {/* Dashboard: combined disclaimer + download options modal */}
-          {showDownloadModal && (
+          {showDownloadModal && !showTooManyCards && (
             <DownloadOptionsDialog
               disclaimerChecked={disclaimerChecked}
               onDisclaimerChange={setDisclaimerChecked}
@@ -900,7 +924,7 @@ export default function LayoutEditorPage() {
           )}
 
           {/* Embed: disclaimer-only modal before Save & Continue */}
-          {showEmbedDisclaimer && (
+          {showEmbedDisclaimer && !showTooManyCards && (
             <EmbedDisclaimerDialog
               disclaimerChecked={disclaimerChecked}
               onDisclaimerChange={setDisclaimerChecked}

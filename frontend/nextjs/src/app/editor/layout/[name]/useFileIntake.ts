@@ -12,7 +12,7 @@ import { pageCountBounds, resolvePageCount, type BookLayoutLike } from '@/lib/bo
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { reconcilePageCount } from './book-pages';
 import { countCanvasesLosingEdits } from './canvas-merge';
-import { fillFrames, frameWithPhoto, hasOpenArea, isWaitingFrame, locateCard, photosOnCards, planPhotosOnCards, samePhotoFrame } from './card-photos';
+import { fillFrames, frameWithPhoto, hasOpenArea, hasRepeatBeforeLastCard, isWaitingFrame, locateCard, ownPhoto, photosOnCards, planPhotosOnCards, samePhotoFrame, strayRepeats } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
 import { addToSidesNotice, bookPagesNotice, planAddToSides, sidePhotos } from './surface-allocation';
 import type { RestoredPhotoStatus } from './restored-photos';
@@ -281,11 +281,12 @@ export function useFileIntake({
 
   // The page's photos with the new ones after them. Normally the list, from
   // which the cards are built. While a card shows a print area the list has no
-  // entry for (a photo not on this device, or an area left empty) a rebuild
-  // from it would drop or move what is on the cards, so the new photos are put
-  // on the cards themselves.
+  // entry for (a photo not on this device, or an area left empty), or a card
+  // filled up with a repeat was swapped away from the end, a rebuild from it
+  // would drop or move what is on the cards, so the new photos are put on the
+  // cards themselves.
   const commitPhotos = async (allFiles: File[], base: File[] | null) => {
-    if (base && hasOpenArea(canvasesRef.current)) {
+    if (base && (hasOpenArea(canvasesRef.current) || hasRepeatBeforeLastCard(canvasesRef.current))) {
       await addPhotosToCards(allFiles.slice(base.length));
     } else {
       setFiles(allFiles);
@@ -687,6 +688,48 @@ export function useFileIntake({
     }
   };
 
+  /** `cards` are the ones left after others were removed: a print area still
+   *  repeating a photo that went with them shows the card's own photo instead.
+   *  Every other photo keeps its place and crop. Behind the progress card, and
+   *  written onto the cards as they are after the wait. */
+  const refillStrayRepeats = async (cards: CanvasItem[]) => {
+    setIsProcessing(true);
+    setError(null);
+    setRenderProgress({ current: 0, total: 1 });
+    try {
+      const fills = await Promise.all(cards.flatMap((card, hint) => {
+        const own = ownPhoto(card);
+        const strays = strayRepeats(card, cards);
+        if (!own?.originalFile || !strays.length) return [];
+        const file = own.originalFile;
+        return [Promise.all(strays.map(async i => {
+          const old = card.frames[i];
+          return [i, frameWithPhoto(old, await buildFrame(layout, file, old.id, old.fitMode || globalFitModeRef.current), true)] as const;
+        })).then(areas => ({ card, hint, own, areas: new Map(areas) }))];
+      }));
+      const put = (list: CanvasItem[], pictures?: Array<string | null>) => fills.reduce((now, { card, hint, own, areas }, n) => {
+        const k = locateCard(now, card, hint, own);
+        return k < 0 ? now : now.map((c, i) => (i !== k ? c : {
+          ...c,
+          frames: c.frames.map((f, j) => (samePhotoFrame(f, card.frames[j] ?? f) && areas.get(j)) || f),
+          dataUrl: pictures ? pictures[n] : null,
+        }));
+      }, list);
+      const drawn = put(canvasesRef.current);
+      const pictures = await Promise.all(fills.map(({ card, hint, own }) => {
+        const at = drawn[locateCard(drawn, card, hint, own)];
+        return at ? renderCanvas(at, { thumbnail: true }) : null;
+      }));
+      setCanvases(prev => put(prev, pictures));
+    } catch (err) {
+      console.error(err);
+      setError('Failed to process images');
+    } finally {
+      setIsProcessing(false);
+      setRenderProgress(null);
+    }
+  };
+
   // Re-pick confirm (Phase 3 — ask before discarding edits). Mirrors the
   // pendingOverFiles pattern: hold the selection, show a modal, re-enter on
   // confirm with the guard ref set so we don't re-prompt.
@@ -778,7 +821,7 @@ export function useFileIntake({
     sidesNotice, dismissSidesNotice: () => showSidesNotice(null),
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
-    handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, placePhotoOnCard,
+    handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, placePhotoOnCard, refillStrayRepeats,
     processSelectedFiles: (all: File[]) => processSelectedFiles(all, null),
   };
 }
