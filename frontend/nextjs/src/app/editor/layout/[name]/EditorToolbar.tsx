@@ -3,7 +3,7 @@
 import { transparentBackground } from '@/lib/print-sheet';
 import { useEffect, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
 import { clsx } from 'clsx';
-import { ArrowLeft, Check, Download, Droplets, LayoutTemplate as TemplateIcon, Loader2, Plus, SendHorizonal } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Download, Droplets, LayoutTemplate as TemplateIcon, Loader2, Plus, SendHorizonal } from 'lucide-react';
 import { useHeader } from '@/context/HeaderContext';
 import { dashboardHref } from '@/lib/dashboard-filter';
 import { formatLayoutDisplayName } from './editor-utils';
@@ -92,6 +92,8 @@ export function EditorToolbar({
   globalBlurFill, setGlobalBlurFill, blurFillUserToggledRef, isProcessing, isDownloading, setDisclaimerChecked,
   setShowEmbedDisclaimer, setShowDownloadModal,
 }: Props) {
+  // A design that came back with more than is ordered now: no tick for it.
+  const isOverQty = totalUploadedCount > qtyNeeded;
   return (
     <>
       {/* Wrapper keeps the sentinel from becoming a real space-y sibling of the
@@ -206,11 +208,11 @@ export function EditorToolbar({
               // "add more" pill: clicking it would immediately hit the
               // over-qty hard-cap modal (there's nowhere left to add to),
               // so an actionable-looking control here is a dead end.
-              <div title={`${totalUploadedCount} of ${qtyNeeded} images uploaded`} className="toolbar-add-box relative flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border border-emerald-200/60 bg-emerald-50/30">
-                <div className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center shrink-0 bg-emerald-500 text-white">
-                  <Check className="w-3.5 h-3.5 md:w-4 md:h-4" />
+              <div title={`${totalUploadedCount} of ${qtyNeeded} images uploaded`} className={clsx('toolbar-add-box relative flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2 rounded-lg border', isOverQty ? 'border-amber-300/60 bg-amber-50/60' : 'border-emerald-200/60 bg-emerald-50/30')}>
+                <div className={clsx('w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center shrink-0 text-white', isOverQty ? 'bg-amber-500' : 'bg-emerald-500')}>
+                  {isOverQty ? <AlertTriangle className="w-3.5 h-3.5 md:w-4 md:h-4" /> : <Check className="w-3.5 h-3.5 md:w-4 md:h-4" />}
                 </div>
-                <p className="toolbar-add-label flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black text-emerald-700/80 uppercase tracking-tight">
+                <p className={clsx('toolbar-add-label flex-1 min-w-0 truncate text-[10px] md:text-[11px] font-black uppercase tracking-tight', isOverQty ? 'text-amber-800' : 'text-emerald-700/80')}>
                   <span className="toolbar-add-short md:hidden">{`Uploaded (${totalUploadedCount}/${qtyNeeded})`}</span>
                   <span className="toolbar-add-long hidden md:inline">{`${totalUploadedCount} of ${qtyNeeded} images uploaded`}</span>
                 </p>
