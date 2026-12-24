@@ -12,9 +12,10 @@ import { pageCountBounds, resolvePageCount, type BookLayoutLike } from '@/lib/bo
 import type { NormalizedLayout } from '@/lib/layout-utils';
 import { reconcilePageCount } from './book-pages';
 import { countCanvasesLosingEdits } from './canvas-merge';
-import { fillFrames, locateCard, photosOnCards } from './card-photos';
+import { fillFrames, frameWithPhoto, hasOpenArea, isWaitingFrame, locateCard, photosOnCards, planPhotosOnCards } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
 import { addToSidesNotice, bookPagesNotice, planAddToSides, sidePhotos } from './surface-allocation';
+import type { RestoredPhotoStatus } from './restored-photos';
 import type { CanvasItem, FitMode, FrameState, SurfaceState } from './types';
 import type { SavedTemplate } from './layout-template';
 
@@ -39,6 +40,7 @@ export function useFileIntake({
   intentionalDupesRef, uploadInputRef, createdObjectURLs, fileUrlCache, generateCanvasesForLayout, skipNextGenerateRef,
   expandPdfPages, serverHeicConvert, setHeicConverting, setIsProcessing, setError, setColorWarning, setUploadWarning,
   setUnsupportedWarning, templateRef, activeSurfaceKeyRef, buildFrame, renderCanvas, globalFitModeRef, setRenderProgress,
+  restoredPhotoStatus,
 }: {
   layout: any;
   files: File[];
@@ -83,6 +85,8 @@ export function useFileIntake({
   setColorWarning: Setter<string | null>;
   setUploadWarning: Setter<string | null>;
   setUnsupportedWarning: Setter<string | null>;
+  /** Photos of a restored design still on their way, by their stored id. */
+  restoredPhotoStatus?: ReadonlyMap<string, RestoredPhotoStatus>;
   /** The page's side as it is now (the prop is the side when the pick began). */
   activeSurfaceKeyRef?: Ref<string>;
   /** The layout template in force; its decoration never counts as an edit to lose. */
@@ -117,6 +121,20 @@ export function useFileIntake({
   };
   useEffect(() => () => { if (sidesNoticeTimerRef.current) clearTimeout(sidesNoticeTimerRef.current); }, []);
   const [pickerSelected, setPickerSelected] = useState<Set<number>>(new Set());
+  const filesRef = useRef(files);
+  useEffect(() => { filesRef.current = files; }, [files]);
+  // The page's photos the pick in hand was added to; null when the pick is
+  // the whole list (an earlier order's photos placed again).
+  const pickBaseRef = useRef<File[] | null>(null);
+  // The checks and prompts take time, and a photo of the design may arrive
+  // meanwhile: the new photos go after the page's photos as they are now.
+  const onLatestPhotos = (allFiles: File[]) => {
+    const base = pickBaseRef.current;
+    if (!base) return allFiles;
+    const now = withoutGaps(filesRef.current);
+    pickBaseRef.current = now;
+    return [...now, ...allFiles.slice(base.length)];
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files?.length) return;
@@ -152,7 +170,8 @@ export function useFileIntake({
     // A slot with no photo in it is left out (photo-list-gaps.ts): it used to
     // throw while the picked photos were checked, and the pick was lost.
     if (hasGap(files)) reportPhotoListGap('add photos', files);
-    const allFiles = sideCount(surfaceStates) > 1 ? newlyPicked : [...withoutGaps(files), ...newlyPicked];
+    pickBaseRef.current = withoutGaps(filesRef.current);
+    const allFiles = sideCount(surfaceStates) > 1 ? newlyPicked : [...pickBaseRef.current, ...newlyPicked];
 
     // Catch truncated / incomplete photos up-front. A file cut off during
     // transfer (common with phone & WhatsApp images) still decodes leniently in
@@ -186,8 +205,15 @@ export function useFileIntake({
       return;
     }
     // Revoke any URLs from the previous batch — start the new selection clean.
-    createdObjectURLs.current.forEach(url => URL.revokeObjectURL(url));
-    createdObjectURLs.current.clear();
+    // Not those of pictures added on top of a card: the card stays, and its
+    // overlay keeps the address it was given.
+    const onTop = new Set([...canvasesRef.current, ...surfaceStatesRef.current.flatMap(s => s.canvases)]
+      .flatMap(c => (c.overlays || []).map(o => (o.type === 'image' ? o.src : ''))));
+    createdObjectURLs.current.forEach(url => {
+      if (onTop.has(url)) return;
+      URL.revokeObjectURL(url);
+      createdObjectURLs.current.delete(url);
+    });
     resetFileUrlCache(fileUrlCache);
 
     // ── CMYK color space detection ──────────────────────────────────────────
@@ -199,6 +225,7 @@ export function useFileIntake({
         `${cmykFiles.length === 1 ? `"${cmykFiles[0].name}"` : `${cmykFiles.length} files`} use CMYK colour (ISOCoated). Colours may shift — convert to sRGB for accurate on-screen preview.`
       );
     }
+    allFiles = onLatestPhotos(allFiles);
     // ── Calendar capacity (one photo per printed page) ─────────────────────
     // The product renders calendarPageCount pages (12, or 1 for a poster);
     // photos beyond pages×frames can never print. Truncate up front and say
@@ -245,7 +272,89 @@ export function useFileIntake({
       return;
     }
     repickConfirmedRef.current = false;
-    setFiles(allFiles);
+    await commitPhotos(allFiles);
+  };
+
+  // The page's photos with the new ones after them. Normally the list, from
+  // which the cards are built. While a card shows a print area the list has no
+  // entry for (a photo not on this device, or an area left empty) a rebuild
+  // from it would drop or move what is on the cards, so the new photos are put
+  // on the cards themselves.
+  const commitPhotos = async (allFiles: File[]) => {
+    const held = pickBaseRef.current;
+    if (held && hasOpenArea(canvasesRef.current)) {
+      await addPhotosToCards(allFiles.slice(held.length), held.length);
+    } else {
+      setFiles(allFiles);
+    }
+  };
+
+  const addPhotosToCards = async (added: File[], heldCount: number) => {
+    const cards = canvasesRef.current;
+    const isArriving = (f: FrameState) => !!f.fileId && restoredPhotoStatus?.get(f.fileId) === 'arriving';
+    const plan = planPhotosOnCards(cards, added, isArriving);
+    // A photo still waited for has its place in the order and in the design.
+    const waitingFrames = cards.flatMap((c, i) => c.frames.filter((f, j) => isWaitingFrame(f) && !plan.placed[i].has(j)));
+    const waiting = waitingFrames.length;
+    const used = added.length - plan.rest.length;
+    const orderRoom = orderQty === null ? Infinity : orderQty - heldCount - used - waiting;
+    let maxCards = Infinity;
+    if (layout?.singleDesign) maxCards = 1;
+    else if (isCalendarProduct) maxCards = layout?.calendarPageCount ?? 12;
+    const cardRoom = (maxCards - cards.length) * (layout?.frames?.length || 1);
+    const forNewCards = plan.rest.slice(0, Math.max(0, Math.min(orderRoom, cardRoom)));
+    const left = plan.rest.length - forNewCards.length;
+    const why = waiting ? 'this design is still waiting for one of its own photos' : 'this design has all the photos it can take';
+    const hint = waitingFrames.some(f => !isArriving(f)) ? ' Tap "Photo not on this device" to add that photo.' : '';
+    showSidesNotice(left === 0 ? null : `${left === 1 ? "1 photo wasn't" : `${left} photos weren't`} added, because ${why}.${hint}`);
+    if (used + forNewCards.length === 0) return;
+
+    setIsProcessing(true);
+    setError(null);
+    setRenderProgress({ current: 0, total: 1 });
+    try {
+      const filled = await Promise.all(cards.map(async (card, c) => new Map(await Promise.all(
+        [...plan.placed[c]].map(async ([i, file]) => {
+          const old = card.frames[i];
+          return [i, frameWithPhoto(old, await buildFrame(layout, file, old.id, old.fitMode || globalFitModeRef.current))] as const;
+        }),
+      ))));
+      const fresh = forNewCards.length ? await generateCanvasesForLayout(layout, forNewCards, globalFitModeRef.current, []) : [];
+      const pictures = new Map<number, string | null>();
+      // Onto the cards as they are after the wait: a thumbnail put on a card
+      // meanwhile keeps its frames, and an area whose own photo came is left.
+      const put = (list: CanvasItem[]) => list.map((now, k) => {
+        let c = cards.findIndex(was => was.frames === now.frames);
+        if (c < 0 && list.length === cards.length) c = k;
+        if (!filled[c]?.size) return now;
+        const frames = now.frames.map((f, i) => (f.originalFile === cards[c].frames[i]?.originalFile && filled[c].get(i)) || f);
+        return { ...now, frames, dataUrl: pictures.get(c) ?? null };
+      });
+      let drawn: CanvasItem[];
+      do {
+        drawn = put(canvasesRef.current);
+        await Promise.all(drawn.map(async (card, k) => {
+          if (card !== canvasesRef.current[k]) pictures.set(k, await renderCanvas(card, { thumbnail: true }));
+        }));
+        // Again if a photo came meanwhile: its card's picture lacks it.
+      } while (photosOnCards(put(canvasesRef.current)).length !== photosOnCards(drawn).length);
+      // The list as it is now (a photo may have come while the cards were
+      // drawn) with the new photos, in card order. An automatic repeat is not
+      // a photo of its own: each photo is listed as often as it was added.
+      const toList = [...withoutGaps(filesRef.current), ...added.slice(0, used + forNewCards.length)];
+      setFiles(markFilesOnCards(photosOnCards([...put(canvasesRef.current), ...fresh]).filter(f => {
+        const at = toList.indexOf(f);
+        if (at >= 0) toList.splice(at, 1);
+        return at >= 0;
+      })));
+      setCanvases(prev => [...put(prev), ...fresh]);
+    } catch (err) {
+      console.error(err);
+      setError('Failed to process images');
+    } finally {
+      setIsProcessing(false);
+      setRenderProgress(null);
+    }
   };
 
   // ── Add Photos on a book ──────────────────────────────────────────────────
@@ -594,7 +703,8 @@ export function useFileIntake({
     setQtyUnder(null);
     setShowAutoFillPicker(false);
     setPickerSelected(new Set());
-    setFiles(filled);
+    pickBaseRef.current = files;
+    void commitPhotos(filled);
   };
 
   // ── Qty: over-upload — hard cap, keep-first-N or discard ──────────────────
@@ -613,7 +723,7 @@ export function useFileIntake({
     }
     if (!pendingOverFiles || orderQty === null) return;
     if (keepFirst) {
-      setFiles(pendingOverFiles.slice(0, orderQty));
+      void commitPhotos(onLatestPhotos(pendingOverFiles).slice(0, orderQty));
     } else {
       // "Choose again" promises to let the customer pick exactly the ones
       // they want, but discarding the pick and closing the modal alone left
@@ -656,6 +766,10 @@ export function useFileIntake({
     sidesNotice, dismissSidesNotice: () => showSidesNotice(null),
     pendingTruncated, setPendingTruncated, showAutoFillPicker, setShowAutoFillPicker, pickerSelected, setPickerSelected,
     handleFileChange, requestReplacePhoto, handleReplaceFileSelected, handleRepickConfirm, handleFillWithPicked,
-    handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, processSelectedFiles, placePhotoOnCard,
+    handleOverConfirm, handleTruncatedDecision, handleBookOverflowDecision, placePhotoOnCard,
+    processSelectedFiles: (all: File[]) => {
+      pickBaseRef.current = null;
+      return processSelectedFiles(all);
+    },
   };
 }

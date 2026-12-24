@@ -1,5 +1,5 @@
 import {
-  fillFrames, filesMatchCards, frameWithPhoto, framesToFill, isWaitingFrame, locateCard, photosOnCards, samePhotoFrame,
+  fillFrames, filesMatchCards, frameWithPhoto, framesToFill, hasOpenArea, isWaitingFrame, locateCard, photosOnCards, planPhotosOnCards, samePhotoFrame,
   withCardsSwapped, withoutCard,
 } from '../card-photos';
 import type { CanvasItem, FrameState } from '../types';
@@ -173,6 +173,36 @@ describe('locateCard', () => {
     const list = [card(0, [frame(0, a)]), card(1, [])];
     expect(locateCard(list, blank, 1, undefined)).toBe(1);
     expect(locateCard(list, blank, 0, undefined)).toBe(-1);
+  });
+});
+
+describe('planPhotosOnCards', () => {
+  const [n, m] = [photo('n.jpg'), photo('m.jpg')];
+  const never = () => false;
+  const plan = (cards: CanvasItem[], photos: File[], isArriving: (f: FrameState) => boolean = never) => {
+    const { placed, rest } = planPhotosOnCards(cards, photos, isArriving);
+    return { placed: placed.map(p => [...p].map(([i, f]) => `${i}:${f.name}`)), rest: rest.map(f => f.name) };
+  };
+
+  it('fills an empty area first, then takes a repeat’s place, and leaves the rest for new cards', () => {
+    const cards = [card(0, [frame(0, a), frame(1, a)]), card(1, [frame(0, null), frame(1, b)])];
+    expect(plan(cards, [n, m, c])).toEqual({ placed: [['1:m.jpg'], ['0:n.jpg']], rest: ['c.jpg'] });
+  });
+
+  it('fills a card with none of its photos here, every copy of the lost photo with one pick', () => {
+    expect(plan([card(0, [waiting(0, 'f-1'), waiting(1, 'f-1')])], [n])).toEqual({ placed: [['0:n.jpg', '1:n.jpg']], rest: [] });
+  });
+
+  it('leaves an area waiting beside a photo, and one whose photo is on its way', () => {
+    const cards = [card(0, [frame(0, a), waiting(1, 'f-1')]), card(1, [waiting(0, 'f-2')])];
+    expect(plan(cards, [n], f => f.fileId === 'f-2')).toEqual({ placed: [[], []], rest: ['n.jpg'] });
+  });
+
+  it('is for cards with an area the list cannot name, not for a blank design', () => {
+    expect(hasOpenArea([card(0, [frame(0, a), frame(1, null)])])).toBe(true);
+    expect(hasOpenArea([card(0, [waiting(0, 'f-1')])])).toBe(true);
+    expect(hasOpenArea([card(0, [frame(0, null), frame(1, null)])])).toBe(false);
+    expect(hasOpenArea(built([a, b]))).toBe(false);
   });
 });
 

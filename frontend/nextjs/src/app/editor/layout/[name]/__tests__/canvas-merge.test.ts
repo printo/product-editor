@@ -113,6 +113,51 @@ describe('planCanvasReuse', () => {
     expect(plan.carry[0]).toBeNull();
   });
 
+  describe('a card with room takes another photo', () => {
+    const text = [{ id: 1 } as never];
+    const edits = { offset: { x: 7, y: -4 }, scale: 1.5, rotation: 90 };
+
+    it('photo 2 goes into the empty print area: text, colours and photo 1’s edits stay, the thumbnail is redrawn', () => {
+      const [a, b] = [makeFile('a.jpg'), makeFile('b.jpg')];
+      const existing = [canvas(0, [frame(a, edits), frame(null)], { overlays: text, bgColor: '#112233', paperColor: '#445566' })];
+      const plan = planCanvasReuse(existing, [[a, b]]);
+
+      expect(plan.frames[0][0]).toMatchObject(edits);
+      expect(plan.frames[0][1]).toBeNull();
+      expect(plan.carry[0]).toEqual({ overlays: text, bgColor: '#112233', paperColor: '#445566', dataUrl: null });
+    });
+
+    it('photo 2 replaces an automatic repeat of photo 1, and each copy left keeps its own edits', () => {
+      const [a, b] = [makeFile('a.jpg'), makeFile('b.jpg')];
+      const existing = [canvas(0, [frame(a), frame(a, { scale: 2 }), frame(a, { scale: 3 })], { overlays: text })];
+      const plan = planCanvasReuse(existing, [[a, b, a]]);
+
+      expect(plan.carry[0]).toMatchObject({ overlays: text, dataUrl: null });
+      expect(plan.frames[0].map(f => f?.scale)).toEqual([1, undefined, 3]);
+    });
+
+    it('a last card topped up with an earlier card’s photo keeps its text, once, even when that copy moves on', () => {
+      const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map(n => makeFile(`${n}.jpg`));
+      const existing = [canvas(0, [frame(a), frame(b)]), canvas(1, [frame(c), frame(a)], { overlays: text })];
+      const plan = planCanvasReuse(existing, [[a, b], [c, d], [e, a]]);
+
+      expect(plan.carry[1]?.overlays).toBe(text);
+      expect(plan.carry[2]).toBeNull();
+    });
+
+    it('a card waiting for a photo this device does not have is not a card with room', () => {
+      const [a, b] = [makeFile('a.jpg'), makeFile('b.jpg')];
+      const existing = [canvas(0, [frame(a), frame(null, { fileId: 'lost', fileName: 'lost.jpg' })], { overlays: text })];
+      expect(planCanvasReuse(existing, [[a, b]]).carry[0]).toBeNull();
+    });
+
+    it('photos from two cards on one card carry neither card’s text', () => {
+      const [a, b] = [makeFile('a.jpg'), makeFile('b.jpg')];
+      const existing = [canvas(0, [frame(a), frame(null)], { overlays: text }), canvas(1, [frame(b), frame(null)], { overlays: text })];
+      expect(planCanvasReuse(existing, [[a, b]]).carry[0]).toBeNull();
+    });
+  });
+
   it('splitting a two-frame page across two pages does not duplicate its overlays', () => {
     const [a, b] = [makeFile('a.jpg'), makeFile('b.jpg')];
     const existing = [

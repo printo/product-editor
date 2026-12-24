@@ -462,7 +462,7 @@ export function useCardActions({
           artworkMaskUrl: s.def.artworkMaskUrl,
         };
 
-        const newCanvases = await generateCanvasesForLayout(surfaceLayout, surfaceFiles, s.globalFitMode);
+        const newCanvases = await generateCanvasesForLayout(surfaceLayout, surfaceFiles, s.globalFitMode, s.canvases);
         setSurfaceStates(prev => prev.map((ps, pi) =>
           pi === sIdx ? { ...ps, files: surfaceFiles, canvases: newCanvases } : ps
         ));
