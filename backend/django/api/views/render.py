@@ -21,7 +21,7 @@ from services.order_qty import (
 from services.restore_manifest import normalise_restore_payload, safe_entry_name
 from services.arc_text import refuse_rings
 from services.vector_print import (
-    FLAT_ART_PX, check_overlays, colour_limit, flat_colours, inks_something, is_vector_layout, refuse_colours,
+    FLAT_ART_PX, MAX_FLAT_COLOURS, check_overlays, colour_limit, flat_colours, inks_something, is_vector_layout, refuse_colours,
 )
 from ..permissions import IsAuthenticatedWithAPIKey, CanGenerateLayouts
 from ..authentication import APIKeyUser
@@ -158,7 +158,9 @@ class GenerateLayoutView(APIView):
             "| `export_format` | string | `png` | `png` or `pdf` (one file per canvas) |\n\n"
             "Returns one rendered file per canvas in the requested format.\n\n"
             "Note: the legacy `soft_proof` and `tiff_cmyk` options were removed; "
-            "all output is now PNG or PDF at 300 DPI."
+            "all output is now PNG or PDF at 300 DPI.\n\n"
+            "A layout that prints a vector file (`vectorOutput: true`) is refused with 400: "
+            "it is designed in the editor and takes no photos."
         ),
         request=inline_serializer(
             name="GenerateLayoutRequest",
@@ -621,7 +623,12 @@ class EditorRenderView(APIView):
             "products are not quantity-checked.\n\n"
             "A short submission is recorded in the job's `qty_summary` and forwarded "
             "on the completion webhook. The photo counts there are recomputed by the "
-            "server; only `qty_shortfall_acknowledged` comes from this body."
+            "server; only `qty_shortfall_acknowledged` comes from this body.\n\n"
+            "**Vector layouts** (`vectorOutput: true`) need no photo and always print a PDF, "
+            "whatever `export_format` says, and are not checked against `qty`. A 400 names the "
+            "reason, for example when a design would print nothing, holds a picture that is no longer "
+            "stored, or uses more colours than the order allows. The editor matches the "
+            "colours before it submits, so its customers rarely meet that last one."
         ),
         request=inline_serializer(
             name="EditorRender",
@@ -664,6 +671,15 @@ class EditorRenderView(APIView):
                         "Optional, and a malformed value is dropped, never rejected."
                     ),
                 ),
+                "colours": drf_serializers.IntegerField(
+                    required=False, min_value=1, max_value=MAX_FLAT_COLOURS,
+                    help_text=(
+                        "Colour vector layouts only: the most colours the design may print in. "
+                        "Ignored when the `X-Order-ID` header is present: an embed order takes "
+                        "its number from its session. Missing or out of range means black only: a "
+                        "design with any other colour is refused with 400."
+                    ),
+                ),
                 "qty_shortfall_acknowledged": drf_serializers.BooleanField(
                     required=False, default=False,
                     help_text=(
@@ -687,7 +703,7 @@ class EditorRenderView(APIView):
                     "queue": drf_serializers.CharField(),
                 },
             ),
-            400: OpenApiResponse(description="Missing order_id or one that is not `^[A-Za-z0-9_.\\-]{1,64}$` (header or body), unknown layout, empty canvases, an upload_id that resolves to no stored file, or more photos than the embed session's `qty` takes (`qty` × the layout's photo spaces)."),
+            400: OpenApiResponse(description="Missing order_id or one that is not `^[A-Za-z0-9_.\\-]{1,64}$` (header or body), unknown layout, empty canvases, an upload_id that resolves to no stored file, more photos than the embed session's `qty` takes (`qty` × the layout's photo spaces), or a vector design that cannot be printed (see above)."),
             403: OpenApiResponse(description="This API key may not generate layouts."),
             507: OpenApiResponse(description="Insufficient disk space to accept the job."),
         },

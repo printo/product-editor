@@ -276,7 +276,7 @@ The Next.js frontend uses two server-side proxies — neither exposes an API key
 | `POST` | `/api/editor/render` | Editor/embed render submission (used by the dashboard + iframe editor, not direct partners) |
 | `GET` | `/api/render-status/{job_id}/` | Async job status |
 | `GET` | `/api/jobs/{job_id}/download/` | Download the rendered ZIP |
-| `POST` | `/api/embed/session` | Create short-lived embed token (accepts `order_id` + optional `callback_url`) |
+| `POST` | `/api/embed/session` | Create short-lived embed token (`order_id`, plus optional fields such as `callback_url`, `qty` and `colours`) |
 | `GET` | `/api/celery/monitor/` | Queue/worker stats (ops team only) |
 
 ### Direct partner generation

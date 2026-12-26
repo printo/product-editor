@@ -234,7 +234,17 @@ class VectorLineArtView(APIView):
 
     @extend_schema(
         tags=["upload"],
-        summary="Convert a picture to line art",
+        summary="Convert a picture for a vector print",
+        description=(
+            "Used by the editor on layouts that print a vector file: turns an uploaded picture "
+            "into what will be printed, so the customer sees it first. Nothing is stored.\n\n"
+            "- **Without `colours`**: answers a PNG. A coloured picture becomes black line art, "
+            "and art in one ink loses its paper. **204** means the picture already prints as it is.\n"
+            "- **With `colours`** (a layout set to black or colour): answers JSON. The picture "
+            "comes back in at most that many exact colours, 1 being black. A photo, a shaded "
+            "logo or a clearly blurred one usually becomes black line art. `art` is null when the "
+            "picture sent is already right, and both fields are null when nothing could be drawn."
+        ),
         request={"multipart/form-data": inline_serializer(
             name="VectorLineArt",
             fields={
@@ -255,7 +265,7 @@ class VectorLineArtView(APIView):
                 "art": drf_serializers.CharField(
                     allow_null=True, help_text="The picture as a base64 PNG. Null when the one sent is already right."),
             }),
-            204: OpenApiResponse(description="Prints as it is: use the picture."),
+            204: OpenApiResponse(description="Without `colours`: prints as it is, use the picture."),
             400: OpenApiResponse(description="No `file`, not a picture, too many pixels, or `colours` out of range."),
             413: OpenApiResponse(description="File over the upload size limit."),
             429: OpenApiResponse(description="Too many picture checks for this order in the last minute."),
