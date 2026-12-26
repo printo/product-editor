@@ -88,13 +88,25 @@ class EmbedSessionView(APIView):
             "carries `qty_summary` — `{ordered_qty, placed_photos, shortfall, "
             "customer_acknowledged_shortfall, summary}`, counted by the server — so you can "
             "record when a customer knowingly submitted fewer photos than ordered. "
-            "It is `null` when no `qty` was set or the product is multi-surface, "
-            "calendar or book.\n"
+            "It is `null` when no `qty` was set and for multi-surface products, books, "
+            "vector prints and products marked one design per order; a calendar always "
+            "carries it, counted against its own pages.\n"
             "- Applies to **single-surface products only**. Two-sided products, "
             "calendars and books have a surface count fixed by the layout.\n\n"
             "The legacy `?qty=N` URL parameter still works as a fallback for callers "
             "that have not moved the value into this body, but it is browser-editable "
             "and not enforced server-side. Prefer this field.\n\n"
+            "### Number of colours (`colours`)\n\n"
+            "For products set to print a **colour vector file** (`vectorOutput: true` and "
+            "`vectorInk: \"colour\"` on `GET /api/layouts/{name}`). Every other product ignores "
+            "it, so it is safe to send always.\n\n"
+            "- **1 to 8**: the design prints in at most that many colours. The editor merges "
+            "the closest colours when a design has more, and tells the customer to look "
+            "before continuing.\n"
+            "- **Not sent**: the design prints in black, and the customer is not asked.\n"
+            "- A new session for the same `order_id` replaces the number, also when it leaves "
+            "it out.\n"
+            "- `vectorInk: \"black\"` always prints in black, whatever is sent.\n\n"
             "### Security guarantees\n\n"
             "- Token is a disposable UUID — never the real API key\n"
             "- All subsequent calls from the embed page go through the Next.js server-side proxy "
@@ -227,8 +239,9 @@ class EmbedSessionView(APIView):
                 description=(
                     "`order_id` missing or outside `^[A-Za-z0-9_.\\-]{1,64}$`, `callback_url` over "
                     "2000 chars, `callback_url` failing the https-only + "
-                    "public-address SSRF check, or `qty` that is not a whole number "
-                    "between 1 and 10000."
+                    "public-address SSRF check, `qty` that is not a whole number "
+                    "between 1 and 10000, or `colours` that is not a whole number "
+                    "from 1 to 8."
                 ),
             ),
             401: OpenApiResponse(description="Invalid or missing API key"),
@@ -244,6 +257,7 @@ class EmbedSessionView(APIView):
                     "callback_url": "https://printo.in/api/internal/pe-callback",
                     "include_uploads": True,
                     "qty": 12,
+                    "colours": 2,
                     "orientation": "portrait",
                     "template_id": None,
                     "template_flow": False,

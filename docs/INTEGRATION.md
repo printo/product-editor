@@ -73,7 +73,8 @@ wasn't, and `orientation` is the orientation of the file we printed, and `blocke
 **`qty_summary` — what the customer actually sent for print.** Present when the
 embed session was created with `qty` on a single-surface product, and on **every
 calendar** order; **`null`** otherwise (no qty sent, two-sided products, books,
-and products our ops team has marked as one design per order), so guard for null.
+vector prints, and products our ops team has marked as one design per order), so
+guard for null.
 
 **Calendars are measured against their own pages, not your `qty`.** For a
 calendar, `qty` is how many calendars were bought and says nothing about photos,
@@ -906,14 +907,33 @@ number in the same session call:
 { "order_id": "PE-F5D6D769", "colours": 2 }
 ```
 
-`colours` is a whole number from 1 to 8; anything else is a **400** at your
-call. **Without it the design prints in black only**, and the customer is not
-asked. The editor turns logos and icons into solid colours and, when a design
-uses more than the number, changes the closest colours into one and tells the
-customer to look before continuing. `1` is black. Every other product ignores
-the field, so it is safe to send always. If you open a second session for the
-same order, its number replaces the first, including when you leave it out; reload an editor
-that is already open, or its order is refused.
+| You send | What happens |
+|---|---|
+| `colours` from 1 to 8 | The design prints in at most that many colours. `1` is black |
+| nothing, `null` or an empty text | **The design prints in black only**, and the customer is not asked |
+| anything else (0, 9, `"two"`, 2.5) | **400** at your call |
+
+The response echoes `colours`, or `null` when none was sent. Every other product
+ignores the field, so it is safe to send always.
+
+**Which products need it:** `GET /api/layouts/<name>` answers with
+`"vectorOutput": true` and `"vectorInk": "colour"`. With `"vectorInk": "black"`
+the product always prints in black. With `vectorOutput` and no `vectorInk` it
+prints in any colours, and the number is ignored.
+
+**What the customer sees:** logos and icons become solid colours as they are
+added. When the design uses more colours than the number, the closest ones become
+one, and a message asks the customer to look before continuing. Photos and shaded
+logos usually become black line art. A sharp PNG gives the best result: a blurred or very
+small logo can also turn into black lines.
+
+**White** is not counted, except on a product printed straight onto its material
+(a transparent background), where white is an ink of its own.
+
+**Send it every time.** The number belongs to the session, not to the saved
+design. If you open a second session for the same order, its number replaces the
+first, including when you leave it out, so a design made in two colours turns
+black. Reload an editor that is already open, or its order can be refused.
 
 ### 5. Firewall
 

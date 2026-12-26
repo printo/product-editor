@@ -225,7 +225,12 @@ class LayoutManagementView(APIView):
             "root `canvas`. Book layouts carry neither a root canvas nor a surfaces "
             "list — their per-role canvases live under `book.cover` / "
             "`book.innerPage` / `book.backCover` — so they are exempt from the "
-            "canvas check and validated separately."
+            "canvas check and validated separately.\n\n"
+            "**Vector print.** `vectorOutput: true` prints a vector PDF of what the customer adds "
+            "in the editor (never on a calendar or book). `vectorInk` then says `\"black\"` or "
+            "`\"colour\"`; without it the design prints in any colours. How many colours is never "
+            "part of a layout: it comes with each order (`colours` on `POST /api/embed/session`). "
+            "A save that leaves either key out keeps the stored value."
         ),
         request=inline_serializer(
             name="LayoutWrite",
@@ -267,7 +272,7 @@ class LayoutManagementView(APIView):
         ),
         responses={
             200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="The layout as stored."),
-            400: OpenApiResponse(description="Missing name/layout_data, invalid name, malformed JSON, failed product validation, an unknown or switched-off tag, or an `old_name` that differs from `name` (renaming the identifier is retired — see docs above)."),
+            400: OpenApiResponse(description="Missing name/layout_data, invalid name, malformed JSON, failed product validation, a `vectorInk` other than `black` or `colour`, an unknown or switched-off tag, or an `old_name` that differs from `name` (renaming the identifier is retired — see docs above)."),
             403: OpenApiResponse(description="Caller is not on the ops team, or the path resolved outside the layouts directory."),
             409: OpenApiResponse(description="`create_only` was sent and a layout with this `name` already exists."),
         },
