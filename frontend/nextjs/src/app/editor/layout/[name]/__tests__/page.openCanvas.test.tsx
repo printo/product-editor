@@ -186,6 +186,86 @@ it('a ticked vector layout opens in the canvas editor too, with no main image to
   expect(screen.queryByLabelText('Upload your image')).toBeNull();
 });
 
+describe('a vector layout that prints in colour', () => {
+  const words = (color: string) => ({ id: color, type: 'text', text: 'Hi', x: 50, y: 50, fontSize: 40, color, fontFamily: 'Inter', rotation: 0 });
+  const colour = { ...LAYOUT_4X6, vectorOutput: true, vectorInk: 'colour' } as Record<string, unknown>;
+  const textColours = () => (backend.callsTo('editor/render')[0].body as { canvases: Array<{ overlays: Array<{ color: string }> }> })
+    .canvases[0].overlays.map(o => o.color);
+
+  it('asks staff how many colours first, remembers the answer, and sends it', async () => {
+    setEditorUrl('dashboard', ORDER_ID);
+    mockSession = { data: { user: { name: 'T' } }, status: 'authenticated' };
+    backend.editorInit = {};
+    backend.layout = colour;
+    backend.savedEditorState = saved({}, [words('#ff0000'), words('#0000ff'), words('#000080')]);
+    renderEditor();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: '2 colours' }));
+    expect(new URLSearchParams(window.location.search).get('colours')).toBe('2');
+    await screen.findByText(/prints in up to 2 colours, so we changed/);
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    await screen.findByText('Ready to Download?');
+    await user.click(screen.getAllByRole('checkbox')[0]);
+    await user.click(screen.getByText('ZIP Archive'));
+    await waitFor(() => expect(backend.callsTo('editor/render')).toHaveLength(1), { timeout: 10000 });
+    expect(backend.callsTo('editor/render')[0].body).toMatchObject({ colours: 2 });
+    expect(new Set(textColours()).size).toBe(2);
+  });
+
+  it.each([
+    ['the number the order carries', 2, ['#ff0000', '#0000ff']],
+    ['black when the order carries none', null, ['#000000', '#000000']],
+  ])('in the embed asks nothing and prints %s', async (_what, colours, printed) => {
+    backend.layout = colour;
+    backend.editorInit = { order_id: ORDER_ID, colours };
+    backend.savedEditorState = saved({}, [words('#ff0000'), words('#0000ff')]);
+    renderEditor();
+    await waitFor(() => expect(submit()).toBeEnabled());
+    await settle();
+    expect(screen.queryByText(/How many colours/)).toBeNull();
+    const user = userEvent.setup();
+    await user.click(submit());
+    await screen.findByText('Ready to Submit?');
+    await user.click(screen.getAllByRole('checkbox').pop()!);
+    await user.click(screen.getByRole('button', { name: 'Yes, Proceed' }));
+    await waitFor(() => expect(backend.callsTo('editor/render')).toHaveLength(1), { timeout: 10000 });
+    expect(textColours()).toEqual(printed);
+    expect(backend.callsTo('editor/render')[0].body).not.toHaveProperty('colours');
+  });
+
+  it('gives a design the submit had to change back to the customer, who then sends what they saw', async () => {
+    backend.layout = colour;
+    backend.editorInit = { order_id: ORDER_ID };
+    backend.savedEditorState = saved({}, [words('#ff0000')]);
+    // The match is still drawing the card in black when the customer submits; the restore's own drawing is quick.
+    const { renderCanvas } = jest.requireMock('@/app/editor/layout/[name]/fabric-renderer') as { renderCanvas: jest.Mock };
+    const draw = renderCanvas.getMockImplementation()!;
+    renderCanvas.mockImplementation(async (card: CanvasItem) => {
+      const black = card.overlays.some(o => o.type === 'text' && o.color === '#000000');
+      if (black) await new Promise(resolve => setTimeout(resolve, 2500));
+      return 'data:image/png;base64,UFJFVklFVw==';
+    });
+    renderEditor();
+    const user = userEvent.setup();
+    const send = async () => {
+      await waitFor(() => expect(submit()).toBeEnabled());
+      await user.click(submit());
+      await screen.findByText('Ready to Submit?');
+      const box = screen.getAllByRole<HTMLInputElement>('checkbox').pop()!;
+      if (!box.checked) await user.click(box);
+      await user.click(screen.getByRole('button', { name: 'Yes, Proceed' }));
+    };
+    await send();
+    await screen.findByText(/prints in black only, so we changed/, undefined, { timeout: 8000 });
+    await settle();
+    expect(backend.callsTo('editor/render')).toHaveLength(0);
+    renderCanvas.mockImplementation(draw);
+    await send();
+    await waitFor(() => expect(backend.callsTo('editor/render')).toHaveLength(1), { timeout: 10000 });
+    expect(textColours()).toEqual(['#000000']);
+  });
+});
+
 it.each([
   ['an unticked photo layout', LAYOUT_4X6 as Record<string, unknown>],
   ['an unticked vector layout', { ...LAYOUT_4X6, vectorOutput: true } as Record<string, unknown>],

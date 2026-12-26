@@ -13,6 +13,21 @@ import type { OrientationReport } from './orientation';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
+export const MAX_COLOURS = 8;
+
+/** How many colours this order prints in: 1 is black only, undefined any (or,
+ *  on a colour layout on the dashboard, not chosen yet). In the embed the
+ *  number is the session's, and an order without one prints in black, as the
+ *  server has it (`colour_limit`). On the dashboard staff choose it as the
+ *  layout opens (ColourCountDialog), and it rides the address. */
+function colourLimitOf(ink: unknown, sessionColours: unknown, embedded: boolean): number | undefined {
+  if (ink === 'black') return 1;
+  if (ink !== 'colour') return undefined;
+  const n = Number(embedded ? sessionColours : new URLSearchParams(window.location.search).get('colours'));
+  if (Number.isInteger(n) && n >= 1 && n <= MAX_COLOURS) return n;
+  return embedded ? 1 : undefined;
+}
+
 /** Loads the layout through /editor/init (layout JSON, fonts, and in the embed
  *  the session's order id and quantity) and seeds the page state from it; also
  *  loads the selected Google fonts. The state stays the page's; this sets it. */
@@ -182,6 +197,8 @@ export function useLayoutLoader({
           displayName: item.displayName || null,
           productType: item.productType || null,
           vectorOutput: item.vectorOutput === true,
+          vectorInk: item.vectorInk,
+          vectorColours: colourLimitOf(item.vectorInk, payload.colours, Boolean(embedToken)),
           singleDesign: item.singleDesign === true,
           dimensions: firstSurface?.canvas?.widthMm && firstSurface?.canvas?.heightMm
             ? `${firstSurface.canvas.widthMm.toFixed(2)}x${firstSurface.canvas.heightMm.toFixed(2)}mm` : null,

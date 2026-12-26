@@ -12,7 +12,7 @@ import React, {
   useState, useEffect, useMemo, useRef, useCallback,
 } from 'react';
 import { useHeader } from '@/context/HeaderContext';
-import { Loader2, CheckCircle2 } from 'lucide-react';
+import { Loader2, CheckCircle2, X } from 'lucide-react';
 import { IMAGE_AND_PDF_ACCEPT_ATTR } from '@/lib/upload-utils';
 import { usePdfPageImport } from '@/components/use-pdf-page-import';
 import type { NormalizedLayout } from '@/lib/layout-utils';
@@ -62,6 +62,8 @@ import { useServerPhotoCopies } from './useServerPhotoCopies';
 import { RestoreNotice } from './RestoreNotice';
 import { AutoFillPickerDialog } from './dialogs/AutoFillPickerDialog';
 import { TooManyCardsDialog } from './dialogs/TooManyCardsDialog';
+import { ColourCountDialog } from './dialogs/ColourCountDialog';
+import { useColourLimit } from './useColourLimit';
 import { BookOverflowDialog } from './dialogs/BookOverflowDialog';
 import { DeleteConfirmDialog } from './dialogs/DeleteConfirmDialog';
 import { DownloadOptionsDialog } from './dialogs/DownloadOptionsDialog';
@@ -454,7 +456,15 @@ export default function LayoutEditorPage() {
 
   // A one-design product (ops tick "One design per order") starts on an empty
   // card, open in the canvas editor, once any template has been chosen.
-  const firstStepDone = !askTemplateFirst || (templateStepReached && !showTemplatePicker);
+  // A layout set to print in colour asks for the number before anything else (dashboard).
+  const asksColours = layout?.vectorInk === 'colour' && !layout.vectorColours;
+  const chooseColours = (colours: number) => {
+    const sp = new URLSearchParams(window.location.search);
+    sp.set('colours', String(colours));
+    window.history.replaceState(null, '', `?${sp.toString()}`);
+    setLayout((prev: any) => ({ ...prev, vectorColours: colours }));
+  };
+  const firstStepDone = !asksColours && (!askTemplateFirst || (templateStepReached && !showTemplatePicker));
   // Photos of an earlier order on their way back become the page's cards themselves.
   const photosComing = restoreProgress !== null;
   useBlankCards({
@@ -506,6 +516,20 @@ export default function LayoutEditorPage() {
   // and again at the submit; the quantity counts cards.
   const [tooManyCardsClosed, setTooManyCardsClosed] = useState(false);
   const photosArriving = [...(restoredPhotoStatus?.values() ?? [])].includes('arriving');
+  const { matching, matchNow, colourNotice, dismissColourNotice } = useColourLimit({
+    limit: layout?.vectorColours, ready: restoreSettled && activeCanvasIdx === null && !photosComing && !photosArriving && !isDownloading,
+    layout, surfaceStates, canvases, activeSurfaceKey, surfaceStatesRef, canvasesRef, setSurfaceStates, setCanvases,
+    renderCanvas, getFileUrl, apiBase, getAuthHeaders, restoredPhotos,
+    onChanged: () => { setShowEmbedDisclaimer(false); setShowDownloadModal(false); },
+  });
+  // What is ordered is what the customer has seen: a design the submit still had to change goes back to them.
+  // The submit is read after the match, or it would send the cards as they were at the click.
+  const submitsRef = useRef<Record<'zip' | 'order', () => Promise<void> | undefined>>(null);
+  const submitMatched = async (kind: 'zip' | 'order') => {
+    const match = await matchNow();
+    if (match === 'failed') setError('Some pictures could not be prepared for print. Please try again, or remove them.');
+    else if (match === 'same') await submitsRef.current?.[kind]();
+  };
   const cardsAllowed = layout?.singleDesign ? 1 : layout?.vectorOutput ? null : orderQty;
   const hasTooManyCards = !!cardsAllowed && canvases.length > cardsAllowed && !isCalendarProduct && !isBookProduct
     && sideCount(surfaceStates) <= 1 && restoreSettled && !photosComing && !photosArriving && !isProcessing;
@@ -574,6 +598,7 @@ export default function LayoutEditorPage() {
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (asksColours) return;
       if (showTooManyCards) return closeTooManyCards();
       if (showAutoFillPicker) return setShowAutoFillPicker(false);
       if (pendingRepick) return setPendingRepick(null);
@@ -588,7 +613,7 @@ export default function LayoutEditorPage() {
     };
     document.addEventListener('keydown', onEsc);
     return () => document.removeEventListener('keydown', onEsc);
-  }, [showTooManyCards, closeTooManyCards, showAutoFillPicker, pendingRepick, deleteConfirm, pendingOverFiles, pendingTruncated, pendingBookOverflow, setPendingBookOverflow, showImpositionModal, setShowImpositionModal, showDownloadModal, showEmbedDisclaimer, showTemplatePicker, setShowAutoFillPicker, setPendingRepick, setPendingOverFiles, setPendingTruncated]);
+  }, [asksColours, showTooManyCards, closeTooManyCards, showAutoFillPicker, pendingRepick, deleteConfirm, pendingOverFiles, pendingTruncated, pendingBookOverflow, setPendingBookOverflow, showImpositionModal, setShowImpositionModal, showDownloadModal, showEmbedDisclaimer, showTemplatePicker, setShowAutoFillPicker, setPendingRepick, setPendingOverFiles, setPendingTruncated]);
 
   // `files` mirrors only the ACTIVE surface, so on a multi-surface product it
   // under-reports the product-wide total (a 4-photo book read as "2"). Sum the
@@ -619,6 +644,7 @@ export default function LayoutEditorPage() {
     qtyNeeded, totalUploadedCount, setIsDownloading, setShowDownloadModal, setRenderProgress, setError,
     buildEditorState, fileIdByFileRef, restoredPhotos, restoredPhotoStatus,
   });
+  useEffect(() => { submitsRef.current = { zip: executeBatchDownload, order: handleSubmitDesign }; });
 
   // A one-month-a-page calendar draws each month's grid on its card (tap the
   // grid for the day editor, the photo for the photo editor); null keeps the
@@ -722,7 +748,9 @@ export default function LayoutEditorPage() {
         <RepickConfirmDialog losingCount={pendingRepick.losingCount} onDecide={handleRepickConfirm} />
       )}
 
-      {showTemplatePicker && (
+      {asksColours && <ColourCountDialog onPick={chooseColours} />}
+
+      {showTemplatePicker && !asksColours && (
         <TemplatePickerDialog
           templates={templates} activeTemplate={activeTemplate} cardCount={totalCardCount}
           firstStep={askTemplateFirst && !activeTemplate && totalCardCount === 0}
@@ -835,7 +863,7 @@ export default function LayoutEditorPage() {
           <ProcessingOverlay
             isProcessing={isProcessing} isDownloading={isDownloading} isImposing={isImposing}
             renderProgress={renderProgress} serverRenderLabel={serverRenderLabel}
-            heicConverting={heicConverting} embedToken={embedToken}
+            heicConverting={heicConverting} matchingColours={matching} embedToken={embedToken}
           />
 
           <BookPageCount
@@ -857,6 +885,13 @@ export default function LayoutEditorPage() {
           />}
 
           <RestoreNotice notice={restoreNotice} progress={restoreProgress} onDismiss={dismissRestoreNotice} />
+
+          {colourNotice && (
+            <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+              <span>{colourNotice}</span>
+              <button onClick={dismissColourNotice} aria-label="Dismiss" className="p-1 rounded-lg hover:bg-amber-100 shrink-0"><X className="w-4 h-4" /></button>
+            </div>
+          )}
 
           {needsMainImage && (
             <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-800">
@@ -920,7 +955,7 @@ export default function LayoutEditorPage() {
               totalUploadedCount={totalUploadedCount}
               qtyNeeded={qtyNeeded}
               onClose={() => setShowDownloadModal(false)}
-              onDownloadZip={executeBatchDownload}
+              onDownloadZip={() => { setShowDownloadModal(false); return submitMatched('zip'); }}
               onImposition={layout?.vectorOutput ? undefined : () => { setShowDownloadModal(false); setShowImpositionModal(true); }}
             />
           )}
@@ -937,7 +972,7 @@ export default function LayoutEditorPage() {
               totalUploadedCount={totalUploadedCount}
               qtyNeeded={qtyNeeded}
               onClose={() => setShowEmbedDisclaimer(false)}
-              onProceed={() => { setShowEmbedDisclaimer(false); handleSubmitDesign(); }}
+              onProceed={() => { setShowEmbedDisclaimer(false); void submitMatched('order'); }}
             />
           )}
 

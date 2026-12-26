@@ -95,6 +95,9 @@ describe('buildLayoutFormData', () => {
     expect(saved(BASE)).not.toHaveProperty('singleDesign');
     expect(saved({ ...BASE, singleDesign: true }).singleDesign).toBe(true);
     expect(saved({ ...BASE, singleDesign: false }).singleDesign).toBe(false);
+    expect(saved(BASE)).not.toHaveProperty('vectorInk');
+    expect(saved({ ...BASE, vectorInk: 'black' }).vectorInk).toBe('black');
+    expect(saved({ ...BASE, layoutType: 'product', vectorInk: 'colour' }).vectorInk).toBe('colour');
   });
 
   it('single canvas with a new frame picture: the file goes first, as frame_mask', () => {

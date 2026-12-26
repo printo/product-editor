@@ -1,4 +1,5 @@
 """Render submission and status: the direct-partner generate API, the editor render endpoint, render-job status."""
+import functools
 import os
 import json
 import logging
@@ -13,13 +14,15 @@ from rest_framework import serializers as drf_serializers
 from services.storage import get_storage
 from services.layout_frames import SUBMIT_REFUSED, surfaces_without_frames
 from services.layout_orientation import apply_orientation
-from services.print_sheet import any_transparent_background
+from services.print_sheet import any_transparent_background, surface_blocks, transparent_background
 from services.order_qty import (
     calendar_qty_summary, count_placed_photos, count_print_areas, is_single_design, qty_summary, qty_violation, single_design_violation,
 )
 from services.restore_manifest import normalise_restore_payload, safe_entry_name
 from services.arc_text import refuse_rings
-from services.vector_print import check_overlays, inks_something, is_vector_layout
+from services.vector_print import (
+    FLAT_ART_PX, check_overlays, colour_limit, flat_colours, inks_something, is_vector_layout, refuse_colours,
+)
 from ..permissions import IsAuthenticatedWithAPIKey, CanGenerateLayouts
 from ..authentication import APIKeyUser
 from ..validators import validate_image_files
@@ -65,6 +68,45 @@ def _refuse_missing_pictures(canvases, api_key):
     if wanted - {str(h) for h in held}:
         return 'A picture in your design is no longer available. Please add it again.'
     return None
+
+
+def _refuse_extra_colours(canvases, layout_def, limit, api_key):
+    """Why a vector design prints more colours than the order allows, or None.
+    The editor has already matched them (useColourLimit.ts): this is the check
+    behind it."""
+    if limit is None:
+        return None
+    from PIL import Image
+    from services.colour_art import too_intricate
+
+    overlays = [o for c in canvases for o in (c.get('overlays') or [])]
+    wanted = {o['fileId'] for o in overlays if o['type'] == 'image'}
+    paths = {str(uid): path for uid, path in UploadedFile.objects.filter(
+        api_key=api_key, upload_session_id__in=wanted, is_deleted=False,
+    ).values_list('upload_session_id', 'file_path')}
+
+    @functools.cache
+    def picture_inks(file_id):
+        try:
+            with Image.open(paths[file_id]) as picture:
+                # The size is read from the header: nothing big is decoded here.
+                if max(picture.size) != FLAT_ART_PX or picture.format != 'PNG':
+                    return None
+                picture = picture.convert('RGBA')
+            inks = flat_colours(picture)
+            return inks if inks and not too_intricate(picture, inks) else None
+        except (KeyError, OSError):
+            logger.exception("Could not read the colours of upload %s", file_id)
+            return None
+
+    # As in the editor, white is a colour only on a side the product shows through.
+    see_through = {key: transparent_background(block) for key, block in surface_blocks(layout_def)}
+    sides = [
+        (c.get('overlays') or [],
+         see_through.get(str(c.get('surface_key')), any_transparent_background(layout_def)))
+        for c in canvases
+    ]
+    return refuse_colours(sides, limit, picture_inks)
 
 
 def _refuse_unprintable_layout(layout_name, layout_def, order_id):
@@ -755,7 +797,17 @@ class EditorRenderView(APIView):
         if vector:
             export_format = 'pdf'
             order_qty = None
-            refusal = _refuse_vector_design(canvases_payload, layout_def) or _refuse_missing_pictures(canvases_payload, request.user.api_key)
+            # The embed's number is its session's, never the browser's; the
+            # dashboard has no session and sends the one staff chose.
+            requested = request.data.get('colours')
+            if (request.headers.get('X-Order-ID') or '').strip():
+                requested = EmbedSession.colours_for(api_key, order_id)
+            max_colours = colour_limit(layout_def, requested)
+            refusal = (
+                _refuse_vector_design(canvases_payload, layout_def)
+                or _refuse_missing_pictures(canvases_payload, request.user.api_key)
+                or _refuse_extra_colours(canvases_payload, layout_def, max_colours, request.user.api_key)
+            )
             if refusal:
                 return Response({'detail': refusal}, status=status.HTTP_400_BAD_REQUEST)
         refused = (
@@ -874,6 +926,8 @@ class EditorRenderView(APIView):
         if vector:
             # Snapshotted so a later change to the layout cannot alter this job.
             render_state['vector'] = True
+            # Its pictures were converted to exact inks and print in just those.
+            render_state['exact_inks'] = max_colours is not None
         # What a later restore needs: the design as the editor holds it right
         # now, and which browser file id each upload goes by in it. It rides
         # the uploads archive, so it is kept only when that archive is wanted.

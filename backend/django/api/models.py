@@ -317,6 +317,9 @@ class EmbedSession(models.Model):
     # blank for "serve the layout as authored" (every pre-existing session).
     # Anything else is dropped at creation, never stored.
     orientation = models.CharField(max_length=16, blank=True, default='', db_default='')
+    # How many colours a vector product prints in for this order. NULL means the
+    # caller did not say: a layout set to print in colour then prints in black.
+    colours = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     is_revoked = models.BooleanField(default=False)
@@ -332,6 +335,12 @@ class EmbedSession(models.Model):
 
     def is_valid(self) -> bool:
         return not self.is_revoked and self.expires_at > timezone.now()
+
+    @classmethod
+    def colours_for(cls, api_key, order_id) -> int | None:
+        """The number of colours the order's latest session asked for."""
+        return cls.objects.filter(order_id=order_id, api_key=api_key).order_by('-created_at').values_list(
+            'colours', flat=True).first()
 
     def __str__(self):
         return f"EmbedSession({self.api_key.name}, expires={self.expires_at:%Y-%m-%d %H:%M})"
