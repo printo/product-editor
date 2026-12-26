@@ -412,6 +412,8 @@ export function useServerRender({
           order_id: orderId,
           // Dashboard toggle only; the embed's orientation lives on its session.
           ...(urlOrientation ? { orientation: urlOrientation } : {}),
+          // The dashboard's own number of colours; the embed's is on its session too.
+          ...(!embedToken && layout?.vectorColours ? { colours: layout.vectorColours } : {}),
           canvases: canvasesPayload,
           // True when the pre-submit modal showed QtyShortfallWarning and the
           // customer submitted anyway. The server recounts the photos itself

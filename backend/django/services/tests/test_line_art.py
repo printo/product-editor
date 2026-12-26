@@ -45,11 +45,203 @@ def test_colours_become_one_ink_lines_and_a_logo_loses_only_its_paper():
     assert bare.getpixel((200, 238))[3] == 0     # the print leaves it out, so it is not shown
     assert bare.getpixel((200, 150))[3] == 255
 
+    shades = Image.new("RGBA", (400, 300), (255, 255, 255, 255))   # one hue, light and dark
+    ImageDraw.Draw(shades).rectangle((50, 50, 250, 250), fill=(200, 16, 32, 255))
+    ImageDraw.Draw(shades).rectangle((251, 50, 340, 250), fill=(255, 75, 75, 255))
+    bare = line_art(shades)
+    assert bare.getpixel((300, 150))[3] == 255   # the light half used to vanish
+
     white = Image.new("RGBA", (400, 300), (0, 0, 0, 0))
     ImageDraw.Draw(white).ellipse((100, 50, 300, 250), fill=(255, 255, 255, 255))
     assert line_art(white) is None               # a white logo is kept, not emptied
 
 
+def test_a_limit_gives_exact_inks_and_no_more_of_them():
+    if not _have_cv2():
+        print("skip: no OpenCV")
+        return
+    from services.line_art import limited_art
+    from services.vector_print import flat_colours
+
+    red, blue, green = (210, 30, 40), (30, 90, 200), (20, 140, 60)
+    logo = Image.new("RGBA", (600, 400), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(logo)
+    draw.ellipse((40, 60, 280, 300), fill=red)
+    draw.rectangle((320, 60, 560, 300), fill=blue)
+    draw.rectangle((380, 120, 500, 240), fill=(255, 255, 255))
+    draw.rectangle((40, 340, 560, 370), fill=green)
+    assert set(flat_colours(limited_art(logo, 8))) == {red, blue, green}
+    two = limited_art(logo, 2)
+    assert len(flat_colours(two)) == 2 and set(flat_colours(two)) < {red, blue, green}
+    assert two.getpixel((4 * 440, 4 * 180))[3] == 0     # white inside the logo stays paper
+    assert flat_colours(limited_art(logo, 1)) == [(0, 0, 0)]
+
+    # A white part of a see-through logo is an ink only where white shows.
+    clear = Image.new("RGBA", (600, 400), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(clear)
+    draw.rectangle((40, 40, 560, 360), fill=blue)
+    draw.rectangle((60, 60, 250, 340), fill=(255, 255, 255))
+    draw.rectangle((300, 60, 540, 340), fill=red)
+    assert len(flat_colours(limited_art(clear, 2))) == 3
+    assert len(flat_colours(limited_art(clear, 2, white_counts=True))) == 2
+
+    one = Image.new("RGBA", (600, 400), (255, 255, 255, 255))
+    ImageDraw.Draw(one).ellipse((100, 50, 400, 350), fill=(20, 40, 160))
+    assert flat_colours(limited_art(one, 3)) == [(20, 40, 160)]
+    assert flat_colours(limited_art(one, 1)) == [(0, 0, 0)]   # a blue logo prints black
+    for pale in ((255, 255, 255, 255), (250, 240, 215, 255)):   # and so does a white one
+        logo = Image.new("RGBA", (400, 200), (0, 0, 0, 0))
+        ImageDraw.Draw(logo).ellipse((100, 20, 300, 180), fill=pale)
+        black = limited_art(logo, 1)
+        assert flat_colours(black) == [(0, 0, 0)] and black.getbbox()[0] > 500
+    thin = Image.new("RGBA", (2400, 1200), (255, 255, 255, 0))   # soft edges, as a shrunk logo has
+    draw = ImageDraw.Draw(thin)
+    draw.ellipse((800, 200, 1600, 1000), outline=(255, 255, 255, 255), width=16)
+    for y in range(400, 800, 60):
+        draw.line((950, y, 1450, y), fill=(255, 255, 255, 255), width=10)
+    assert limited_art(thin.resize((600, 300), Image.Resampling.LANCZOS), 1) is not None
+    glow = Image.new("RGBA", (400, 200), (255, 255, 255, 0))
+    glow.putalpha(Image.radial_gradient("L").resize((400, 200)).point(lambda v: max(0, 210 - v * 2)))
+    assert limited_art(glow, 1) is None
+    card = Image.new("RGBA", (400, 200), (0, 0, 0, 0))   # pale lettering would be lost in a black block
+    draw = ImageDraw.Draw(card)
+    draw.rectangle((40, 20, 360, 180), fill=(255, 255, 255, 255))
+    for x in range(120, 280, 30):
+        draw.rectangle((x, 80, x + 12, 120), fill=(250, 240, 215, 255))
+    fade = Image.new("RGBA", (400, 200), (0, 0, 0, 0))
+    for x in range(60, 340):
+        ImageDraw.Draw(fade).line((x, 40, x, 160), fill=(255, 255, 255 - (x - 60) // 5, 255))
+    blank = Image.new("RGBA", (400, 200), (255, 255, 255, 255))
+    for picture in (card, fade, blank):
+        assert limited_art(picture, 1) is None
+    assert limited_art(fade, 3) is None
+
+
+def test_lettering_on_a_coloured_ground_survives_the_limit():
+    if not _have_cv2():
+        print("skip: no OpenCV")
+        return
+    from services.colour_art import colour_art
+
+    badge = Image.new("RGBA", (600, 400), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(badge)
+    draw.rectangle((40, 40, 560, 360), fill=(242, 140, 30))     # orange ground
+    draw.rectangle((100, 120, 500, 180), fill=(255, 214, 51))   # yellow lettering, its nearest neighbour
+    draw.rectangle((100, 220, 500, 300), fill=(27, 127, 58))
+    out = colour_art(badge, 2)
+    assert out.getpixel((4 * 300, 4 * 150)) != out.getpixel((4 * 300, 4 * 80))
+    assert out.getpixel((4 * 300, 4 * 260)) != out.getpixel((4 * 300, 4 * 80))
+
+
+def test_gradients_and_blurred_pictures_are_not_solid_colour_art():
+    if not _have_cv2():
+        print("skip: no OpenCV")
+        return
+    from services.colour_art import colour_art
+    from services.line_art import limited_art
+    from services.vector_print import flat_colours
+
+    soft = Image.linear_gradient("L").resize((400, 300))
+    shaded = Image.new("RGBA", (600, 400), (255, 255, 255, 255))
+    shaded.paste(Image.composite(Image.new("RGB", (400, 300), (250, 120, 30)), Image.new("RGB", (400, 300), (200, 30, 90)), soft), (100, 50))
+    assert colour_art(shaded) is None
+    slight = Image.new("RGBA", (600, 400), (255, 255, 255, 255))   # a gentle one, few flat colours
+    slight.paste(Image.composite(Image.new("RGB", (400, 300), (60, 120, 180)), Image.new("RGB", (400, 300), (40, 90, 140)), soft), (100, 50))
+    assert colour_art(slight) is None
+
+    text = Image.new("RGB", (600, 400), (255, 255, 255))
+    draw = ImageDraw.Draw(text)
+    for x in range(40, 560, 14):
+        draw.rectangle((x, 100, x + 5, 300), fill=(200, 30, 40) if x % 4 else (30, 60, 200))
+    assert colour_art(text.filter(ImageFilter.GaussianBlur(4)).convert("RGBA")) is None
+    lines = limited_art(shaded, 3)
+    assert lines is None or flat_colours(lines) == [(0, 0, 0)]     # black lines, or nothing
+
+
+def test_a_half_see_through_part_keeps_its_colour_over_white():
+    if not _have_cv2():
+        print("skip: no OpenCV")
+        return
+    from services.line_art import limited_art
+    from services.vector_print import flat_colours
+
+    def inks(*boxes):
+        logo = Image.new("RGBA", (700, 300), (0, 0, 0, 0))
+        for i, fill in enumerate(boxes):
+            logo.paste(fill, (20 + 230 * i, 40, 210 + 230 * i, 260))
+        return flat_colours(limited_art(logo, 8))
+
+    def close(found, *wanted):
+        return len(found) == len(wanted) and all(
+            any(max(abs(a - b) for a, b in zip(f, w)) <= 2 for f in found) for w in wanted)
+
+    found = inks((220, 30, 40, 255), (255, 255, 255, 255), (0, 0, 0, 140))
+    assert close(found, (220, 30, 40), (255, 255, 255), (115, 115, 115)), found   # was green
+    found = inks((255, 255, 255, 255), (30, 60, 200, 255), (200, 20, 30, 153))
+    assert close(found, (255, 255, 255), (30, 60, 200), (222, 114, 120)), found   # was olive
+
+
+def test_what_would_print_wrong_or_never_finish_is_not_taken():
+    if not _have_cv2():
+        print("skip: no OpenCV")
+        return
+    from services.colour_art import _inks, _redraw, colour_art, too_intricate
+    from services.line_art import limited_art
+    import numpy as np
+
+    # A small word whose strokes are too thin to have a solid colour.
+    word = Image.new("RGBA", (500, 300), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(word)
+    draw.rectangle((60, 40, 440, 130), fill=(27, 127, 58))
+    for x in range(60, 440, 12):
+        draw.line((x, 180, x + 8, 240), fill=(200, 30, 40), width=2)
+    assert colour_art(word) is None
+
+    # A few small letters on a big logo, too small a share for the overall check.
+    label = Image.new("RGBA", (900, 900), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(label)
+    draw.ellipse((20, 20, 880, 880), fill=(242, 140, 30))
+    assert colour_art(label) is not None
+    for x in range(300, 600, 14):
+        draw.rectangle((x, 600, x + 3, 660), fill=(138, 28, 28))
+    assert colour_art(label) is None
+
+    # The blend along black on white is grey: it must not become the grey ink elsewhere.
+    grey = Image.new("RGB", (400, 200), (255, 255, 255))
+    draw = ImageDraw.Draw(grey)
+    draw.ellipse((20, 20, 180, 180), fill=(0, 0, 0))
+    draw.rectangle((260, 40, 380, 160), fill=(128, 128, 128))
+    pixels = np.asarray(grey.resize((390, 195), Image.Resampling.LANCZOS))
+    inks = _inks(pixels)
+    label = _redraw(pixels, inks)
+    half = label[:, : label.shape[1] // 2]
+    middle = [i for i, ink in enumerate(inks) if 100 < ink[0] < 160]
+    assert len(middle) == 1 and not (half == middle[0]).any()
+
+    # A colour that is JPEG noise, never twice the same, is no ink.
+    noisy = np.full((300, 300, 3), 255, np.uint8)
+    noisy[20:140, 20:280] = (30, 60, 200)
+    rough = np.random.default_rng(1).normal(0, 6, (100, 260, 3))
+    noisy[180:280, 20:280] = np.clip(np.array((60, 140, 90)) + rough, 0, 255)
+    assert len(_inks(noisy)) == 2
+
+    dots = np.random.default_rng(1).integers(0, 2, (400, 400), np.uint8) * 255
+    dither = Image.fromarray(dots).resize((1600, 1600), Image.Resampling.NEAREST).convert("RGBA")
+    assert limited_art(dither, 2) is None and limited_art(dither, 1) is None
+
+    comb = Image.new("RGBA", (2400, 2400), (0, 0, 0, 0))   # one piece, an endless outline
+    draw = ImageDraw.Draw(comb)
+    draw.rectangle((0, 0, 2400, 20), fill=(0, 0, 0))
+    for x in range(0, 2400, 4):
+        draw.rectangle((x, 0, x + 1, 2399), fill=(0, 0, 0))
+    assert too_intricate(comb, [(0, 0, 0)])
+
+
 if __name__ == "__main__":
+    test_a_half_see_through_part_keeps_its_colour_over_white()
+    test_what_would_print_wrong_or_never_finish_is_not_taken()
+    test_a_limit_gives_exact_inks_and_no_more_of_them()
+    test_lettering_on_a_coloured_ground_survives_the_limit()
+    test_gradients_and_blurred_pictures_are_not_solid_colour_art()
     test_colours_become_one_ink_lines_and_a_logo_loses_only_its_paper()
     print("ok")

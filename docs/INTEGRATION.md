@@ -897,6 +897,24 @@ window.addEventListener('message', async (event) => {
 - `pe:restore_result` carries `mode`: `design` when the whole design came back, `photos` when only the photos were placed again. Reasons when `status` is `none`: `timeout`, `declined` (you sent `error`), `invalid_reply`, `no_photos` (nothing usable in the reply), `design_in_progress` (the customer had already started adding photos).
 - Only the page that directly holds the iframe is listened to. A reply from another window is ignored.
 
+### 4g. Say how many colours the order prints in (optional, as of Dec 2026)
+
+Only for products our ops team set up as a **colour vector print**. Send the
+number in the same session call:
+
+```json
+{ "order_id": "PE-F5D6D769", "colours": 2 }
+```
+
+`colours` is a whole number from 1 to 8; anything else is a **400** at your
+call. **Without it the design prints in black only**, and the customer is not
+asked. The editor turns logos and icons into solid colours and, when a design
+uses more than the number, changes the closest colours into one and tells the
+customer to look before continuing. `1` is black. Every other product ignores
+the field, so it is safe to send always. If you open a second session for the
+same order, its number replaces the first, including when you leave it out; reload an editor
+that is already open, or its order is refused.
+
 ### 5. Firewall
 
 Allow inbound HTTPS from Product Editor's egress IP range to your `/api/internal/pe-callback` endpoint. Confirm the IP set with infra; add to allowlist.

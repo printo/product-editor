@@ -21,6 +21,7 @@ from drf_spectacular.types import OpenApiTypes
 from rest_framework import serializers as drf_serializers
 from services.layout_orientation import apply_orientation, parse_orientation
 from services.order_qty import InvalidOrderQty, MAX_ORDER_QTY, parse_order_qty
+from services.vector_print import MAX_FLAT_COLOURS, parse_colours
 from services.print_sheet import with_legacy_mask_fields
 from services.template_decoration import editor_url as build_editor_url, is_template_id, parse_template_flow
 from ..permissions import IsAuthenticatedWithAPIKey, CanListLayouts
@@ -156,6 +157,14 @@ class EmbedSessionView(APIView):
                         "raised from the browser. Omit it and no quantity is enforced."
                     ),
                 ),
+                "colours": drf_serializers.IntegerField(
+                    required=False, min_value=1, max_value=MAX_FLAT_COLOURS,
+                    help_text=(
+                        "How many colours to print in, for a product set to print a colour vector "
+                        "file; ignored by every other product. The editor matches the design to it. "
+                        "Omit it and the design prints in black."
+                    ),
+                ),
                 "template_id": drf_serializers.CharField(
                     required=False,
                     help_text=(
@@ -195,6 +204,7 @@ class EmbedSessionView(APIView):
                     "callback_url": drf_serializers.CharField(allow_null=True, help_text="Echo of `callback_url`, or null."),
                     "include_uploads": drf_serializers.BooleanField(),
                     "qty": drf_serializers.IntegerField(allow_null=True, help_text="Echo of `qty`, or null when none was sent."),
+                    "colours": drf_serializers.IntegerField(allow_null=True, help_text="Echo of `colours`, or null when none was sent."),
                     "orientation": drf_serializers.CharField(
                         allow_null=True,
                         help_text=(
@@ -307,6 +317,11 @@ class EmbedSessionView(APIView):
         except InvalidOrderQty as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
+        try:
+            colours = parse_colours(request.data.get('colours'))
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
         # Print orientation. A value we do not recognise is dropped, not
         # rejected: the layout then prints as authored and the report in the
         # editor-init response and the webhook says so. A bad value in the
@@ -355,6 +370,7 @@ class EmbedSessionView(APIView):
             callback_url=callback_url,
             include_uploads=include_uploads,
             qty=qty,
+            colours=colours,
             orientation=orientation,
         )
         return Response({
@@ -372,6 +388,7 @@ class EmbedSessionView(APIView):
             'callback_url': callback_url or None,
             'include_uploads': include_uploads,
             'qty': qty,
+            'colours': colours,
             'orientation': orientation or None,
             'template_id': template_id or None,
             'template_flow': template_flow,
@@ -562,6 +579,8 @@ class EditorInitView(APIView):
                             "session carries none or the caller is the dashboard."
                         ),
                     ),
+                    "colours": drf_serializers.IntegerField(
+                        allow_null=True, help_text="The embed session's number of colours; null when it carries none."),
                     "template": drf_serializers.DictField(
                         allow_null=True,
                         help_text="The published template named by `?template=`, else null; 404 when it is not offered on the layout served this way (it faces the other way).",
@@ -703,6 +722,7 @@ class EditorInitView(APIView):
         )
 
         fonts = _read_fonts()
+        order_id = (request.headers.get('X-Order-ID') or '').strip() or None
         response = Response({
             # Both mask slots plus the derived legacy pair, after the turn so
             # every URL carries `?rotate=90` when the layout was turned.
@@ -710,8 +730,10 @@ class EditorInitView(APIView):
             'layout_version': layout_version,
             'fonts': fonts,
             'font_languages': read_font_languages(fonts),
-            'order_id': (request.headers.get('X-Order-ID') or '').strip() or None,
+            'order_id': order_id,
             'qty': init_qty,
+            # Read as the submit reads it, so the editor and the print agree.
+            'colours': EmbedSession.colours_for(getattr(request.user, 'api_key', None), order_id) if order_id else None,
             'template': template_data,
             'orientation': orientation_report,
         })

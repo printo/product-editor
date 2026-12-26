@@ -78,10 +78,12 @@ interface CurvePanelProps {
   fonts: string[];
   fontLanguages?: Record<string, string[]>;
   loadGoogleFont: (name: string) => void;
+  /** Only black prints, so there is no colour to choose. */
+  blackOnly?: boolean;
 }
 
 /** The settings of a selected ring (D6, R21): the same fields as a text, then the Curve section. */
-export function CurvePanel({ overlay, minPx, refused, busy = false, onEdit, onPosition, onShape, onDelete, fonts, fontLanguages, loadGoogleFont }: CurvePanelProps) {
+export function CurvePanel({ overlay, minPx, refused, busy = false, onEdit, onPosition, onShape, onDelete, fonts, fontLanguages, loadGoogleFont, blackOnly = false }: CurvePanelProps) {
   const id = useId();
   const chosen = overlay.chosenFontSize ?? overlay.fontSize;
   const shrunk = overlay.fontSize < chosen;
@@ -132,12 +134,12 @@ export function CurvePanel({ overlay, minPx, refused, busy = false, onEdit, onPo
               className="p-2 md:p-1.5 text-slate-500 hover:text-indigo-600 rounded-lg"><Plus className="w-3.5 h-3.5" /></button>
           </div>
         </div>
-        <div className="space-y-2">
+        {!(blackOnly && (overlay.color || '#000000') === '#000000') && <div className="space-y-2">
           <span className={label}>Colour</span>
           <div className="bg-white border border-slate-200 rounded-lg h-11 flex items-center justify-center shadow-sm">
             <ColorPicker value={overlay.color || '#000000'} showHex={false} ariaLabel="Text colour" onChange={color => onEdit({ color })} />
           </div>
-        </div>
+        </div>}
       </div>
       {shrunk && <p className="text-[11px] text-slate-500">Letters were made smaller ({overlay.fontSize}) to fit the circle. They grow back, up to {chosen}, when you use fewer letters or a bigger ring.</p>}
       {small && (

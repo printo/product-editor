@@ -75,6 +75,7 @@ export function LayoutEditorModal({
     maskWarning,
     orientationRotatable,
     vectorOutput,
+    vectorInk,
     singleDesign,
     padding,
     printSheet,
@@ -94,6 +95,7 @@ export function LayoutEditorModal({
     setLayoutType,
     setOrientationRotatable,
     setVectorOutput,
+    setVectorInk,
     setSingleDesign,
     setPadding,
     setPrintSheet,
@@ -654,7 +656,10 @@ export function LayoutEditorModal({
                     type="checkbox"
                     className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                     checked={!!vectorOutput}
-                    onChange={e => setVectorOutput(e.target.checked)}
+                    onChange={e => {
+                      setVectorOutput(e.target.checked);
+                      if (e.target.checked && !vectorInk) setVectorInk('black');
+                    }}
                   />
                   <span>
                     <span className="block text-xs font-bold text-slate-700">Vector file (PDF)</span>
@@ -664,6 +669,29 @@ export function LayoutEditorModal({
                     </span>
                   </span>
                 </label>
+                {vectorOutput && (
+                  <fieldset className="pl-6 space-y-1">
+                    <legend className="text-xs font-bold text-slate-700">Prints in</legend>
+                    <div className="flex gap-4">
+                      {([['black', 'Black'], ['colour', 'Colour']] as const).map(([value, name]) => (
+                        <label key={value} className="flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                          <input
+                            type="radio" name="vector-ink" value={value} checked={vectorInk === value} onChange={() => setVectorInk(value)}
+                            className="border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                          />
+                          {name}
+                        </label>
+                      ))}
+                    </div>
+                    <span className="block text-[10px] text-slate-500">
+                      {vectorInk === 'colour' && 'The number of colours is asked when the layout opens from the dashboard. An embedding site sends it with the order; without it the design prints in black. '}
+                      {vectorInk === 'black' && 'Everything prints in black. '}
+                      {vectorInk
+                        ? 'Logos and icons are redrawn as solid shapes and matched to the colours allowed. A photo or a shaded logo becomes line art.'
+                        : 'Not chosen yet: every colour prints as it is, as before. Once you choose, it cannot be unset.'}
+                    </span>
+                  </fieldset>
+                )}
               </div>
 
             </div>

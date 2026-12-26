@@ -53,6 +53,7 @@ class LayoutEngine:
         self.layouts_dir = layouts_dir
         self.exports_dir = exports_dir
         self.layout_definition = layout_definition  # Pre-loaded layout from LayoutCatalogue
+        self.exact_inks = False  # a vector job whose layout limits its colours (services/vector_print.py)
         os.makedirs(self.exports_dir, exist_ok=True)
 
     # ── Atomic file write helper ─────────────────────────────────────────────
@@ -178,7 +179,7 @@ class LayoutEngine:
     def _write_vector(self, canvas_def, overlays, uploaded_files, print_box, out_path, mock) -> None:
         """The vector print and, beside it, the customer's preview as
         `<stem>_preview.jpg` (the download's `2_mock/`)."""
-        data = render_vector_pdf(canvas_def, overlays, uploaded_files, print_box)
+        data = render_vector_pdf(canvas_def, overlays, uploaded_files, print_box, exact_inks=self.exact_inks)
         with open(f"{out_path}.tmp", "wb") as handle:
             handle.write(data)
         os.replace(f"{out_path}.tmp", out_path)

@@ -10,13 +10,15 @@ type Props = {
   renderProgress: { current: number; total: number } | null;
   serverRenderLabel: string | null;
   heicConverting: boolean;
+  /** The design is being matched to its number of colours (useColourLimit). */
+  matchingColours?: boolean;
   embedToken: string | null;
 };
 
 /** The full-screen progress card (preview generation, the submit/download
  *  render, imposition) and the HEIC conversion card. */
 export function ProcessingOverlay({
-  isProcessing, isDownloading, isImposing, renderProgress, serverRenderLabel, heicConverting, embedToken,
+  isProcessing, isDownloading, isImposing, renderProgress, serverRenderLabel, heicConverting, matchingColours = false, embedToken,
 }: Props) {
   const showProgress = (isProcessing || isDownloading || isImposing) && renderProgress;
   const progressTitle = isDownloading
@@ -26,6 +28,7 @@ export function ProcessingOverlay({
   // the progress bar for anyone who asks, not announced at every step.
   useAnnounceWhen(showProgress ? progressTitle : null);
   useAnnounceWhen(heicConverting ? 'Converting iPhone photo' : null);
+  useAnnounceWhen(matchingColours ? 'Matching colours' : null);
   return (
     <>
       {/* ── Fixed Processing Overlay ────────────────────────────────────── */}
@@ -81,6 +84,15 @@ export function ProcessingOverlay({
                 }
               </p>
             </div>
+          </div>
+        </div>
+      )}
+
+      {matchingColours && !showProgress && (
+        <div className="fixed inset-0 overflow-hidden overscroll-contain z-[300001] flex items-center justify-center bg-white/60 backdrop-blur-md">
+          <div className="bg-white px-8 py-6 rounded-xl shadow-xl border border-slate-100 flex items-center gap-3">
+            <Loader2 className="w-5 h-5 text-indigo-500 animate-spin" />
+            <span className="text-[12px] font-black text-slate-900 uppercase tracking-tight">Matching colours for print</span>
           </div>
         </div>
       )}

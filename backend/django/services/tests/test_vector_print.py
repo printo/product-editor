@@ -225,6 +225,109 @@ def test_one_ink_artwork_is_traced_into_paths_of_that_ink():
     assert b"/Image" in with_white
 
 
+def test_art_in_exact_inks_prints_as_shapes_in_only_those_inks():
+    from services.vector_print import FLAT_ART_PX, flat_colours
+
+    art = Image.new("RGBA", (FLAT_ART_PX, FLAT_ART_PX), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(art)
+    draw.ellipse((200, 200, 2200, 2200), fill=(200, 30, 40, 255))
+    draw.rectangle((900, 900, 1500, 1500), fill=(250, 210, 40, 255))
+    draw.ellipse((1100, 1100, 1300, 1300), fill=(0, 0, 0, 0))
+    assert flat_colours(art) == [(200, 30, 40), (250, 210, 40)]
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "logo.png")
+        art.save(path)
+        overlay = {"type": "image", "source": "local", "fileId": "u1", "x": 0, "y": 0, "width": 50, "height": 100}
+        pdf = render_vector_pdf(CANVAS, [overlay], {"u1": path}, exact_inks=True)
+        # A layout with no colour limit prints the same file as it always did.
+        assert b"/Image" in render_vector_pdf(CANVAS, [overlay], {"u1": path})
+        # One thin dark ink keeps its exact colour, the one counted at the submit.
+        thin = Image.new("RGBA", (FLAT_ART_PX, 600), (0, 0, 0, 0))
+        for x in range(50, 2300, 40):
+            ImageDraw.Draw(thin).line((x, 40, x + 300, 560), fill=(30, 91, 28, 255), width=5)
+        thin.save(path)
+        one = _content(render_vector_pdf(CANVAS, [overlay], {"u1": path}, exact_inks=True))
+        assert set(re.findall(r"^.* rg$", one, re.M)) == {"0.118 0.357 0.11 rg"}
+        art.resize((900, 900)).save(path)
+        try:
+            render_vector_pdf(CANVAS, [overlay], {"u1": path}, exact_inks=True)
+            raise AssertionError("a picture that is not in exact colours must fail the job")
+        except ValueError:
+            pass
+    body = _content(pdf)
+    assert b"/Image" not in pdf
+    assert re.findall(r"^.* rg$", body, re.M) == ["0.784 0.118 0.157 rg", "0.98 0.824 0.157 rg"]
+    for other in (art.resize((1000, 1000)), Image.new("RGBA", (FLAT_ART_PX, 10), (1, 2, 3, 120))):
+        assert flat_colours(other) is None
+
+
+def test_a_colour_limit_covers_the_whole_design():
+    from services.vector_print import colour_limit, refuse_colours
+
+    colour = {"vectorOutput": True, "vectorInk": "colour"}
+    assert [colour_limit(colour, n) for n in (3, None, 9, True, "3")] == [3, 1, 1, 1, 1]
+    assert colour_limit({"vectorOutput": True, "vectorInk": "black"}, 3) == 1
+    for unset in ({"vectorInk": "colour"}, {"vectorOutput": True}, {"vectorOutput": True, "vectorInk": "red"}):
+        assert colour_limit(unset, 3) is None, unset
+
+    logo = {"type": "image", "source": "local", "fileId": "logo"}
+    inks = {"logo": [(255, 0, 0), (0, 0, 255)]}.get
+    check = lambda items, limit, white=False: refuse_colours([(items, white)], limit, inks)  # noqa: E731
+    assert check([logo, _text("A", "#ff0000")], 2) is None
+    assert "has 3" in check([logo, _text("A", "#00ff00")], 2)
+    assert check([logo, _text("A", "#ffffff"), _text(" ", "#00ff00")], 2) is None   # neither prints
+    assert "has 3" in check([logo, _text("A", "#ffffff")], 2, white=True)
+    assert "delete it" in check([{**logo, "fileId": "photo"}], 2)
+    assert "delete it" in check([{**logo, "source": "icon"}], 2)   # an icon never converted
+    assert "faded" in check([{**logo, "opacity": 0.5}], 2)
+    assert check([{**logo, "fileId": "photo", "opacity": 0}], 2) is None
+    assert check([_text("A", "#000000")], 1) is None
+    assert "black only" in check([_text("A", "#ff0000")], 1)
+    box = {"type": "shape", "fill": "transparent", "stroke": "#00ff00", "strokeWidth": 2}
+    assert check([logo, {**box, "strokeWidth": 0}], 2) is None and "has 3" in check([logo, box], 2)
+    assert check([logo, {**box, "opacity": 0}], 2) is None
+    assert check([logo, {"type": "shape", "fill": "#00ff00", "opacity": 0}], 2) is None
+    # Sides are counted together, white only on the one the product shows through.
+    white = _text("A", "#ffffff")
+    assert refuse_colours([([logo], True), ([white], False)], 2, inks) is None
+    assert "has 3" in refuse_colours([([logo], False), ([white], True)], 2, inks)
+    assert "has 3" in refuse_colours([([logo], False), ([_text("A", "#00ff00")], False)], 2, inks)
+    many = [{**logo, "fileId": str(i)} for i in range(21)]
+    assert "at most 20" in refuse_colours([(many, False)], 2, lambda _: [(0, 0, 0)])
+
+
+def test_a_crash_inside_the_tracer_fails_the_job_instead_of_hanging_it():
+    from unittest.mock import patch
+    from services import vector_print
+
+    class PanicException(BaseException):
+        pass
+
+    with patch.object(vector_print.vtracer, "convert_pixels", side_effect=PanicException("STUCK")):
+        try:
+            vector_print._mask_paths(Image.new("L", (10, 10), 255))
+            raise AssertionError("expected a ValueError")
+        except ValueError:
+            pass
+
+
+def test_a_colour_runs_a_little_under_the_one_beside_it():
+    from services.vector_print import FLAT_ART_PX, _traced_inks
+
+    art = Image.new("RGBA", (FLAT_ART_PX, 1000), (0, 0, 0, 0))
+    art.paste((200, 30, 40, 255), (200, 200, 1400, 800))
+    art.paste((30, 60, 200, 255), (1400, 200, 2200, 800))
+    _, layers = _traced_inks(art)
+    right, left = [], []
+    for (_, paths), edge, side in zip(layers, (right, left), (2, 0)):
+        for d, dx, _ in paths:
+            pen = BoundsPen(None)
+            parse_path(d, pen)
+            edge.append(pen.bounds[side] + dx)
+    assert max(right) - min(left) >= 2, (right, left)   # they overlap, so no paper shows between
+    assert max(right) < 1410
+
+
 def test_black_ink_on_cream_paper_is_traced_without_the_paper():
     from services.vector_print import _single_ink, _paper, _trace
 

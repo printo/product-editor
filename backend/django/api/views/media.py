@@ -1,7 +1,10 @@
 """Stateless image helpers: auto-orientation, line art and HEIC-to-JPEG conversion."""
+import base64
 import io
 import os
+import re
 import logging
+import threading
 from django.conf import settings
 from django.http import HttpResponse
 from rest_framework.views import APIView
@@ -14,8 +17,13 @@ from ..permissions import IsAuthenticatedWithAPIKey
 
 logger = logging.getLogger(__name__)
 
+# One at a time in each web process: a conversion takes seconds of CPU and about 300 MB.
+_COLOUR_ART_SLOT = threading.BoundedSemaphore(1)
+COLOUR_ART_WAIT_SECONDS = 5  # a waiting upload holds a web thread
+COLOUR_ART_PER_MINUTE = 60  # per order
 
-def _orientation_blocked(request, upload_file):
+
+def _orientation_blocked(request, upload_file, counter='orientation_detect', per_minute=None):
     """
     Refuse what the endpoint should never decode: more calls a minute than one
     order makes, a file over the upload ceiling, or a photo with more pixels
@@ -30,9 +38,9 @@ def _orientation_blocked(request, upload_file):
     order_id = (request.headers.get('X-Order-ID') or '').strip()
     scope = f'{getattr(api_key, "id", "x")}:{order_id or _get_client_ip(request)}'
     try:
-        window = f'orientation_detect:{scope}'
+        window = f'{counter}:{scope}'
         cache.add(window, 0, 60)
-        if cache.incr(window) > settings.ORIENTATION_DETECT_PER_MINUTE:
+        if cache.incr(window) > (per_minute or settings.ORIENTATION_DETECT_PER_MINUTE):
             response = Response(
                 {'detail': 'Too many orientation checks in the last minute.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -201,10 +209,27 @@ class OrientationDetectView(APIView):
         })
 
 
+_RECOLOUR = re.compile(r'[0-9a-f]{6}>[0-9a-f]{6}(,[0-9a-f]{6}>[0-9a-f]{6}){0,15}')
+
+
+def _colour_art_response(art, same=False):
+    """Art of exact colours and what they are, for the editor to match a whole
+    design to its number of colours. JSON, as neither proxy passes new headers on."""
+    if art is None:
+        return Response({'inks': None, 'art': None})
+    inks = [['#%02x%02x%02x' % ink[:3], count] for count, ink in sorted(art.getcolors(), reverse=True) if ink[3]]
+    if same:
+        return Response({'inks': inks, 'art': None})
+    out = io.BytesIO()
+    art.save(out, 'PNG')
+    return Response({'inks': inks, 'art': base64.b64encode(out.getvalue()).decode()})
+
+
 class VectorLineArtView(APIView):
     """POST /api/vector/line-art: an uploaded picture as a vector layout prints
-    it, a coloured one as black line art and one-ink art without its paper.
-    Stateless. 204 when the picture prints as it is."""
+    it, a coloured one as black line art and one-ink art without its paper. With
+    `colours`, in at most that many exact colours (services/line_art.py), as JSON
+    with the colours it holds. Stateless. 204 when the picture prints as it is."""
     permission_classes = [IsAuthenticatedWithAPIKey]
 
     @extend_schema(
@@ -212,28 +237,55 @@ class VectorLineArtView(APIView):
         summary="Convert a picture to line art",
         request={"multipart/form-data": inline_serializer(
             name="VectorLineArt",
-            fields={"file": drf_serializers.FileField(help_text="The picture to convert.")},
+            fields={
+                "file": drf_serializers.FileField(help_text="The picture to convert."),
+                "colours": drf_serializers.IntegerField(
+                    required=False, help_text="Solid shapes in at most this many colours, 1 being black."),
+                "white": drf_serializers.BooleanField(
+                    required=False, help_text="White counts as a colour (the product shows through)."),
+                "recolour": drf_serializers.CharField(
+                    required=False, help_text="Change colours of a picture already converted: `c81e28>1e3cc8,...`."),
+            },
         )},
         responses={
             (200, "image/png"): OpenApiTypes.BINARY,
+            (200, "application/json"): inline_serializer(name="VectorColourArt", fields={
+                "inks": drf_serializers.ListField(
+                    allow_null=True, help_text="With `colours`: `[\"#rrggbb\", pixels]` per colour, largest first. Null when nothing could be drawn."),
+                "art": drf_serializers.CharField(
+                    allow_null=True, help_text="The picture as a base64 PNG. Null when the one sent is already right."),
+            }),
             204: OpenApiResponse(description="Prints as it is: use the picture."),
-            400: OpenApiResponse(description="No `file`, not a picture, or too many pixels."),
+            400: OpenApiResponse(description="No `file`, not a picture, too many pixels, or `colours` out of range."),
             413: OpenApiResponse(description="File over the upload size limit."),
             429: OpenApiResponse(description="Too many picture checks for this order in the last minute."),
         },
     )
     def post(self, request):
+        from services.vector_print import MAX_FLAT_COLOURS, WHITE_FROM, flat_colours
+        colours = str(request.data.get('colours') or '')
+        if colours and colours not in map(str, range(1, MAX_FLAT_COLOURS + 1)):
+            return Response({'detail': f"'colours' must be 1 to {MAX_FLAT_COLOURS}."}, status=status.HTTP_400_BAD_REQUEST)
+        white = str(request.data.get('white') or '').lower() in ('1', 'true')
+        recolour = str(request.data.get('recolour') or '')
+        if recolour:
+            if not colours or not _RECOLOUR.fullmatch(recolour):
+                return Response({'detail': "'recolour' must be like c81e28>1e3cc8, with 'colours'."}, status=status.HTTP_400_BAD_REQUEST)
+            recolour = {tuple(bytes.fromhex(a)): tuple(bytes.fromhex(b))
+                        for a, b in (pair.split('>') for pair in recolour.split(','))}
         upload_file = request.FILES.get('file')
         if not upload_file:
             return Response({'detail': "Missing 'file' multipart field"}, status=status.HTTP_400_BAD_REQUEST)
         # The same size, pixel and per-order limits as the orientation check.
-        blocked = _orientation_blocked(request, upload_file)
+        # Drawing in exact colours is far heavier, so it has a lower limit of its own.
+        limits = {'counter': 'colour_art', 'per_minute': COLOUR_ART_PER_MINUTE} if colours else {}
+        blocked = _orientation_blocked(request, upload_file, **limits)
         if blocked is not None:
             return blocked
 
         from PIL import Image
         from services.image_loader import open_source_rgba
-        from services.line_art import line_art
+        from services.line_art import limited_art, line_art, recoloured
         try:
             # Every format but JPEG is decoded whole, so it gets the lower ceiling.
             with Image.open(upload_file) as header:
@@ -243,9 +295,25 @@ class VectorLineArtView(APIView):
                 return Response({'detail': 'Image has too many pixels.'}, status=status.HTTP_400_BAD_REQUEST)
             upload_file.seek(0)
             picture = open_source_rgba(upload_file, fit_to=(1600, 1600))
+            exact = flat_colours(picture) if colours else None
+            if recolour:
+                if not exact:
+                    return Response({'detail': 'Only a converted picture can be recoloured.'}, status=status.HTTP_400_BAD_REQUEST)
+                return _colour_art_response(recoloured(picture, recolour))
+            counted = [ink for ink in exact or () if white or min(ink) < WHITE_FROM]
+            if exact and (len(counted) <= int(colours) if int(colours) > 1 else exact == [(0, 0, 0)]):
+                return _colour_art_response(picture, same=True)
             picture.thumbnail((1600, 1600))
         except (OSError, ValueError, SyntaxError):
             return Response({'detail': 'Not a picture.'}, status=status.HTTP_400_BAD_REQUEST)
+        if colours:
+            if not _COLOUR_ART_SLOT.acquire(timeout=COLOUR_ART_WAIT_SECONDS):
+                return Response({'detail': 'Busy, please try again.'}, status=status.HTTP_429_TOO_MANY_REQUESTS,
+                                headers={'Retry-After': '10'})
+            try:
+                return _colour_art_response(limited_art(picture, int(colours), white))
+            finally:
+                _COLOUR_ART_SLOT.release()
         result = line_art(picture)
         if result is None:
             return Response(status=status.HTTP_204_NO_CONTENT)

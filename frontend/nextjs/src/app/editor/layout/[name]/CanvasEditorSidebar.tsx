@@ -16,8 +16,9 @@ import { UnprintableTextNote } from './EditorNotices';
 import { IMAGE_AND_PDF_ACCEPT_ATTR } from '@/lib/upload-utils';
 import { convertAndPartitionFiles, type ServerHeicConverter } from '@/lib/heic-convert';
 import { useIsPhone } from '@/lib/use-is-phone';
+import { MIN_RASTER_PX, rasterFileName, rasterizeSvgUrl } from '@/lib/icon-raster';
 import { ownIconUrl } from '@/lib/icon-source';
-import { fetchLineArt } from '@/lib/line-art';
+import { fetchColourArt, fetchLineArt } from '@/lib/line-art';
 import { DEFAULT_OVERLAY_FONT, fontOptionLabel, loadRingFonts, overlayFontFamily } from '@/lib/overlay-fonts';
 import { editRing, newRing, positionPatch, ringLetters, sideHasRoom, SIDE_FULL, type RingPatch } from '@/lib/arc-text-edit';
 import { ringEditEnv } from '@/lib/arc-text-env';
@@ -378,6 +379,8 @@ export function CanvasEditorSidebar({
   const seeThrough = transparentBackground(layout?.printSheet);
   // A vector print has no background and no main photo.
   const vector = Boolean(layout?.vectorOutput);
+  // How many colours its file may hold (1 is black only); undefined for any.
+  const colourLimit: number | undefined = vector ? layout.vectorColours : undefined;
   const addTabs = seeThrough || vector ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
   const [phoneView, setPhoneView] = useState<PhoneView>(() => (tabForSelection(selectedLayer) || layout?.vectorOutput ? 'add' : 'photo'));
 
@@ -607,11 +610,49 @@ export function CanvasEditorSidebar({
     try {
       // One at a time: each is decoded whole on a web worker.
       const drawn: (File | null)[] = [];
-      for (const f of files) drawn.push(await fetchLineArt(f, apiBase ?? '', getAuthHeaders));
+      for (const f of files) drawn.push(colourLimit
+        ? await fetchColourArt(f, apiBase ?? '', getAuthHeaders, { colours: colourLimit, white: seeThrough })
+        : await fetchLineArt(f, apiBase ?? '', getAuthHeaders));
       return drawn;
     } finally {
       setConverting(false);
     }
+  };
+
+  // Where the colours are limited the picture prints only converted, so one that
+  // could not be is not added.
+  const convertedOnly = (picked: File[], drawn: (File | null)[]) => {
+    if (drawn.includes(null)) onUploadWarning(`That picture could not be prepared for this product. ${
+      colourLimit === 1 ? 'It prints in black only, and there is nothing dark in it to print. ' : ''}Please try again or use another one.`);
+    return picked.map((from, i) => ({ from, file: drawn[i] })).filter((p): p is { from: File; file: File } => p.file !== null);
+  };
+
+  // An icon goes through the same conversion as a picture, so any icon fits the limit.
+  const convertedIcon = async (icon: ImageOverlay, size: { width: number; height: number } | null) => {
+    const longest = Math.max(size?.width ?? 1, size?.height ?? 1);
+    const px = (side?: number) => Math.max(MIN_RASTER_PX, Math.round(((side ?? 1) / longest) * 1024));
+    try {
+      const picture = await rasterizeSvgUrl(ownIconUrl(icon.src), px(size?.width), px(size?.height), rasterFileName(icon.label));
+      return convertedOnly([picture], await convertToLineArt([picture]))[0]?.file;
+    } catch (err) {
+      console.error('[icon]', err);
+      onUploadWarning('That icon could not be prepared. Please try again or choose another one.');
+    }
+  };
+
+  // Keeps the lost image's place, size and rotation. The fileId is cleared so
+  // the new File is stored for the next restore.
+  const replaceLostImage = async (picked: File[], oIdx: number) => {
+    const [from] = await prepareImageFiles(picked, 1);
+    if (!from) return;
+    const file = colourLimit ? convertedOnly([from], await convertToLineArt([from]))[0]?.file : from;
+    const card = latestCanvas.current;
+    if (!file || !card) return;
+    pushUndo(card, true);
+    const newOverlays = card.overlays.map((o, i) => i === oIdx && o.type === 'image'
+      ? { ...o, src: getFileUrl(file), originalFile: file, fileId: undefined, label: from.name }
+      : o);
+    debouncedRender({ ...card, overlays: newOverlays });
   };
 
   // The add controls of the Icons and Uploads tabs. Shown on their own when
@@ -622,11 +663,17 @@ export function CanvasEditorSidebar({
                         if (!e.target.files?.length) return;
                         const rawFiles = Array.from(e.target.files);
                         e.target.value = '';
-                        const picked = await prepareImageFiles(rawFiles, null);
+                        let picked = await prepareImageFiles(rawFiles, null);
                         if (picked.length === 0) return;
                         // A vector layout shows each picture as it will print
                         // (line art, or a logo without its paper), from the start.
-                        const drawn = vector ? await convertToLineArt(picked) : [];
+                        let drawn = vector ? await convertToLineArt(picked) : [];
+                        if (colourLimit) {
+                          const kept = convertedOnly(picked, drawn);
+                          if (kept.length === 0) return;
+                          picked = kept.map(k => k.from);
+                          drawn = kept.map(k => k.file);
+                        }
                         const files = picked.map((file, i) => drawn[i] ?? file);
                         // The box takes the photo's own shape. Its sides are
                         // percentages of a canvas that is rarely square, so
@@ -654,7 +701,7 @@ export function CanvasEditorSidebar({
                             type: 'image', src: getFileUrl(file), originalFile: file,
                             source: 'local', x: 50, y: 50, ...boxes[i],
                             rotation: 0, opacity: 1, label: picked[i].name,
-                            ...(drawn[i] ? { altFile: picked[i], isLineArt: true } : {}),
+                            ...(drawn[i] ? { isLineArt: true, ...(colourLimit ? {} : { altFile: picked[i] }) } : {}),
                           };
                           updated = { ...updated, overlays: [...updated.overlays, newOverlay] };
                         }
@@ -670,9 +717,17 @@ export function CanvasEditorSidebar({
                     const size = await pictureSize(ownIconUrl(imgOverlay.src));
                     const box = addedPhotoBox(size?.width ?? 1, size?.height ?? 1,
                       layout?.canvas?.width || 1200, layout?.canvas?.height || 1800, imgOverlay.width);
-                    pushUndo(editingCanvas, true);
-                    const newOverlay: Overlay = { type: 'image', ...imgOverlay, ...box };
-                    const updated = { ...editingCanvas, overlays: [...editingCanvas.overlays, newOverlay] };
+                    let converted: Partial<ImageOverlay> = {};
+                    if (colourLimit) {
+                      const file = await convertedIcon(imgOverlay, size);
+                      if (!file) return;
+                      converted = { source: 'local', src: getFileUrl(file), originalFile: file, isLineArt: true };
+                    }
+                    const card = colourLimit ? latestCanvas.current : editingCanvas;
+                    if (!card) return;
+                    pushUndo(card, true);
+                    const newOverlay: Overlay = { type: 'image', ...imgOverlay, ...box, ...converted };
+                    const updated = { ...card, overlays: [...card.overlays, newOverlay] };
                     debouncedRender(updated);
                     setSelectedLayer({ type: 'image', index: updated.overlays.length - 1 });
                   }} />
@@ -699,7 +754,7 @@ export function CanvasEditorSidebar({
   const convertingCover = converting && (
     <dialog ref={el => { if (el && !el.open) el.showModal(); }} onCancel={e => e.preventDefault()}
       className="rounded-xl bg-white px-4 py-3 shadow-xl ring-1 ring-slate-900/5 backdrop:bg-white/60 cursor-wait">
-      <p role="status" className="text-xs text-slate-700">Turning your picture into line art…</p>
+      <p role="status" className="text-xs text-slate-700">{(colourLimit ?? 0) > 1 ? 'Preparing your picture for print. A photo or a shaded logo becomes black lines…' : 'Turning your picture into line art…'}</p>
     </dialog>
   );
 
@@ -967,17 +1022,6 @@ export function CanvasEditorSidebar({
                   const newOverlays = editingCanvas.overlays.map((o, i) => i === oIdx ? { ...o, ...patch } : o);
                   debouncedRender({ ...editingCanvas, overlays: newOverlays as Overlay[] });
                 };
-                // Keeps the lost image's place, size and rotation. The fileId is
-                // cleared so the new File is stored for the next restore.
-                const replaceLostImage = async (picked: File[]) => {
-                  const [file] = await prepareImageFiles(picked, 1);
-                  if (!file) return;
-                  pushUndo(editingCanvas, true);
-                  const newOverlays = editingCanvas.overlays.map((o, i) => i === oIdx && o.type === 'image'
-                    ? { ...o, src: getFileUrl(file), originalFile: file, fileId: undefined, label: file.name }
-                    : o);
-                  debouncedRender({ ...editingCanvas, overlays: newOverlays });
-                };
                 return (
                   <div className="space-y-2 md:space-y-5">
                     <div className="flex items-center justify-between gap-2 pb-2 md:pb-4 border-b border-slate-100">
@@ -1009,7 +1053,7 @@ export function CanvasEditorSidebar({
                             onChange={e => {
                               const picked = Array.from(e.target.files ?? []);
                               e.target.value = '';
-                              if (picked.length) void replaceLostImage(picked);
+                              if (picked.length) void replaceLostImage(picked, oIdx);
                             }} />
                         </label>
                       </div>
@@ -1042,7 +1086,7 @@ export function CanvasEditorSidebar({
                         ))}
                       </div>
                     )}
-                    <OpacityControl value={imgOverlay.opacity} tone="rose" onChange={opacity => updateImage({ opacity })} />
+                    {!(colourLimit && imgOverlay.opacity === 1) && <OpacityControl value={imgOverlay.opacity} tone="rose" onChange={opacity => updateImage({ opacity })} />}
                     <div className="space-y-1 pt-1 md:space-y-5 md:pt-5 border-t border-slate-100">
                       <RotationControl value={imgOverlay.rotation || 0}
                         onChange={v => updateImage({ rotation: v })} />
@@ -1105,6 +1149,7 @@ export function CanvasEditorSidebar({
                     onShape={shape => editRingAt(oIdx, shape === 'arc' ? { shape, letterSpacing: 0 } : { shape }, editingCanvas)}
                     onDelete={() => deleteOverlay(oIdx)}
                     fonts={selectedFonts} fontLanguages={fontLanguages} loadGoogleFont={loadGoogleFont}
+                    blackOnly={colourLimit === 1}
                   />
                 );
               }
@@ -1145,7 +1190,11 @@ export function CanvasEditorSidebar({
                               className="p-2 md:p-1.5 text-slate-500 hover:text-indigo-600 transition-colors rounded-lg"><Plus className="w-3.5 h-3.5" /></HoldButton>
                           </div>
                 );
-                const colorField = (
+                // Nothing to choose where only black prints.
+                const colourHint = (colourLimit ?? 0) > 1 && (
+                  <p className="text-[10px] text-slate-500">Prints in up to {colourLimit} colours. When you save, any extra colour becomes the closest one in your design.</p>
+                );
+                const colorField = colourLimit === 1 && (overlay.color || '#000000') === '#000000' ? null : (
                   <div className="bg-white border border-slate-200 rounded-lg h-11 flex items-center justify-center shadow-sm">
                             <ColorPicker value={overlay.color || '#000000'} showHex={false} ariaLabel="Text colour" onChange={color => updateOverlay({ color })} />
                           </div>
@@ -1197,10 +1246,11 @@ export function CanvasEditorSidebar({
                       <div className="flex items-center gap-2">
                         <div className="flex-1 min-w-0">{alignField}</div>
                         <div className="w-32 shrink-0 flex items-center gap-2">
-                          <div className="flex-1 min-w-0">{colorField}</div>
+                          {colorField && <div className="flex-1 min-w-0">{colorField}</div>}
                           {deleteButton}
                         </div>
                       </div>
+                      {colourHint}
                       {contentField}
                       {rotateField}
                       {centerField}
@@ -1228,11 +1278,12 @@ export function CanvasEditorSidebar({
                           <label className={label}>Size</label>
                           {sizeField}
                         </div>
-                        <div className="space-y-3">
+                        {colorField && <div className="space-y-3">
                           <label className={label}>Color</label>
                           {colorField}
-                        </div>
+                        </div>}
                       </div>
+                      {colourHint}
 
                       <div className="space-y-3">
                         <span id={`${fieldId}-align`} className={`block ${label}`}>Alignment</span>
@@ -1324,7 +1375,7 @@ export function CanvasEditorSidebar({
                       </button>
                     </div>
 
-                    <OpacityControl value={imgOverlay.opacity} tone="emerald" onChange={opacity => updateImage({ opacity })} />
+                    {!(colourLimit && imgOverlay.opacity === 1) && <OpacityControl value={imgOverlay.opacity} tone="emerald" onChange={opacity => updateImage({ opacity })} />}
 
                     <div className="flex items-center justify-between gap-3 pt-2 md:block md:space-y-3 md:pt-5 border-t border-slate-100">
                       <label className="text-[11px] font-medium text-slate-500 uppercase">Position</label>

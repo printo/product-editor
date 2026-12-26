@@ -9,6 +9,8 @@ What goes in:
   * icons    -> paths when the icon is a single-colour, fill-only SVG
   * art in one dark ink on a see-through ground (a logo or scanned stamp, as
     services/line_art.py leaves it) -> paths in that ink
+  * where the layout limits its colours, every picture and icon: art in a few
+    exact colours (services/line_art.py `limited_art`) -> paths in each of them
   * anything else (other icons, stickers, coloured images) -> the picture as
     it is, unconverted
 
@@ -51,7 +53,7 @@ _ICON_SRC = re.compile(
     r"^https://api\.(?:iconify\.design|simplesvg\.com|unisvg\.com)/([a-z0-9-]+)/([a-z0-9-]+)\.svg(?:\?.*)?$", re.I,
 )
 _KAPPA = 0.5522847498  # control-point distance of a quarter circle as a Bezier
-_WHITE_FROM = 250
+WHITE_FROM = 250
 _TRACE_PX = (1500, 2500)  # long side a picture is traced at: enough for smooth edges, not endless paths
 _OFF_PAPER = 90  # how far (any channel) a pixel must be from the paper to be ink
 _SHARP = 35  # a step this big between neighbours is a drawn edge, not a shadow
@@ -61,6 +63,12 @@ _SOLID_ALPHA = 215  # a pixel at least this opaque prints as solid ink
 _SEEN_ALPHA = 20  # a pixel fainter than this is not noticed
 _FAINT_SHARE = 0.01  # a smaller share of faint pixels than this is stray
 _PALE_FROM = 150  # an ink lighter than this is pale: kept as a picture
+_COLOUR_TRACE = {"corner_threshold": 45, "length_threshold": 8.0, "splice_threshold": 30}  # smoothest on real logos
+FLAT_ART_PX = 2400  # long side of the art made for a colour limit
+MAX_FLAT_COLOURS = 8  # more inks than this is a picture, not solid-colour art
+VECTOR_INKS = ("black", "colour")  # a layout's `vectorInk`
+MAX_LIMITED_PICTURES = 20  # different ones in a design with a colour limit: each is opened at the submit
+_TRAP_PX = 3  # how far a colour runs under the next one, so no gap shows between their curves
 _JOINERS = "‌‍।॥"  # belong to whichever script surrounds them
 
 
@@ -71,14 +79,90 @@ def is_vector_layout(definition) -> bool:
     return definition.get("vectorOutput") is True
 
 
+def colour_limit(definition, requested=None) -> int | None:
+    """How many colours this order may print: 1 is black only, None is any (a
+    layout ops have not set). The layout only says black or colour; the number
+    is the order's (`requested`), and an order without one prints in black."""
+    ink = definition.get("vectorInk") if is_vector_layout(definition) else None
+    if ink not in VECTOR_INKS:
+        return None
+    return requested if ink == "colour" and is_colour_limit(requested) else 1
+
+
+def is_colour_limit(value) -> bool:
+    return type(value) is int and 1 <= value <= MAX_FLAT_COLOURS
+
+
+def parse_colours(raw) -> int | None:
+    """A caller's number of colours; None when it sent none. ValueError when it
+    is not a whole number from 1 to MAX_FLAT_COLOURS."""
+    if raw is None or str(raw).strip() == "":
+        return None
+    text = str(raw).strip()
+    if isinstance(raw, bool) or text not in map(str, range(1, MAX_FLAT_COLOURS + 1)):
+        raise ValueError(f"colours must be a whole number from 1 to {MAX_FLAT_COLOURS}.")
+    return int(text)
+
+
+def refuse_colours(sides: list, limit: int, picture_inks) -> str | None:
+    """Why a design prints more colours than `limit`, in words for the customer,
+    or None. `sides` is [(items, white shows there)], counted together.
+    `picture_inks(file_id)` gives an uploaded picture's exact colours, None when
+    it was not made for a colour limit."""
+    pictures = {o.get("fileId") for overlays, _ in sides for o in overlays if o["type"] == "image"}
+    if len(pictures) > MAX_LIMITED_PICTURES:
+        return f"A design for this product may hold at most {MAX_LIMITED_PICTURES} different pictures and icons."
+    printed = set()
+    for overlays, white_shows in sides:
+        inks, why = _side_inks(overlays, picture_inks)
+        if why:
+            return why
+        printed |= {tuple(c[:3]) for c in inks if (len(c) < 4 or c[3] > 0) and (white_shows or not _is_white(c))}
+    if limit == 1:
+        return None if printed <= {(0, 0, 0)} else (
+            "This product prints in black only. Please make everything in your design black.")
+    if len(printed) > limit:
+        return (f"This product prints in up to {limit} colours, and your design has {len(printed)}. "
+                "Please give some items the same colour.")
+    return None
+
+
+def _side_inks(overlays: list, picture_inks) -> tuple[set, str | None]:
+    """(every colour one side draws, None), or (set(), why it cannot print)."""
+    inks = set()
+    for o in overlays:
+        kind = o["type"]
+        if kind == "image":
+            opacity = float(o.get("opacity") if o.get("opacity") is not None else 1)
+            if opacity <= 0:
+                continue
+            if opacity < 1:
+                return set(), "A picture or icon in your design is faded, which this product cannot print. Set its opacity to 100%."
+            # An icon still named by its address was added before the limit was set.
+            found = picture_inks(str(o["fileId"])) if o.get("source") == "local" else None
+            if found is None:
+                return set(), ("A picture or icon in your design is not ready for this product. "
+                               "Please delete it, then add it again from Uploads or Icons.")
+            inks.update(found)
+        elif kind == "shape":
+            if float(o.get("strokeWidth") or 0) > 0:
+                inks.add(_parse_color(o.get("stroke") or "#000000", o.get("opacity")))
+            inks.add(_parse_color(o.get("fill") or "transparent", o.get("opacity")))
+        elif str(o.get("text") or "").strip():
+            inks.add(_parse_color(o.get("color") or "#000000"))
+    return inks, None
+
+
 def _is_white(rgba: tuple) -> bool:
-    return min(rgba[:3]) >= _WHITE_FROM
+    return min(rgba[:3]) >= WHITE_FROM
 
 
 class _Page:
     """The content stream, in canvas pixels (y down), and its pictures."""
 
-    def __init__(self):
+    def __init__(self, exact_inks: bool = False):
+        self.exact_inks = exact_inks  # the layout limits its colours, so its pictures are art of exact inks
+        self.traced: dict[str, list] = {}  # by file: a repeated picture is traced once
         self.ops: list[str] = []
         self.images: list[tuple[int, int, str, bytes, bytes]] = []
 
@@ -445,14 +529,67 @@ def _image(page: _Page, o: dict, cw: int, ch: int, uploaded_files: dict) -> None
     # Twice the printed size is all the sharpness the page can use; a phone
     # photo embedded whole made a 46 MB file and could kill the worker.
     limit = max(_TRACE_PX[0], int(2 * max(w, h)))
+    origin = turn.translate(x, y)
+    if page.exact_inks:
+        _flat_art(page, path, origin, w, h)
+        return
     picture = open_source_rgba(path, fit_to=(limit, limit))
     picture.thumbnail((limit, limit), Image.Resampling.LANCZOS)
-    origin = turn.translate(x, y)
     if opacity < 1.0:
         picture.putalpha(picture.getchannel("A").point(lambda v: int(v * opacity)))
         page.image(picture, origin.translate(0, h).scale(w, -h))
         return
     _artwork(page, picture, origin, w, h)
+
+
+def flat_colours(picture) -> list[tuple[int, int, int]] | None:
+    """The inks, largest first, of a picture made for a colour limit: every pixel
+    is exactly one of them or see-through. None for any other picture."""
+    if max(picture.size) != FLAT_ART_PX or sum(picture.getchannel("A").histogram()[1:255]):
+        return None
+    colours = picture.getcolors(MAX_FLAT_COLOURS * 2)
+    if not colours:
+        return None
+    inks = [c[:3] for _, c in sorted(colours, reverse=True) if c[3]]
+    return inks if 0 < len(inks) <= MAX_FLAT_COLOURS else None
+
+
+def _flat_art(page: _Page, path: str, origin: Transform, w: float, h: float) -> None:
+    """Art of exact inks as paths, `w` x `h` canvas px with its corner at `origin`."""
+    if path not in page.traced:
+        page.traced[path] = _traced_inks(open_source_rgba(path))
+    size, layers = page.traced[path]
+    to_canvas = origin.scale(w / size[0], h / size[1])
+    for ink, paths in layers:
+        page.ink(ink)
+        for d, dx, dy in paths:
+            parse_path(d, TransformPen(_PdfPen(page.ops), to_canvas.translate(dx, dy)))
+            page.ops.append("f")
+
+
+def _traced_inks(picture) -> tuple[tuple[int, int], list]:
+    """(size, [(ink, its shapes)]), the largest ink first. A colour runs a little
+    way under the ones drawn after it (a trap), never past the art's own edge."""
+    inks = flat_colours(picture)
+    if not inks:
+        raise ValueError("A picture in this design is not in exact colours.")
+    logger.info("vector picture %dx%d px: traced (%d inks)", picture.width, picture.height, len(inks))
+    masks = ink_masks(picture, inks)
+    layers = []
+    for i, ink in enumerate(inks):
+        later = Image.new("L", picture.size, 0)
+        for mask in masks[i + 1:]:
+            later = ImageChops.lighter(later, mask)
+        spread = masks[i].filter(ImageFilter.MaxFilter(2 * _TRAP_PX + 1))
+        mask = ImageChops.lighter(masks[i], ImageChops.multiply(spread, later))
+        layers.append((ink, _mask_paths(mask, **_COLOUR_TRACE)))
+    return picture.size, layers
+
+
+def ink_masks(picture, inks: list) -> list:
+    """Per ink, the pixels of the art that are it."""
+    alpha = picture.getchannel("A")
+    return [ImageChops.multiply(_off_paper(picture, ink).point(lambda v: 0 if v else 255), alpha) for ink in inks]
 
 
 def _artwork(page: _Page, picture, origin: Transform, w: float, h: float) -> None:
@@ -598,15 +735,27 @@ def _trace(picture, paper: tuple) -> tuple[int, int, list[tuple[str, float, floa
     ink = ImageChops.lighter(ink, pale.point(lambda v: 255 if v > 127 else 0))
     if not ink.getbbox():
         return size[0], size[1], []
-    flat = ImageChops.invert(ink).convert("RGBA")
-    svg = vtracer.convert_pixels(flat.tobytes(), size[0], size[1], vtracer.Config(clustering="bw"))
+    return size[0], size[1], _mask_paths(ink)
+
+
+def _mask_paths(mask, **settings) -> list[tuple[str, float, float]]:
+    """[(path data, x, y)] round the white areas of a mask, holes included."""
+    flat = ImageChops.invert(mask).convert("RGBA")
+    try:
+        svg = vtracer.convert_pixels(flat.tobytes(), *mask.size, vtracer.Config(clustering="bw", **settings))
+    except BaseException as exc:
+        # A Rust panic (an endlessly jagged outline) is no Exception: the render
+        # task would not see it and the job would hang.
+        if type(exc).__name__ != "PanicException":
+            raise
+        raise ValueError("A picture in this design is too detailed to trace.") from exc
     paths = []
     for el in ElementTree.fromstring(svg.encode()).iter():
         if el.tag.rsplit("}", 1)[-1] != "path":
             continue
         moved = re.match(r"translate\(([-\d.]+)[ ,]+([-\d.]+)\)", el.get("transform") or "")
         paths.append((el.get("d") or "", float(moved[1]) if moved else 0.0, float(moved[2]) if moved else 0.0))
-    return size[0], size[1], paths
+    return paths
 
 
 # -- The file -----------------------------------------------------------------
@@ -654,12 +803,14 @@ def _pdf(page: _Page, width: float, height: float, to_page: str) -> bytes:
 
 def render_vector_pdf(
     canvas: dict, overlays: list | None, uploaded_files: dict | None = None, print_box: tuple | None = None,
+    exact_inks: bool = False,
 ) -> bytes:
     """One canvas's print file. `print_box` (l, t, r, b in canvas px) is the
-    layout's bleed area when it prints only that; None prints the whole canvas."""
+    layout's bleed area when it prints only that; None prints the whole canvas.
+    `exact_inks`: the layout limits its colours."""
     cw, ch = canvas["width"], canvas["height"]
     check_overlays(overlays or [])
-    page = _Page()
+    page = _Page(exact_inks)
     for o in overlays or []:
         kind = o.get("type")
         if kind == "text":

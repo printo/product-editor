@@ -23,6 +23,9 @@ export interface LayoutFrame {
   borderRadiusMm?: number | string; // Corner Radius
 }
 
+/** Black only, or as many colours as the order says. */
+export type VectorInk = 'black' | 'colour';
+
 export interface LayoutConfig {
   name: string;
   canvas: {
@@ -58,6 +61,7 @@ export interface LayoutConfig {
   printSheet?: PrintSheet;
   orientationRotatable?: boolean;
   vectorOutput?: boolean;
+  vectorInk?: VectorInk;
   singleDesign?: boolean;
 }
 
@@ -251,6 +255,8 @@ export interface LayoutFormState {
   orientationRotatable: boolean;
   /** Undefined until a layout has it or ops tick it, so other saves are unchanged. */
   vectorOutput?: boolean;
+  /** What a vector file prints in. Undefined on a layout never set, which prints every colour as it is. */
+  vectorInk?: VectorInk;
   /** One design whatever the quantity ordered. Undefined for the same reason. */
   singleDesign?: boolean;
   surfaces: SurfaceEditorState[];
@@ -264,7 +270,7 @@ export interface LayoutFormState {
 
 /** What a save would store, as text, to tell whether the form was changed. */
 export const formSnapshot = (s: LayoutFormState): string => snapshotOf([
-  s.layoutId, s.layoutName, s.layoutType, s.tagKeys, s.orientationRotatable, s.vectorOutput, s.singleDesign,
+  s.layoutId, s.layoutName, s.layoutType, s.tagKeys, s.orientationRotatable, s.vectorOutput, s.vectorInk, s.singleDesign,
   s.surfaces, s.widthMm, s.heightMm, s.dpi, s.frames, s.frameMask, s.printSheet,
 ]);
 
@@ -296,6 +302,7 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
       tagKeys: s.tagKeys,
       orientationRotatable: s.orientationRotatable,
       vectorOutput: s.vectorOutput,
+      vectorInk: s.vectorInk,
       singleDesign: s.singleDesign,
       surfaces: surfacesData,
     };
@@ -324,6 +331,7 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
       printSheet: printSheetJson(s.printSheet),
       orientationRotatable: s.orientationRotatable,
       vectorOutput: s.vectorOutput,
+      vectorInk: s.vectorInk,
       singleDesign: s.singleDesign,
     };
 

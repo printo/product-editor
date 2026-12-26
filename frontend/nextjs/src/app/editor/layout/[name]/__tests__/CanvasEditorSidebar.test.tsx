@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CanvasEditorSidebar, addedPhotoBox, type CanvasEditorSidebarProps } from '../CanvasEditorSidebar';
+import { rasterizeSvgUrl } from '@/lib/icon-raster';
 import type { LayerSelection } from '../LayersPanel';
 import type { CanvasItem, Overlay } from '../types';
 
 jest.mock('heic2any', () => ({ __esModule: true, default: jest.fn(() => Promise.reject(new Error('unreadable'))) }));
+jest.mock('@/lib/icon-raster', () => ({ ...jest.requireActual('@/lib/icon-raster'), rasterizeSvgUrl: jest.fn() }));
 
 const lost = {
   id: 'o1', type: 'image', source: 'local', fileId: 'idb-1', src: 'blob:dead', label: 'logo.png',
@@ -501,6 +503,60 @@ describe('CanvasEditorSidebar — a picture converted to line art', () => {
     finish(new Response('png', { status: 200 }));
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(view.debouncedRender).not.toHaveBeenCalled();
+  });
+});
+
+describe('CanvasEditorSidebar: a layout that limits the colours', () => {
+  it('converts an icon like a picture', async () => {
+    (rasterizeSvgUrl as jest.Mock).mockResolvedValue(new File(['png'], 'icon-heart.png', { type: 'image/png' }));
+    global.fetch = jest.fn(async () => new Response(JSON.stringify({ inks: [['#ff0000', 9]], art: btoa('png') }), { status: 200 }));
+    const props = setup([], { type: 'canvas', index: -1 }, canvasWith([]), limited(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Icons' }));
+    fireEvent.click(screen.getByRole('button', { name: /Add New Icon/ }));
+    fireEvent.click((await screen.findAllByRole('img'))[0]);
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled(), { timeout: 4000 });
+    const [added] = (props.debouncedRender as jest.Mock).mock.calls[0][0].overlays;
+    expect(added).toMatchObject({ source: 'local', isLineArt: true });
+    expect(added.originalFile).toBeInstanceOf(File);
+    expect(screen.queryByLabelText(/opacity/i)).toBeNull();
+  });
+
+  const limited = (colours: number): Partial<CanvasEditorSidebarProps> => ({
+    layout: { canvas: { width: 600, height: 400 }, frames: [], vectorOutput: true, vectorColours: colours },
+    getImageMetadata: jest.fn(async () => ({ width: 10, height: 10 })) as never,
+    onUploadWarning: jest.fn(),
+  });
+  const upload = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
+    fireEvent.change(screen.getByLabelText(/Add extra image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+  };
+
+  it('adds the converted picture with no way back to the original', async () => {
+    global.fetch = jest.fn(async () => new Response(JSON.stringify({ inks: [['#ff0000', 9]], art: btoa('png') }), { status: 200 }));
+    const props = setup([], { type: 'canvas', index: -1 }, canvasWith([]), limited(2));
+    upload();
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    const [added] = (props.debouncedRender as jest.Mock).mock.calls[0][0].overlays;
+    expect(added).toMatchObject({ isLineArt: true, label: 'logo.png' });
+    expect(added.altFile).toBeUndefined();
+  });
+
+  it('adds nothing, and says so, when the picture could not be converted', async () => {
+    global.fetch = jest.fn(async () => new Response(JSON.stringify({ inks: null, art: null }), { status: 200 }));
+    const extra = limited(2);
+    const props = setup([], { type: 'canvas', index: -1 }, canvasWith([]), extra);
+    upload();
+    await waitFor(() => expect(extra.onUploadWarning).toHaveBeenCalledWith(expect.stringContaining('could not be prepared')));
+    expect(props.debouncedRender).not.toHaveBeenCalled();
+  });
+
+  it('offers no text colour where only black prints, unless the text is not black yet', () => {
+    const text = (color: string) => ({ type: 'text', id: 't', text: 'Hi', x: 50, y: 50, fontSize: 40, color }) as Overlay;
+    const first = setup([text('#000000')], { type: 'text', index: 0 }, canvasWith([text('#000000')]), limited(1));
+    expect(screen.queryByLabelText('Text colour')).toBeNull();
+    first.unmount();
+    setup([text('#ff0000')], { type: 'text', index: 0 }, canvasWith([text('#ff0000')]), limited(1));
+    expect(screen.getByLabelText('Text colour')).toBeInTheDocument();
   });
 });
 
