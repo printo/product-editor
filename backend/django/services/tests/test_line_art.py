@@ -1,5 +1,6 @@
 """services/line_art.py. Skips where OpenCV is absent (the CI image)."""
 import importlib.util
+import io
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -189,22 +190,23 @@ def test_what_would_print_wrong_or_never_finish_is_not_taken():
     from services.line_art import limited_art
     import numpy as np
 
-    # A small word whose strokes are too thin to have a solid colour.
+    # Small marks of several colours each: there is no one colour to read from them.
     word = Image.new("RGBA", (500, 300), (255, 255, 255, 255))
     draw = ImageDraw.Draw(word)
     draw.rectangle((60, 40, 440, 130), fill=(27, 127, 58))
     for x in range(60, 440, 12):
-        draw.line((x, 180, x + 8, 240), fill=(200, 30, 40), width=2)
+        draw.line((x, 180, x + 4, 210), fill=(200, 30, 40), width=2)
+        draw.line((x + 4, 210, x + 8, 240), fill=(20, 60, 200), width=2)
     assert colour_art(word) is None
 
-    # A few small letters on a big logo, too small a share for the overall check.
+    # A few small letters on a big logo, a tiny share of the art: kept in their own colour.
     label = Image.new("RGBA", (900, 900), (255, 255, 255, 255))
     draw = ImageDraw.Draw(label)
     draw.ellipse((20, 20, 880, 880), fill=(242, 140, 30))
     assert colour_art(label) is not None
     for x in range(300, 600, 14):
         draw.rectangle((x, 600, x + 3, 660), fill=(138, 28, 28))
-    assert colour_art(label) is None
+    assert {c[:3] for _, c in colour_art(label).getcolors() if c[3]} == {(242, 140, 30), (138, 28, 28)}
 
     # The blend along black on white is grey: it must not become the grey ink elsewhere.
     grey = Image.new("RGB", (400, 200), (255, 255, 255))
@@ -213,7 +215,7 @@ def test_what_would_print_wrong_or_never_finish_is_not_taken():
     draw.rectangle((260, 40, 380, 160), fill=(128, 128, 128))
     pixels = np.asarray(grey.resize((390, 195), Image.Resampling.LANCZOS))
     inks = _inks(pixels)
-    label = _redraw(pixels, inks)
+    label = _redraw(pixels, inks, (255, 255, 255))
     half = label[:, : label.shape[1] // 2]
     middle = [i for i, ink in enumerate(inks) if 100 < ink[0] < 160]
     assert len(middle) == 1 and not (half == middle[0]).any()
@@ -237,7 +239,144 @@ def test_what_would_print_wrong_or_never_finish_is_not_taken():
     assert too_intricate(comb, [(0, 0, 0)])
 
 
+def test_small_lettering_keeps_its_colour():
+    """Strokes too thin to have a solid middle: a tagline under a logo, words on a badge."""
+    if not _have_cv2():
+        return
+    import numpy as np
+
+    from services.colour_art import colour_art
+    from services.fonts import get_font
+
+    grey, purple, orange = (88, 89, 91), (102, 45, 145), (244, 121, 32)
+
+    def logo(tag, badge=purple, size=20, see_through=False):
+        """The logo, and where its two lines of small text are."""
+        big = Image.new("RGBA", (2100, 1500), (255, 255, 255, 0 if see_through else 255))
+        text = [Image.new("L", big.size, 0) for _ in range(2)]
+        draw = ImageDraw.Draw(big)
+        draw.ellipse((600, 0, 1500, 900), fill=badge)
+        draw.rectangle((1600, 200, 1900, 700), fill=orange)
+        for layer, xy, words, colour in ((text[0], (560, 1100), "easy, one-stop printing", tag),
+                                         (text[1], (800, 420), "since 2006", (255, 255, 255))):
+            draw.text(xy, words, font=get_font(size * 3), fill=colour)
+            ImageDraw.Draw(layer).text(xy, words, font=get_font(size * 3), fill=255)
+        small = (700, 500)
+        return big.resize(small, Image.Resampling.LANCZOS), [np.asarray(t.resize((1600, 1143))) > 127 for t in text]
+
+    def covered(art, where, matches):
+        """Overlap of the pixels that match with the lettering, near the lettering."""
+        ys, xs = np.nonzero(where)
+        box = np.s_[ys.min() - 5:ys.max() + 6, xs.min() - 5:xs.max() + 6]
+        pixels, where = np.asarray(art.resize(where.shape[::-1], Image.Resampling.NEAREST)).astype(int)[box], where[box]
+        hit = matches(pixels)
+        return (hit & where).sum() / (hit | where).sum()
+
+    def near(colour):
+        return lambda p: (np.abs(p[:, :, :3] - colour).max(2) <= 20) & (p[:, :, 3] > 0)
+
+    for tag in (grey, (20, 40, 160), (150, 150, 150)):
+        for size in (14, 20, 26):
+            # Mid-grey on see-through loses the dots of its i's, and is drawn as lines.
+            for see_through in ((False,) if tag == (150, 150, 150) else (False, True)):
+                picture, (tagline, inside) = logo(tag, size=size, see_through=see_through)
+                art = colour_art(picture)
+                assert art is not None, (tag, size, see_through)
+                assert len({c for _, c in art.getcolors() if c[3]}) == (4 if see_through else 3)
+                assert covered(art, tagline, near(tag)) > 0.75, (tag, size, see_through)
+                white = near((255, 255, 255)) if see_through else lambda p: p[:, :, 3] == 0
+                assert covered(art, inside, white) > 0.75, (tag, size, see_through)
+
+    # Two colours: the tagline joins one of them and stays readable.
+    picture, (tagline, _) = logo(grey)
+    art = colour_art(picture, 2)
+    assert len({c for _, c in art.getcolors() if c[3]}) == 2
+    assert covered(art, tagline, lambda p: p[:, :, 3] > 0) > 0.8
+    # Lettering in an ink the logo already has adds none.
+    assert len({c for _, c in colour_art(logo(purple)[0]).getcolors() if c[3]}) == 2
+
+
+def test_a_shape_cropped_to_the_picture_edge_stays_round():
+    if not _have_cv2():
+        return
+    import numpy as np
+
+    from services.colour_art import colour_art
+
+    big = Image.new("RGBA", (1200, 1200), "white")
+    ImageDraw.Draw(big).ellipse((0, 0, 1199, 1199), fill=(102, 45, 145))
+    art = colour_art(big.resize((300, 300), Image.Resampling.LANCZOS))
+    top = (np.asarray(art)[0, :, 3] > 0).sum()
+    assert top <= 0.1 * art.width, top  # it was a flat stretch
+
+
+def test_small_words_come_out_in_their_true_colour_or_not_at_all():
+    if not _have_cv2():
+        return
+    from services.colour_art import colour_art
+    from services.fonts import get_font
+
+    def art(ground, words, size, tag, see_through=False, blur=0.0, jpeg=None):
+        """Words of one colour on a disc, and a tagline under it."""
+        big = Image.new("RGBA", (2100, 1500), (255, 255, 255, 0 if see_through else 255))
+        draw = ImageDraw.Draw(big)
+        draw.ellipse((300, 30, 1800, 1200), fill=ground)
+        draw.text((1050, 600), "Tiny skill.", font=get_font(size * 3), fill=words, anchor="mm")
+        if tag:
+            draw.text((1050, 1350), "easy, one-stop printing", font=get_font(42), fill=tag, anchor="mm")
+        small = big.resize((700, 500), Image.Resampling.LANCZOS)
+        small = small.filter(ImageFilter.GaussianBlur(blur))
+        if jpeg:
+            data = io.BytesIO()
+            small.convert("RGB").save(data, "JPEG", quality=jpeg)
+            small = Image.open(data).convert("RGBA")
+        out = colour_art(small)
+        return out and sorted(c[:3] for _, c in out.getcolors() if c[3])
+
+    def close(inks, wanted, by):
+        return len(inks) == len(wanted) and all(max(abs(a - b) for a, b in zip(i, w)) <= by for i, w in zip(inks, wanted))
+
+    # The ground put behind a see-through logo must not tint its small words.
+    for tag in ((0, 0, 0), (88, 89, 91), (190, 190, 190)):
+        inks = art((240, 106, 106), (240, 106, 106), 30, tag, see_through=True)
+        assert close(inks, [tag, (240, 106, 106)], 6), (tag, inks)
+    # Light words that are not white: solid with thin parts (54), all thin (24).
+    for size in (24, 54):
+        inks = art((0, 0, 0), (150, 150, 150), size, None)
+        assert close(inks, [(0, 0, 0), (150, 150, 150)], 20), (size, inks)
+    # White words cut out of the shape are the paper, not a pale ink.
+    assert art((20, 60, 150), (255, 255, 255), 16, None) == [(20, 60, 150)]
+    # Blurred words show no pixel of their own colour.
+    assert art((102, 45, 145), (255, 255, 255), 24, (88, 89, 91)) is not None
+    for blur in (1.0, 1.5):
+        assert art((102, 45, 145), (255, 255, 255), 24, (88, 89, 91), blur=blur) is None
+    # A sharp yellow JPEG is not a blurred picture, though its blue edges are wide.
+    inks = art((255, 200, 0), (255, 200, 0), 30, (88, 89, 91), jpeg=85)
+    assert close(inks, [(88, 89, 91), (255, 200, 0)], 20), inks
+
+
+def test_a_line_that_was_lost_is_noticed():
+    if not _have_cv2():
+        return
+    import numpy as np
+
+    from services.colour_art import _differs
+    from services.fonts import get_font
+
+    page = Image.new("RGB", (900, 900), "white")
+    ImageDraw.Draw(page).ellipse((20, 20, 880, 780), fill=(200, 30, 30))
+    without = np.asarray(page).copy()
+    ImageDraw.Draw(page).text((400, 850), "small print", font=get_font(14), fill=(0, 0, 0))
+    inks = np.array([(255, 255, 255), (200, 30, 30)], np.uint8)
+    assert _differs(np.asarray(page), without, inks, (255, 255, 255))
+    assert not _differs(without, without, inks, (255, 255, 255))
+
+
 if __name__ == "__main__":
+    test_small_words_come_out_in_their_true_colour_or_not_at_all()
+    test_a_line_that_was_lost_is_noticed()
+    test_small_lettering_keeps_its_colour()
+    test_a_shape_cropped_to_the_picture_edge_stays_round()
     test_a_half_see_through_part_keeps_its_colour_over_white()
     test_what_would_print_wrong_or_never_finish_is_not_taken()
     test_a_limit_gives_exact_inks_and_no_more_of_them()
