@@ -1084,6 +1084,9 @@ Replaced Sentry on 2026-11-21 (the browser half had never been switched on; the 
 No open P0/P1. Watch list:
 
 - NextAuth 5 is still in beta; on a bump recheck `next-auth.d.ts` against upstream.
+- **Two advisories the deploy's dependency audit keeps printing, neither reachable here (checked on the production containers 2026-12-26; nothing to do until upstream releases):**
+  - **Pillow 13.0.0, CVE-2026-137940** (moderate): an `ImageMath` integer divide or modulo can crash the process. Neither our code nor any package in the backend image uses `ImageMath`; **don't start using it on customer images before the fix**. Fixed upstream but not released (13.0.0 is the newest). When it is, bump it with `pillow-heif` if needed, after a before/after render comparison.
+  - **parse5 7.3.0, GHSA-wp8c-jm64-5g84** (high): malformed text can crash a Node process that parses HTML with it. It comes only through `fabric` → `jsdom` 26 (optional, for Fabric on a server; we run Fabric in the browser only) and the Jest tools. Fixed in 8.1.1, which Fabric 7.4.0 does not accept: wait for a Fabric release, don't force it with an override.
 - Plain `any` annotations remain (`layout: any`, `NormalizedLayout._raw`, Fabric handlers), so `no-explicit-any` stays `off`.
 - **Emoji typed into a text box do not print, and neither does an Indian script in a font without its letters** (see Three Frame Renderers). Since 2026-11-05 the canvas editor removes them from the text box with an explanation, and the editor and the thumbnail draw only what the print draws. Printing emoji is in What to Do Next. The blank-font trick and Indian-script text are verified in Chromium only; Safari and a real phone are not checked.
 - Not changed by the overlay drift fix: Fabric measures glyphs with the browser and Pillow with FreeType, so a line within a few px of the box edge can still break differently, and GPOS kerning applies in the browser only.
