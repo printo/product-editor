@@ -194,7 +194,7 @@ it('leaves a picture that is already right, and asks again after a failure or fo
 
 it('keeps one ink white where white shows and most of the design is white', async () => {
   holds = { 'logo.png': ['#ffffff'] };
-  const { result } = run(1, [side('a', [card(picture(new File(['x'], 'logo.png')), text('#ff0000'))], true)]);
+  const { result } = run(1, [side('a', [card(picture(new File(['x'], 'logo.png')), text('#000000'))], true)]);
   await waitFor(() => expect(colours(result.current.canvases)).toEqual(['image', '#ffffff']));
   expect(result.current.colourNotice).toContain('in one colour');
 });
@@ -220,4 +220,10 @@ it('offers no design colour on white paper', () => {
   holds = {};
   const { result } = run(1, [side('a', [card(text('#000000'))])]);
   expect(result.current.canPickColour).toBe(false);
+});
+
+it('keeps a chosen colour when more of a new thing starts white', async () => {
+  holds = {};
+  const { result } = run(1, [side('a', [card(text('#ff0000'), text('#ffffff'), text('#ffffff'))], true)]);
+  await waitFor(() => expect(colours(result.current.canvases)).toEqual(['#ff0000', '#ff0000', '#ff0000']));
 });

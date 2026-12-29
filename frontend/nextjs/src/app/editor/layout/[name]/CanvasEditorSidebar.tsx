@@ -19,11 +19,12 @@ import { useIsPhone } from '@/lib/use-is-phone';
 import { MIN_RASTER_PX, rasterFileName, rasterizeSvgUrl } from '@/lib/icon-raster';
 import { ownIconUrl } from '@/lib/icon-source';
 import { fetchColourArt, fetchLineArt } from '@/lib/line-art';
+import { useDarkProduct } from '@/lib/dark-product';
 import { resolveMaskSlots } from '@/lib/mask-slots';
 import { DEFAULT_OVERLAY_FONT, fontOptionLabel, loadRingFonts, overlayFontFamily } from '@/lib/overlay-fonts';
 import { editRing, newRing, positionPatch, ringLetters, sideHasRoom, SIDE_FULL, type RingPatch } from '@/lib/arc-text-edit';
 import { ringEditEnv } from '@/lib/arc-text-env';
-import { colourVersions, inColour } from './colour-versions';
+import { colourVersions, inColour, versionName } from './colour-versions';
 import { ColourVersions } from './ColourVersions';
 import { CurvePanel } from './CurvePanel';
 import { isImageComplete } from '@/lib/image-utils';
@@ -391,6 +392,9 @@ export function CanvasEditorSidebar({
     : seeThrough;
   const whiteOffered = colourLimit === 1 ? everySide : seeThrough;
   const anyColour = colourLimit === 1 && everySide;
+  // Black would hardly show on a dark product, so things there start white.
+  const darkProduct = useDarkProduct(seeThrough ? resolveMaskSlots(layout).frameMaskUrl : null, layout);
+  const startColour = darkProduct ? '#ffffff' : '#000000';
   const addTabs = seeThrough || vector ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
   const [phoneView, setPhoneView] = useState<PhoneView>(() => (tabForSelection(selectedLayer) || layout?.vectorOutput ? 'add' : 'photo'));
 
@@ -440,7 +444,7 @@ export function CanvasEditorSidebar({
     if (!ringEnv) return;
     if (!sideHasRoom(lettersElsewhere(card))) { setRingRefused(SIDE_FULL); return; }
     pushUndo(card, true);
-    const ring = newRing(selectedFonts[0] || DEFAULT_OVERLAY_FONT, randomId(), ringEnv);
+    const ring = { ...newRing(selectedFonts[0] || DEFAULT_OVERLAY_FONT, randomId(), ringEnv), color: startColour };
     const updated: CanvasItem = { ...card, overlays: [...card.overlays, { type: 'arcText', ...ring }] };
     debouncedRender(updated);
     setRingRefused(null);
@@ -649,7 +653,9 @@ export function CanvasEditorSidebar({
       setConverting(true);
       try {
         const versions = await colourVersions(from, file, whiteOffered, convertArt);
-        made.push({ from, file: versions.includes(file) ? file : versions[0] ?? file, versions });
+        const asMade = versions.includes(file) ? file : versions[0] ?? file;
+        const white = darkProduct && versionName(asMade) === 'Black' && versions.find(v => versionName(v) === 'White');
+        made.push({ from, file: white || asMade, versions });
       } finally {
         setConverting(false);
       }
@@ -683,7 +689,11 @@ export function CanvasEditorSidebar({
     const px = (side?: number) => Math.max(MIN_RASTER_PX, Math.round(((side ?? 1) / longest) * 1024));
     try {
       const picture = await rasterizeSvgUrl(ownIconUrl(icon.src), px(size?.width), px(size?.height), rasterFileName(icon.label));
-      return convertedOnly([picture], await convertToLineArt([picture]))[0]?.file;
+      const art = convertedOnly([picture], await convertToLineArt([picture]))[0]?.file;
+      if (art && darkProduct && colourLimit && whiteOffered && versionName(art) === 'Black') {
+        return await convertArt(art, 1, new Map([['#000000', '#ffffff']])) ?? art;
+      }
+      return art;
     } catch (err) {
       console.error('[icon]', err);
       onUploadWarning('That icon could not be prepared. Please try again or choose another one.');
@@ -1382,7 +1392,7 @@ export function CanvasEditorSidebar({
                     type: 'text', id: Date.now(), text: 'New Text',
                     x: 50, y: 50,
                     fontSize: Math.round((layout?.canvas?.height || 1800) * 0.04),
-                    color: '#000000', fontFamily: selectedFonts[0] || DEFAULT_OVERLAY_FONT,
+                    color: startColour, fontFamily: selectedFonts[0] || DEFAULT_OVERLAY_FONT,
                     textAlign: 'center', rotation: 0,
                   };
                   const updated = { ...editingCanvas, overlays: [...editingCanvas.overlays, newOverlay] };
