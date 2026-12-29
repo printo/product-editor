@@ -27,9 +27,9 @@ export function colourLimitText(limit: number, anyColour = false): string {
 /** Where one colour prints: black, or where any colour may, the most used of the
  *  others. Everything starts black, so black never outvotes a colour someone
  *  chose: a new icon must not turn their red back. */
-function oneInk(used: ReadonlyMap<string, UsedColour>, anyColour: boolean): Map<string, string> {
+function oneInk(used: ReadonlyMap<string, UsedColour>, anyColour: boolean, picked: string | null): Map<string, string> {
   const most = [...used].filter(([c]) => c !== BLACK).sort(([, x], [, y]) => y.amount - x.amount);
-  const ink = (anyColour && most[0]?.[0]) || BLACK;
+  const ink = (anyColour && (picked || most[0]?.[0])) || BLACK;
   return new Map([...used.keys()].filter(c => c !== ink).map(c => [c, ink]));
 }
 
@@ -100,9 +100,13 @@ export function useColourLimit({
     return art;
   };
 
+  /** The colour the customer just chose for the whole design, until a run has applied it. */
+  const picked = useRef<string | null>(null);
+
   /** null when a card was changed while it was being matched: start over. */
   const matchOnce = async (): Promise<ColourMatch | null> => {
     if (!limit) return 'same';
+    const chosen = picked.current;
     const sides = surfaceStatesRef.current.map(s => ({
       def: s.def, white: transparentBackground(s.def.printSheet),
       cards: s.key === activeSurfaceKey ? canvasesRef.current : s.canvases,
@@ -178,7 +182,7 @@ export function useColourLimit({
       } else coloursOf(o).forEach(c => { if (white || !isWhite(c)) add(c, 1, false); });
     }
     const changes = limit === 1
-      ? oneInk(used, anyColour)
+      ? oneInk(used, anyColour, chosen)
       : matchColours(used, limit, next.every(s => s.white));
 
     const drawn = new Map<CanvasItem, CanvasItem>();
@@ -207,12 +211,14 @@ export function useColourLimit({
     const onPage = () => new Set(surfaceStatesRef.current.flatMap(s => (s.key === activeSurfaceKey ? canvasesRef.current : s.canvases)));
     const now = onPage();
     if ([...drawn.keys()].some(card => !now.has(card))) return null;
+    if (picked.current === chosen) picked.current = null;
     if (drawn.size > 0) {
       // By the card itself, so one changed in this very moment is left alone.
       const swap = (cards: CanvasItem[]) => (cards.some(c => drawn.has(c)) ? cards.map(c => drawn.get(c) ?? c) : cards);
       setSurfaceStates(prev => prev.map(s => ({ ...s, canvases: swap(s.canvases) })));
       setCanvases(swap);
-      setNotice(`This product prints ${colourLimitText(limit, anyColour)}, so we changed some of your design to match. Please check it before you continue.`);
+      // Their own choice needs no warning.
+      setNotice(chosen ? null : `This product prints ${colourLimitText(limit, anyColour)}, so we changed some of your design to match. Please check it before you continue.`);
       onChanged();
     }
     if (failed) return 'failed';
@@ -253,5 +259,9 @@ export function useColourLimit({
     if (limit && ready && changes.current.inARow < MAX_CHANGES_IN_A_ROW) void matchNow();
   }, [limit, ready, canvases, surfaceStates, matchNow]);
 
-  return { matching, matchNow, colourNotice: notice, dismissColourNotice: useCallback(() => setNotice(null), []) };
+  const pickColour = useCallback((colour: string) => { picked.current = colour; void matchNow(); }, [matchNow]);
+  const canPickColour = limit === 1 && surfaceStates.every(s => transparentBackground(s.def.printSheet))
+    && [...canvases, ...surfaceStates.flatMap(s => s.canvases)].some(c => c.overlays.length > 0);
+
+  return { matching, matchNow, canPickColour, pickColour, colourNotice: notice, dismissColourNotice: useCallback(() => setNotice(null), []) };
 }

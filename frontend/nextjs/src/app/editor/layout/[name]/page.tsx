@@ -62,6 +62,7 @@ import { useServerPhotoCopies } from './useServerPhotoCopies';
 import { RestoreNotice } from './RestoreNotice';
 import { AutoFillPickerDialog } from './dialogs/AutoFillPickerDialog';
 import { TooManyCardsDialog } from './dialogs/TooManyCardsDialog';
+import { DesignColour } from './DesignColour';
 import { ColourCountDialog } from './dialogs/ColourCountDialog';
 import { useColourLimit } from './useColourLimit';
 import { BookOverflowDialog } from './dialogs/BookOverflowDialog';
@@ -516,7 +517,7 @@ export default function LayoutEditorPage() {
   // and again at the submit; the quantity counts cards.
   const [tooManyCardsClosed, setTooManyCardsClosed] = useState(false);
   const photosArriving = [...(restoredPhotoStatus?.values() ?? [])].includes('arriving');
-  const { matching, matchNow, colourNotice, dismissColourNotice } = useColourLimit({
+  const { matching, matchNow, canPickColour, pickColour, colourNotice, dismissColourNotice } = useColourLimit({
     limit: layout?.vectorColours, ready: restoreSettled && activeCanvasIdx === null && !photosComing && !photosArriving && !isDownloading,
     layout, surfaceStates, canvases, activeSurfaceKey, surfaceStatesRef, canvasesRef, setSurfaceStates, setCanvases,
     renderCanvas, getFileUrl, apiBase, getAuthHeaders, restoredPhotos,
@@ -885,6 +886,8 @@ export default function LayoutEditorPage() {
           />}
 
           <RestoreNotice notice={restoreNotice} progress={restoreProgress} onDismiss={dismissRestoreNotice} />
+
+          {canPickColour && <DesignColour disabled={matching || isDownloading} onPick={pickColour} />}
 
           {colourNotice && (
             <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">

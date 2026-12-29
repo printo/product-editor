@@ -204,3 +204,20 @@ it('gives the whole design the one colour the customer chose', async () => {
   const { result } = run(1, [side('a', [card(text('#000000'), text('#000000'), text('#ff0000'))], true)]);
   await waitFor(() => expect(colours(result.current.canvases)).toEqual(['#ff0000', '#ff0000', '#ff0000']));
 });
+
+it('changes the whole design to the colour picked, and back to black', async () => {
+  holds = {};
+  const { result } = run(1, [side('a', [card(text('#ff0000'), text('#ff0000'))], true)]);
+  expect(result.current.canPickColour).toBe(true);
+  act(() => result.current.pickColour('#000000'));
+  await waitFor(() => expect(colours(result.current.canvases)).toEqual(['#000000', '#000000']));
+  act(() => result.current.pickColour('#00aa00'));
+  await waitFor(() => expect(colours(result.current.canvases)).toEqual(['#00aa00', '#00aa00']));
+  expect(result.current.colourNotice).toBeNull();
+});
+
+it('offers no design colour on white paper', () => {
+  holds = {};
+  const { result } = run(1, [side('a', [card(text('#000000'))])]);
+  expect(result.current.canPickColour).toBe(false);
+});
