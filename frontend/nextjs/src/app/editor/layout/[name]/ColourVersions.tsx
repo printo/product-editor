@@ -30,7 +30,7 @@ export function ColourVersions({ versions, current, getFileUrl, productUrl, onUs
             <button key={`${label}${i}`} type="button" aria-pressed={file === current} onClick={() => onUse(file)}
               className={`rounded-lg border-2 p-1 transition-colors ${file === current ? 'border-indigo-600' : 'border-slate-200 hover:border-indigo-300'}`}>
               <span className={`relative block aspect-square overflow-hidden rounded-lg ${label === 'White' && !productUrl ? 'bg-slate-700' : 'bg-white'}`}>
-                {productUrl && <img src={productUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+                {productUrl && <img src={productUrl} crossOrigin="anonymous" alt="" className="absolute inset-0 w-full h-full object-cover" />}
                 <img src={getFileUrl(file)} alt="" className="absolute inset-[8%] w-[84%] h-[84%] object-contain" />
               </span>
               <span className="block mt-1 text-[10px] font-medium uppercase text-slate-700">{label}</span>

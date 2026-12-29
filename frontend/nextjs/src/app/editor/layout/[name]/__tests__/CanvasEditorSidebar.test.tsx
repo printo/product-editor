@@ -8,6 +8,10 @@ import { inksOf, rememberInks } from '@/lib/line-art';
 jest.mock('heic2any', () => ({ __esModule: true, default: jest.fn(() => Promise.reject(new Error('unreadable'))) }));
 jest.mock('@/lib/icon-raster', () => ({ ...jest.requireActual('@/lib/icon-raster'), rasterizeSvgUrl: jest.fn() }));
 
+let dark = false;
+jest.mock('@/lib/dark-product', () => ({ useDarkProduct: () => dark }));
+afterEach(() => { dark = false; });
+
 const lost = {
   id: 'o1', type: 'image', source: 'local', fileId: 'idb-1', src: 'blob:dead', label: 'logo.png',
   x: 10, y: 20, width: 30, height: 15, rotation: 45, opacity: 0.8,
@@ -573,6 +577,20 @@ describe('CanvasEditorSidebar: a layout that limits the colours', () => {
     rememberInks(file, [[ink, 9]]);
     return file;
   };
+
+  it('starts a black picture and new text white on a dark product', async () => {
+    dark = true;
+    global.fetch = versionsServer() as never;
+    const extra = limited(1);
+    extra.layout = { ...extra.layout, printSheet: { mode: 'canvas', background: 'transparent' } };
+    const props = setup([], { type: 'canvas', index: -1 }, canvasWith([]), extra);
+    upload();
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    expect(inksOf(added(props).originalFile)![0][0]).toBe('#ffffff');
+    fireEvent.click(screen.getByRole('button', { name: 'Text' }));
+    fireEvent.click(screen.getByRole('button', { name: /Add New Text/ }));
+    expect((props.debouncedRender as jest.Mock).mock.calls.at(-1)![0].overlays.at(-1).color).toBe('#ffffff');
+  });
 
   it('switches the selected picture to another way of printing, or to the customer\'s own colour', async () => {
     global.fetch = versionsServer() as never;

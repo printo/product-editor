@@ -25,10 +25,12 @@ export function colourLimitText(limit: number, anyColour = false): string {
 }
 
 /** Where one colour prints: black, or where any colour may, the most used of the
- *  others. Everything starts black, so black never outvotes a colour someone
- *  chose: a new icon must not turn their red back. */
+ *  others. Things start black, or white on a dark product, so those never outvote
+ *  a colour someone chose (a new icon must not turn their red back), and white
+ *  outvotes black. */
 function oneInk(used: ReadonlyMap<string, UsedColour>, anyColour: boolean, picked: string | null): Map<string, string> {
-  const most = [...used].filter(([c]) => c !== BLACK).sort(([, x], [, y]) => y.amount - x.amount);
+  const most = [...used].filter(([c]) => c !== BLACK)
+    .sort(([a, x], [b, y]) => Number(isWhite(a)) - Number(isWhite(b)) || y.amount - x.amount);
   const ink = (anyColour && (picked || most[0]?.[0])) || BLACK;
   return new Map([...used.keys()].filter(c => c !== ink).map(c => [c, ink]));
 }
