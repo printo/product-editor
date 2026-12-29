@@ -55,3 +55,14 @@ test('on any other vector layout the product picture is on top, and no backgroun
   expect(drawn).toEqual(['#ffffff', '#ffff00', 'picture']);
   expect(background).toBe('#ffffff');
 });
+
+test('a tiny stamp\'s card is drawn above its print size, so it is not stretched into jagged edges', async () => {
+  let width = 0;
+  jest.spyOn(Canvas.prototype, 'toDataURL').mockImplementation(function (this: Canvas) {
+    width = this.width;
+    return 'data:image/png;base64,';
+  });
+  const tiny = { ...layout(), canvas: { width: 300, height: 200, widthMm: 25 } };
+  await renderCanvas(card, tiny, () => '', { thumbnail: true });
+  expect(width).toBe(1200);
+});
