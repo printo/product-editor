@@ -180,7 +180,7 @@ export interface RenderCanvasOptions {
   thumbnail?: boolean; // New option for low-res previews
 }
 
-/** Long side of a vector design's card picture, never above the print's own size. */
+/** Long side of a vector design's card picture, above print size when the canvas is smaller. */
 const VECTOR_CARD_PX = 1200;
 
 export async function renderCanvas(
@@ -200,9 +200,9 @@ export async function renderCanvas(
   const thumbnailMultiplier = Math.min(dpr * 0.25, 0.75); // Range: 0.25x (Standard) to 0.75x (Retina)
   // A vector design (a stamp) is a tiny canvas: a quarter of it is a few hundred
   // pixels, which the card stretches into a blur. It has one card a side, so
-  // it can afford a sharp one.
+  // it can afford a sharp one, drawn above print size when the canvas is smaller.
   const longSide = Math.max(usedLayout.canvas?.width || 0, usedLayout.canvas?.height || 0);
-  const floor = usedLayout.vectorOutput && longSide ? Math.min(1, VECTOR_CARD_PX / longSide) : 0;
+  const floor = usedLayout.vectorOutput && longSide ? VECTOR_CARD_PX / longSide : 0;
   const multiplier = thumbnail ? Math.max(thumbnailMultiplier, floor) : 1;
   const canvasW = Math.round((usedLayout.canvas?.width || usedLayout.surfaces?.[0]?.canvas?.width || 1200) * multiplier);
   const canvasH = Math.round((usedLayout.canvas?.height || usedLayout.surfaces?.[0]?.canvas?.height || 1800) * multiplier);
