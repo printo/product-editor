@@ -23,8 +23,8 @@ import { resolveMaskSlots } from '@/lib/mask-slots';
 import { DEFAULT_OVERLAY_FONT, fontOptionLabel, loadRingFonts, overlayFontFamily } from '@/lib/overlay-fonts';
 import { editRing, newRing, positionPatch, ringLetters, sideHasRoom, SIDE_FULL, type RingPatch } from '@/lib/arc-text-edit';
 import { ringEditEnv } from '@/lib/arc-text-env';
-import { colourVersions, inColour, versionName } from './colour-versions';
-import { ColourChoiceDialog, type ColourChoice } from './dialogs/ColourChoiceDialog';
+import { colourVersions, inColour } from './colour-versions';
+import { ColourVersions } from './ColourVersions';
 import { CurvePanel } from './CurvePanel';
 import { isImageComplete } from '@/lib/image-utils';
 import { withoutPhoto } from './blank-design';
@@ -406,7 +406,6 @@ export function CanvasEditorSidebar({
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const [iconOpenSignal, setIconOpenSignal] = useState(0);
   const [converting, setConverting] = useState(false);
-  const [choice, setChoice] = useState<ColourChoice | null>(null);
   // The card as it is now, for work that finishes after further edits.
   // Null once the editor is closed.
   const latestCanvas = useRef<CanvasItem | null>(editingCanvas);
@@ -638,43 +637,44 @@ export function CanvasEditorSidebar({
     return picked.map((from, i) => ({ from, file: drawn[i] })).filter((p): p is { from: File; file: File } => p.file !== null);
   };
 
-  // Where the colours are limited, asks how each picture should print when there
-  // is more than one way. A picture the customer turns down is left out.
-  const chooseVersions = async (kept: { from: File; file: File }[]) => {
-    const chosen: { from: File; file: File; versions?: File[] }[] = [];
+  const convertArt = (source: File, colours: number, recolour?: ReadonlyMap<string, string>) =>
+    fetchColourArt(source, apiBase ?? '', getAuthHeaders, { colours, white: seeThrough || Boolean(recolour), recolour });
+
+  // Where the colours are limited, a picture goes on the card as the layout and
+  // the order's number of colours made it; its other ways to print are kept for
+  // "Print as" beside it.
+  const withVersions = async (kept: { from: File; file: File }[]) => {
+    const made: { from: File; file: File; versions: File[] }[] = [];
     for (const { from, file } of kept) {
-      const convert = (source: File, colours: number, recolour?: ReadonlyMap<string, string>) =>
-        fetchColourArt(source, apiBase ?? '', getAuthHeaders, { colours, white: seeThrough || Boolean(recolour), recolour });
       setConverting(true);
-      let versions: File[];
       try {
-        versions = await colourVersions(from, file, whiteOffered, convert);
+        const versions = await colourVersions(from, file, whiteOffered, convertArt);
+        made.push({ from, file: versions.includes(file) ? file : versions[0] ?? file, versions });
       } finally {
         setConverting(false);
       }
-      const black = anyColour ? versions.find(v => versionName(v) === 'Black') : undefined;
-      if (versions.length < 2) {
-        chosen.push({ from, file: versions[0] ?? file });
-        continue;
-      }
-      let picked = await new Promise<File | string | null>(onPick => setChoice({
-        name: from.name, options: versions.map(v => ({ file: v, url: getFileUrl(v) })),
-        ownFrom: black && getFileUrl(black), onPick,
-      }));
-      setChoice(null);
-      if (typeof picked === 'string' && black) {
-        setConverting(true);
-        try {
-          picked = await inColour(black, picked, convert);
-        } finally {
-          setConverting(false);
-        }
-        if (picked) versions = [...versions, picked];
-        else onUploadWarning('That colour could not be applied. Please try again.');
-      }
-      if (picked instanceof File) chosen.push({ from, file: picked, versions });
     }
-    return chosen;
+    return made;
+  };
+
+  const applyVersion = (oIdx: number, file: File, versions?: File[]) => {
+    const card = latestCanvas.current;
+    if (!card) return;
+    pushUndo(card, true);
+    debouncedRender({ ...card, overlays: card.overlays.map((o, i) => i === oIdx && o.type === 'image'
+      ? { ...o, src: getFileUrl(file), originalFile: file, versions: versions ?? o.versions, fileId: undefined }
+      : o) });
+  };
+
+  const applyOwnColour = async (oIdx: number, colour: string, black: File, versions: File[]) => {
+    setConverting(true);
+    try {
+      const made = await inColour(black, colour, convertArt);
+      if (made) applyVersion(oIdx, made, [...versions, made]);
+      else onUploadWarning('That colour could not be applied. Please try again.');
+    } finally {
+      setConverting(false);
+    }
   };
 
   // An icon goes through the same conversion as a picture, so any icon fits the limit.
@@ -696,7 +696,7 @@ export function CanvasEditorSidebar({
     const [from] = await prepareImageFiles(picked, 1);
     if (!from) return;
     const [made] = colourLimit
-      ? await chooseVersions(convertedOnly([from], await convertToLineArt([from])))
+      ? await withVersions(convertedOnly([from], await convertToLineArt([from])))
       : [{ file: from, versions: undefined }];
     const file = made?.file;
     const card = latestCanvas.current;
@@ -723,7 +723,7 @@ export function CanvasEditorSidebar({
                         let drawn = vector ? await convertToLineArt(picked) : [];
                         let versions: (File[] | undefined)[] = [];
                         if (colourLimit) {
-                          const kept = await chooseVersions(convertedOnly(picked, drawn));
+                          const kept = await withVersions(convertedOnly(picked, drawn));
                           if (kept.length === 0) return;
                           versions = kept.map(k => k.versions);
                           picked = kept.map(k => k.from);
@@ -1113,18 +1113,13 @@ export function CanvasEditorSidebar({
                         </label>
                       </div>
                     )}
-                    {imgOverlay.versions?.filter(v => v instanceof File && v !== imgOverlay.originalFile).map(v => (
-                      <button key={versionName(v)} type="button"
-                        onClick={() => {
-                          pushUndo(editingCanvas, true);
-                          debouncedRender({ ...editingCanvas, overlays: editingCanvas.overlays.map((o, i) => i === oIdx && o.type === 'image'
-                            ? { ...o, src: getFileUrl(v), originalFile: v, fileId: undefined }
-                            : o) });
-                        }}
-                        className="w-full min-h-9 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-[11px] font-medium uppercase text-indigo-700 hover:bg-indigo-100 transition-colors">
-                        Use {versionName(v).toLowerCase()} version
-                      </button>
-                    ))}
+                    {(imgOverlay.versions?.filter(v => v instanceof File).length ?? 0) > 1 && (
+                      <ColourVersions
+                        versions={imgOverlay.versions!} current={imgOverlay.originalFile ?? undefined} getFileUrl={getFileUrl}
+                        productUrl={resolveMaskSlots(layout).frameMaskUrl} onUse={v => applyVersion(oIdx, v)}
+                        onOwn={anyColour ? (colour, black) => { void applyOwnColour(oIdx, colour, black, imgOverlay.versions!); } : undefined}
+                      />
+                    )}
                     {imgOverlay.altFile instanceof File && imgOverlay.originalFile && (
                       <button type="button"
                         onClick={() => {
@@ -1503,7 +1498,6 @@ export function CanvasEditorSidebar({
       </div>
       )}
       {convertingCover}
-      {choice && <ColourChoiceDialog choice={choice} productUrl={resolveMaskSlots(layout).frameMaskUrl} />}
 
       {/* ── Save Button ─────────────────────────────────────────────────── */}
       {!isPhone && (
