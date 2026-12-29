@@ -21,7 +21,7 @@ export function ColourCountDialog({ onPick }: { onPick: (colours: number) => voi
       >
         <p id="colour-count-title" className="text-sm font-black text-slate-900 uppercase tracking-tight">How many colours will this print in?</p>
         <p className="text-[12px] text-slate-500 leading-relaxed mt-1.5 mb-4">
-          Logos, icons and text are matched to this number. 1 prints in black only.
+          Logos, icons and text are matched to this number. 1 prints in one colour.
         </p>
         <div className="grid grid-cols-4 gap-2.5">
           {Array.from({ length: MAX_COLOURS }, (_, i) => i + 1).map(n => (

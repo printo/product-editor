@@ -19,9 +19,12 @@ import { useIsPhone } from '@/lib/use-is-phone';
 import { MIN_RASTER_PX, rasterFileName, rasterizeSvgUrl } from '@/lib/icon-raster';
 import { ownIconUrl } from '@/lib/icon-source';
 import { fetchColourArt, fetchLineArt } from '@/lib/line-art';
+import { resolveMaskSlots } from '@/lib/mask-slots';
 import { DEFAULT_OVERLAY_FONT, fontOptionLabel, loadRingFonts, overlayFontFamily } from '@/lib/overlay-fonts';
 import { editRing, newRing, positionPatch, ringLetters, sideHasRoom, SIDE_FULL, type RingPatch } from '@/lib/arc-text-edit';
 import { ringEditEnv } from '@/lib/arc-text-env';
+import { colourVersions, inColour, versionName } from './colour-versions';
+import { ColourChoiceDialog, type ColourChoice } from './dialogs/ColourChoiceDialog';
 import { CurvePanel } from './CurvePanel';
 import { isImageComplete } from '@/lib/image-utils';
 import { withoutPhoto } from './blank-design';
@@ -381,6 +384,13 @@ export function CanvasEditorSidebar({
   const vector = Boolean(layout?.vectorOutput);
   // How many colours its file may hold (1 is black only); undefined for any.
   const colourLimit: number | undefined = vector ? layout.vectorColours : undefined;
+  // White shows on a product that is not white paper. Where one ink prints, it
+  // may be any colour only when every side is such a product.
+  const everySide: boolean = layout?.surfaces?.length
+    ? layout.surfaces.every((side: { printSheet?: unknown }) => transparentBackground(side.printSheet as never))
+    : seeThrough;
+  const whiteOffered = colourLimit === 1 ? everySide : seeThrough;
+  const anyColour = colourLimit === 1 && everySide;
   const addTabs = seeThrough || vector ? ADD_TABS.filter(t => t.key !== 'background') : ADD_TABS;
   const [phoneView, setPhoneView] = useState<PhoneView>(() => (tabForSelection(selectedLayer) || layout?.vectorOutput ? 'add' : 'photo'));
 
@@ -396,6 +406,7 @@ export function CanvasEditorSidebar({
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const [iconOpenSignal, setIconOpenSignal] = useState(0);
   const [converting, setConverting] = useState(false);
+  const [choice, setChoice] = useState<ColourChoice | null>(null);
   // The card as it is now, for work that finishes after further edits.
   // Null once the editor is closed.
   const latestCanvas = useRef<CanvasItem | null>(editingCanvas);
@@ -623,8 +634,47 @@ export function CanvasEditorSidebar({
   // could not be is not added.
   const convertedOnly = (picked: File[], drawn: (File | null)[]) => {
     if (drawn.includes(null)) onUploadWarning(`That picture could not be prepared for this product. ${
-      colourLimit === 1 ? 'It prints in black only, and there is nothing dark in it to print. ' : ''}Please try again or use another one.`);
+      colourLimit === 1 && !seeThrough ? 'It prints in black only, and there is nothing dark in it to print. ' : ''}Please try again or use another one.`);
     return picked.map((from, i) => ({ from, file: drawn[i] })).filter((p): p is { from: File; file: File } => p.file !== null);
+  };
+
+  // Where the colours are limited, asks how each picture should print when there
+  // is more than one way. A picture the customer turns down is left out.
+  const chooseVersions = async (kept: { from: File; file: File }[]) => {
+    const chosen: { from: File; file: File; versions?: File[] }[] = [];
+    for (const { from, file } of kept) {
+      const convert = (source: File, colours: number, recolour?: ReadonlyMap<string, string>) =>
+        fetchColourArt(source, apiBase ?? '', getAuthHeaders, { colours, white: seeThrough || Boolean(recolour), recolour });
+      setConverting(true);
+      let versions: File[];
+      try {
+        versions = await colourVersions(from, file, whiteOffered, convert);
+      } finally {
+        setConverting(false);
+      }
+      const black = anyColour ? versions.find(v => versionName(v) === 'Black') : undefined;
+      if (versions.length < 2) {
+        chosen.push({ from, file: versions[0] ?? file });
+        continue;
+      }
+      let picked = await new Promise<File | string | null>(onPick => setChoice({
+        name: from.name, options: versions.map(v => ({ file: v, url: getFileUrl(v) })),
+        ownFrom: black && getFileUrl(black), onPick,
+      }));
+      setChoice(null);
+      if (typeof picked === 'string' && black) {
+        setConverting(true);
+        try {
+          picked = await inColour(black, picked, convert);
+        } finally {
+          setConverting(false);
+        }
+        if (picked) versions = [...versions, picked];
+        else onUploadWarning('That colour could not be applied. Please try again.');
+      }
+      if (picked instanceof File) chosen.push({ from, file: picked, versions });
+    }
+    return chosen;
   };
 
   // An icon goes through the same conversion as a picture, so any icon fits the limit.
@@ -645,12 +695,15 @@ export function CanvasEditorSidebar({
   const replaceLostImage = async (picked: File[], oIdx: number) => {
     const [from] = await prepareImageFiles(picked, 1);
     if (!from) return;
-    const file = colourLimit ? convertedOnly([from], await convertToLineArt([from]))[0]?.file : from;
+    const [made] = colourLimit
+      ? await chooseVersions(convertedOnly([from], await convertToLineArt([from])))
+      : [{ file: from, versions: undefined }];
+    const file = made?.file;
     const card = latestCanvas.current;
     if (!file || !card) return;
     pushUndo(card, true);
     const newOverlays = card.overlays.map((o, i) => i === oIdx && o.type === 'image'
-      ? { ...o, src: getFileUrl(file), originalFile: file, fileId: undefined, label: from.name }
+      ? { ...o, src: getFileUrl(file), originalFile: file, versions: made.versions, fileId: undefined, label: from.name }
       : o);
     debouncedRender({ ...card, overlays: newOverlays });
   };
@@ -668,9 +721,11 @@ export function CanvasEditorSidebar({
                         // A vector layout shows each picture as it will print
                         // (line art, or a logo without its paper), from the start.
                         let drawn = vector ? await convertToLineArt(picked) : [];
+                        let versions: (File[] | undefined)[] = [];
                         if (colourLimit) {
-                          const kept = convertedOnly(picked, drawn);
+                          const kept = await chooseVersions(convertedOnly(picked, drawn));
                           if (kept.length === 0) return;
+                          versions = kept.map(k => k.versions);
                           picked = kept.map(k => k.from);
                           drawn = kept.map(k => k.file);
                         }
@@ -701,7 +756,7 @@ export function CanvasEditorSidebar({
                             type: 'image', src: getFileUrl(file), originalFile: file,
                             source: 'local', x: 50, y: 50, ...boxes[i],
                             rotation: 0, opacity: 1, label: picked[i].name,
-                            ...(drawn[i] ? { isLineArt: true, ...(colourLimit ? {} : { altFile: picked[i] }) } : {}),
+                            ...(drawn[i] ? { isLineArt: true, ...(colourLimit ? { versions: versions[i] } : { altFile: picked[i] }) } : {}),
                           };
                           updated = { ...updated, overlays: [...updated.overlays, newOverlay] };
                         }
@@ -1058,6 +1113,18 @@ export function CanvasEditorSidebar({
                         </label>
                       </div>
                     )}
+                    {imgOverlay.versions?.filter(v => v instanceof File && v !== imgOverlay.originalFile).map(v => (
+                      <button key={versionName(v)} type="button"
+                        onClick={() => {
+                          pushUndo(editingCanvas, true);
+                          debouncedRender({ ...editingCanvas, overlays: editingCanvas.overlays.map((o, i) => i === oIdx && o.type === 'image'
+                            ? { ...o, src: getFileUrl(v), originalFile: v, fileId: undefined }
+                            : o) });
+                        }}
+                        className="w-full min-h-9 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-[11px] font-medium uppercase text-indigo-700 hover:bg-indigo-100 transition-colors">
+                        Use {versionName(v).toLowerCase()} version
+                      </button>
+                    ))}
                     {imgOverlay.altFile instanceof File && imgOverlay.originalFile && (
                       <button type="button"
                         onClick={() => {
@@ -1149,7 +1216,7 @@ export function CanvasEditorSidebar({
                     onShape={shape => editRingAt(oIdx, shape === 'arc' ? { shape, letterSpacing: 0 } : { shape }, editingCanvas)}
                     onDelete={() => deleteOverlay(oIdx)}
                     fonts={selectedFonts} fontLanguages={fontLanguages} loadGoogleFont={loadGoogleFont}
-                    blackOnly={colourLimit === 1}
+                    blackOnly={colourLimit === 1 && !anyColour}
                   />
                 );
               }
@@ -1194,7 +1261,11 @@ export function CanvasEditorSidebar({
                 const colourHint = (colourLimit ?? 0) > 1 && (
                   <p className="text-[10px] text-slate-500">Prints in up to {colourLimit} colours. When you save, any extra colour becomes the closest one in your design.</p>
                 );
-                const colorField = colourLimit === 1 && (overlay.color || '#000000') === '#000000' ? null : (
+                const oneColourHint = anyColour && (
+                  <p className="text-[10px] text-slate-500">One colour prints. When you save, the rest of your design follows the one used most.</p>
+                );
+                const blackAlready = colourLimit === 1 && !anyColour && (overlay.color || '#000000') === '#000000';
+                const colorField = blackAlready ? null : (
                   <div className="bg-white border border-slate-200 rounded-lg h-11 flex items-center justify-center shadow-sm">
                             <ColorPicker value={overlay.color || '#000000'} showHex={false} ariaLabel="Text colour" onChange={color => updateOverlay({ color })} />
                           </div>
@@ -1250,7 +1321,7 @@ export function CanvasEditorSidebar({
                           {deleteButton}
                         </div>
                       </div>
-                      {colourHint}
+                      {colourHint}{oneColourHint}
                       {contentField}
                       {rotateField}
                       {centerField}
@@ -1283,7 +1354,7 @@ export function CanvasEditorSidebar({
                           {colorField}
                         </div>}
                       </div>
-                      {colourHint}
+                      {colourHint}{oneColourHint}
 
                       <div className="space-y-3">
                         <span id={`${fieldId}-align`} className={`block ${label}`}>Alignment</span>
@@ -1432,6 +1503,7 @@ export function CanvasEditorSidebar({
       </div>
       )}
       {convertingCover}
+      {choice && <ColourChoiceDialog choice={choice} productUrl={resolveMaskSlots(layout).frameMaskUrl} />}
 
       {/* ── Save Button ─────────────────────────────────────────────────── */}
       {!isPhone && (

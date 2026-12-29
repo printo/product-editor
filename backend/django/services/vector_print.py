@@ -119,8 +119,14 @@ def refuse_colours(sides: list, limit: int, picture_inks) -> str | None:
             return why
         printed |= {tuple(c[:3]) for c in inks if (len(c) < 4 or c[3] > 0) and (white_shows or not _is_white(c))}
     if limit == 1:
-        return None if printed <= {(0, 0, 0)} else (
-            "This product prints in black only. Please make everything in your design black.")
+        # One ink. Black on white paper; any one colour where every side is a
+        # product that is not white paper.
+        any_colour = all(white_shows for _, white_shows in sides)
+        if printed <= {(0, 0, 0)} or (any_colour and (len(printed) == 1 or all(_is_white(c) for c in printed))):
+            return None
+        if any_colour:
+            return "This product prints in one colour. Please give everything in your design the same colour."
+        return "This product prints in black only. Please make everything in your design black."
     if len(printed) > limit:
         return (f"This product prints in up to {limit} colours, and your design has {len(printed)}. "
                 "Please give some items the same colour.")

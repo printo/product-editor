@@ -684,10 +684,10 @@ export function LayoutEditorModal({
                       ))}
                     </div>
                     <span className="block text-[10px] text-slate-500">
-                      {vectorInk === 'colour' && 'The number of colours is asked when the layout opens from the dashboard. An embedding site sends it with the order; without it the design prints in black. '}
-                      {vectorInk === 'black' && 'Everything prints in black. '}
+                      {vectorInk === 'colour' && 'The number of colours is asked when the layout opens from the dashboard. An embedding site sends it with the order; without it the design prints in one colour. '}
+                      {vectorInk === 'black' && 'Everything prints in one colour: black, or where the background is transparent any one colour the customer picks. '}
                       {vectorInk
-                        ? 'Logos and icons are redrawn as solid shapes and matched to the colours allowed. A photo or a shaded logo becomes line art.'
+                        ? 'Logos and icons are redrawn as solid shapes and matched to the colours allowed. A photo becomes line art; a shaded logo too where it cannot be drawn in flat colours.'
                         : 'Not chosen yet: every colour prints as it is, as before. Once you choose, it cannot be unset.'}
                     </span>
                   </fieldset>
