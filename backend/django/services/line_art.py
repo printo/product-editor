@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image, ImageChops
 
 from services.colour_art import colour_art, too_intricate
+from services.shaded_art import shaded_art
 from services.vector_print import (
     _OFF_PAPER, _PAPER_NOISE, FLAT_ART_PX, _off_paper, _pale_marks, _paper, _single_ink, faint_marks, flat_colours, shows_paper,
 )
@@ -51,9 +52,13 @@ def limited_art(picture: Image.Image, limit: int, white_counts: bool = False) ->
     in exact inks, so the customer sees what prints. One colour is always black.
     Art that is not solid-colour becomes black lines; None when nothing can be drawn."""
     if limit > 1:
-        art = colour_art(picture, limit, white_counts)
-        if art and not too_intricate(art, flat_colours(art)):
-            return art
+        makers = [lambda: colour_art(picture, limit, white_counts)]
+        if not white_counts:  # shaded_art reads every white area as paper, which would cut holes where white prints
+            makers.append(lambda: shaded_art(picture, limit))
+        for make in makers:
+            art = make()
+            if art and not too_intricate(art, flat_colours(art)):
+                return art
     ink = _single_ink(picture, _paper(picture))
     lines = line_art(picture) or (picture if ink else None)
     if lines is None and limit == 1 and _one_plain_shape(picture):

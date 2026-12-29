@@ -283,6 +283,12 @@ def test_a_colour_limit_covers_the_whole_design():
     assert check([{**logo, "fileId": "photo", "opacity": 0}], 2) is None
     assert check([_text("A", "#000000")], 1) is None
     assert "black only" in check([_text("A", "#ff0000")], 1)
+    # One ink may be white where white shows, but not both.
+    assert check([_text("A", "#ffffff")], 1, white=True) is None
+    assert check([_text("A", "#ff0000"), _text("B", "#ff0000")], 1, white=True) is None
+    assert "same colour" in check([_text("A", "#ff0000"), _text("B", "#000000")], 1, white=True)
+    # A side that is white paper keeps the whole design black.
+    assert "black only" in refuse_colours([([_text("A", "#ff0000")], True), ([], False)], 1, inks)
     box = {"type": "shape", "fill": "transparent", "stroke": "#00ff00", "strokeWidth": 2}
     assert check([logo, {**box, "strokeWidth": 0}], 2) is None and "has 3" in check([logo, box], 2)
     assert check([logo, {**box, "opacity": 0}], 2) is None

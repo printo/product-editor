@@ -18,7 +18,20 @@ const MAX_CHANGES_IN_A_ROW = 5;
 
 export type ColourMatch = 'same' | 'changed' | 'failed';
 
-export const colourLimitText = (limit: number) => (limit === 1 ? 'in black only' : `in up to ${limit} colours`);
+/** `anyColour`: every side is a product that is not white paper, so the one ink may be any colour. */
+export function colourLimitText(limit: number, anyColour = false): string {
+  if (limit > 1) return `in up to ${limit} colours`;
+  return anyColour ? 'in one colour' : 'in black only';
+}
+
+/** Where one colour prints: black, or where any colour may, the most used of the
+ *  others. Everything starts black, so black never outvotes a colour someone
+ *  chose: a new icon must not turn their red back. */
+function oneInk(used: ReadonlyMap<string, UsedColour>, anyColour: boolean): Map<string, string> {
+  const most = [...used].filter(([c]) => c !== BLACK).sort(([, x], [, y]) => y.amount - x.amount);
+  const ink = (anyColour && most[0]?.[0]) || BLACK;
+  return new Map([...used.keys()].filter(c => c !== ink).map(c => [c, ink]));
+}
 
 /** An overlay with its colours passed through `change`. */
 function repaint(o: Overlay, change: (colour: string) => string): Overlay {
@@ -95,6 +108,7 @@ export function useColourLimit({
       cards: s.key === activeSurfaceKey ? canvasesRef.current : s.canvases,
     }));
     let failed = false;
+    const anyColour = sides.every(s => s.white);
 
     // A restored picture is on screen as a smaller preview; the server holds the one that prints.
     const original = async (file: File): Promise<File> => {
@@ -107,10 +121,12 @@ export function useColourLimit({
     const printed = (file: File, white: boolean) => inksOf(file)?.filter(([ink]) => white || !isWhite(ink));
     const fits = (file: File, white: boolean) => {
       const inks = printed(file, white);
-      return !!inks && (limit === 1 ? inks.every(([ink]) => ink === BLACK) : inks.length <= limit);
+      if (!inks) return false;
+      if (limit > 1) return inks.length <= limit;
+      return inks.every(([ink]) => ink === BLACK) || (anyColour && inks.length === 1);
     };
     const withFile = (o: ImageOverlay, file: File): ImageOverlay => ({
-      ...o, source: 'local', src: getFileUrl(file), originalFile: file, fileId: undefined, altFile: undefined, isLineArt: true,
+      ...o, source: 'local', src: getFileUrl(file), originalFile: file, fileId: undefined, altFile: undefined, versions: undefined, isLineArt: true,
     });
 
     /** The picture in exact colours, itself when it already is. */
@@ -162,7 +178,7 @@ export function useColourLimit({
       } else coloursOf(o).forEach(c => { if (white || !isWhite(c)) add(c, 1, false); });
     }
     const changes = limit === 1
-      ? new Map([...used].filter(([c]) => c !== BLACK).map(([c]) => [c, BLACK] as const))
+      ? oneInk(used, anyColour)
       : matchColours(used, limit, next.every(s => s.white));
 
     const drawn = new Map<CanvasItem, CanvasItem>();
@@ -176,7 +192,7 @@ export function useColourLimit({
           }
           const recolour = new Map((o.originalFile ? printed(o.originalFile, white) ?? [] : [])
             .map(([ink]) => [ink, change(ink)] as const).filter(([from, to]) => from !== to));
-          if (recolour.size === 0 || limit === 1) continue;
+          if (recolour.size === 0) continue;
           setMatching(true);
           const art = await converted(o.originalFile!, `${limit} ${white} ${[...recolour]}`, async () =>
             fetchColourArt(await original(o.originalFile!), apiBase, getAuthHeaders, { colours: limit, white, recolour }));
@@ -196,7 +212,7 @@ export function useColourLimit({
       const swap = (cards: CanvasItem[]) => (cards.some(c => drawn.has(c)) ? cards.map(c => drawn.get(c) ?? c) : cards);
       setSurfaceStates(prev => prev.map(s => ({ ...s, canvases: swap(s.canvases) })));
       setCanvases(swap);
-      setNotice(`This product prints ${colourLimitText(limit)}, so we changed some of your design to match. Please check it before you continue.`);
+      setNotice(`This product prints ${colourLimitText(limit, anyColour)}, so we changed some of your design to match. Please check it before you continue.`);
       onChanged();
     }
     if (failed) return 'failed';

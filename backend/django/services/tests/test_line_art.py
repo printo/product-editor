@@ -155,8 +155,71 @@ def test_gradients_and_blurred_pictures_are_not_solid_colour_art():
     for x in range(40, 560, 14):
         draw.rectangle((x, 100, x + 5, 300), fill=(200, 30, 40) if x % 4 else (30, 60, 200))
     assert colour_art(text.filter(ImageFilter.GaussianBlur(4)).convert("RGBA")) is None
-    lines = limited_art(shaded, 3)
-    assert lines is None or flat_colours(lines) == [(0, 0, 0)]     # black lines, or nothing
+    flat = limited_art(shaded, 3)
+    assert flat is None or len(flat_colours(flat)) == 1            # one flat ink, never hard bands
+
+
+def test_filled_logo_shapes_convert_and_a_textured_picture_does_not():
+    if not _have_cv2():
+        print("skip: no OpenCV")
+        return
+    import numpy as np
+
+    from services.shaded_art import shaded_art
+
+    logo = Image.new("RGB", (600, 600), "white")
+    ImageDraw.Draw(logo).ellipse((100, 100, 500, 500), fill=(230, 160, 40))
+    ImageDraw.Draw(logo).ellipse((260, 220, 340, 300), fill=(20, 20, 20))
+    assert shaded_art(logo.convert("RGBA"), 4) is not None
+    grain = np.random.default_rng(1).integers(-40, 40, (400, 400, 1))
+    photo = np.full((600, 600, 3), 255, np.int16)
+    photo[100:500, 100:500] = np.array([180, 130, 100]) + grain
+    assert shaded_art(Image.fromarray(photo.clip(0, 255).astype(np.uint8)).convert("RGBA"), 4) is None
+
+
+def test_white_in_a_shaded_logo_is_never_cut_out_where_white_prints():
+    if not _have_cv2():
+        print("skip: no OpenCV")
+        return
+    from unittest.mock import patch
+
+    from services.line_art import limited_art
+
+    art = Image.new("RGBA", (600, 400), (255, 255, 255, 255))
+    ImageDraw.Draw(art).rectangle((100, 180, 500, 210), fill=(200, 140, 30))
+    with patch("services.line_art.colour_art", return_value=None), \
+            patch("services.line_art.shaded_art", return_value=None) as shaded:
+        limited_art(art, 4, True)
+        assert not shaded.called   # it reads white as paper, so it may not be tried
+        limited_art(art, 4, False)
+        assert shaded.called
+
+
+def test_a_shaded_logo_prints_in_flat_inks_and_a_solid_block_does_not():
+    if not _have_cv2():
+        print("skip: no OpenCV")
+        return
+    from services.line_art import limited_art
+    from services.shaded_art import shaded_art
+    from services.vector_print import flat_colours
+
+    # Metal effect: the same bars shaded light to dark, in silver and in gold.
+    fade = Image.linear_gradient("L").rotate(90).resize((600, 400))
+    logo = Image.new("RGBA", (600, 400), (255, 255, 255, 255))
+    for top, light, dark in ((60, (215, 218, 222), (105, 108, 114)), (230, (250, 210, 100), (160, 110, 30))):
+        bars = Image.new("L", (600, 400), 0)
+        for x in range(60, 540, 60):
+            ImageDraw.Draw(bars).rectangle((x, top, x + 24, top + 110), fill=255)
+        logo.paste(Image.composite(Image.new("RGB", (600, 400), light), Image.new("RGB", (600, 400), dark), fade), (0, 0), bars)
+    inks = flat_colours(limited_art(logo, 4))
+    assert len(inks) == 2
+    grey, gold = sorted(inks, key=lambda c: c[0] - c[2])
+    assert max(grey) - min(grey) < 20 and gold[0] - gold[2] > 80
+    assert shaded_art(logo, 1) is None             # more materials than colours ordered
+
+    block = Image.new("RGBA", (600, 400), (255, 255, 255, 255))   # a photo is a solid block
+    block.paste(fade.resize((400, 300)).convert("RGB"), (100, 50))
+    assert shaded_art(block, 4) is None
 
 
 def test_a_half_see_through_part_keeps_its_colour_over_white():
@@ -383,4 +446,7 @@ if __name__ == "__main__":
     test_lettering_on_a_coloured_ground_survives_the_limit()
     test_gradients_and_blurred_pictures_are_not_solid_colour_art()
     test_colours_become_one_ink_lines_and_a_logo_loses_only_its_paper()
+    test_filled_logo_shapes_convert_and_a_textured_picture_does_not()
+    test_white_in_a_shaded_logo_is_never_cut_out_where_white_prints()
+    test_a_shaded_logo_prints_in_flat_inks_and_a_solid_block_does_not()
     print("ok")

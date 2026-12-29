@@ -74,6 +74,9 @@ export interface ImageOverlay {
   /** On a vector layout: the picture this one is not showing, the customer's
    *  own or the one made for the print. Held in memory only, so it is gone after a reload. */
   altFile?: File;
+  /** On a layout with a set number of colours: the ways this picture can print
+   *  (colour, black, white). Held in memory only, like `altFile`. */
+  versions?: File[];
   /** `originalFile` is the one made for the print. */
   isLineArt?: boolean;
   /** UUID for IndexedDB blob recovery (only set for `source === 'local'`). */

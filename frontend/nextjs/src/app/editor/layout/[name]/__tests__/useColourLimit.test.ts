@@ -191,3 +191,16 @@ it('leaves a picture that is already right, and asks again after a failure or fo
   expect(answer.mock.calls.length).toBeGreaterThan(calls);
   errors.mockRestore();
 });
+
+it('keeps one ink white where white shows and most of the design is white', async () => {
+  holds = { 'logo.png': ['#ffffff'] };
+  const { result } = run(1, [side('a', [card(picture(new File(['x'], 'logo.png')), text('#ff0000'))], true)]);
+  await waitFor(() => expect(colours(result.current.canvases)).toEqual(['image', '#ffffff']));
+  expect(result.current.colourNotice).toContain('in one colour');
+});
+
+it('gives the whole design the one colour the customer chose', async () => {
+  holds = {};
+  const { result } = run(1, [side('a', [card(text('#000000'), text('#000000'), text('#ff0000'))], true)]);
+  await waitFor(() => expect(colours(result.current.canvases)).toEqual(['#ff0000', '#ff0000', '#ff0000']));
+});

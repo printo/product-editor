@@ -909,8 +909,8 @@ number in the same session call:
 
 | You send | What happens |
 |---|---|
-| `colours` from 1 to 8 | The design prints in at most that many colours. `1` is black |
-| nothing, `null` or an empty text | **The design prints in black only**, and the customer is not asked |
+| `colours` from 1 to 8 | The design prints in at most that many colours. `1` is one colour: black, or any one the customer picks on a product printed straight onto its material |
+| nothing, `null` or an empty text | **The design prints in one colour** (black, or any one the customer picks on a product printed straight onto its material) |
 | anything else (0, 9, `"two"`, 2.5) | **400** at your call |
 
 The response echoes `colours`, or `null` when none was sent. Every other product
@@ -918,13 +918,14 @@ ignores the field, so it is safe to send always.
 
 **Which products need it:** `GET /api/layouts/<name>` answers with
 `"vectorOutput": true` and `"vectorInk": "colour"`. With `"vectorInk": "black"`
-the product always prints in black. With `vectorOutput` and no `vectorInk` it
+the product always prints in one colour, as with `1` above. With `vectorOutput` and no `vectorInk` it
 prints in any colours, and the number is ignored.
 
 **What the customer sees:** logos and icons become solid colours as they are
 added. When the design uses more colours than the number, the closest ones become
-one, and a message asks the customer to look before continuing. Photos and shaded
-logos usually become black line art. A sharp PNG gives the best result: a blurred or very
+one, and a message asks the customer to look before continuing. A shaded logo is
+drawn in flat colours where it can be; photos and the rest usually become line art.
+When a picture can print more than one way the customer picks: colour, black, white or their own colour. A sharp PNG gives the best result: a blurred or very
 small logo can also turn into black lines.
 
 **White** is not counted, except on a product printed straight onto its material

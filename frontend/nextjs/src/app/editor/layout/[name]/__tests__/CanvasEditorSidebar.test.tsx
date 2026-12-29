@@ -541,6 +541,67 @@ describe('CanvasEditorSidebar: a layout that limits the colours', () => {
     expect(added.altFile).toBeUndefined();
   });
 
+  // The converter: red as ordered, black for one colour, and whatever it is recoloured to.
+  const versionsServer = () => jest.fn(async (_url: string, init: RequestInit) => {
+    const sent = init.body as FormData;
+    const recolour = sent.get('recolour') as string | null;
+    const ink = recolour ? `#${recolour.split('>')[1]}` : sent.get('colours') === '1' ? '#000000' : '#ff0000';
+    return new Response(JSON.stringify({ inks: [[ink, 9]], art: btoa(ink) }), { status: 200 });
+  });
+
+  it.each([
+    [false, ['Colour', 'Black']],
+    [true, ['Colour', 'Black', 'White']],
+  ])('asks how a picture should print (white product: %s)', async (seeThrough, offered) => {
+    global.fetch = versionsServer() as never;
+    const extra = limited(2);
+    if (seeThrough) extra.layout = { ...extra.layout, printSheet: { mode: 'canvas', background: 'transparent' } };
+    const props = setup([], { type: 'canvas', index: -1 }, canvasWith([]), extra);
+    upload();
+    await screen.findByText('How should this print?');
+    for (const name of ['Colour', 'Black', 'White']) {
+      expect(screen.queryByRole('button', { name, hidden: true }) !== null).toBe(offered.includes(name));
+    }
+    fireEvent.click(screen.getByRole('button', { name: offered[offered.length - 1], hidden: true }));
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    const [added] = (props.debouncedRender as jest.Mock).mock.calls[0][0].overlays;
+    expect(added.versions).toHaveLength(offered.length);
+    expect(added.originalFile).toBe(added.versions[offered.length - 1]);
+  });
+
+  it('adds nothing when the customer turns the picture down', async () => {
+    global.fetch = versionsServer() as never;
+    const props = setup([], { type: 'canvas', index: -1 }, canvasWith([]), limited(2));
+    upload();
+    fireEvent.click(await screen.findByRole('button', { name: /Don.t add this picture/, hidden: true }));
+    await waitFor(() => expect(screen.queryByText('How should this print?')).toBeNull());
+    expect(props.debouncedRender).not.toHaveBeenCalled();
+  });
+
+  it('lets the customer pick their own colour on a product that is not white', async () => {
+    global.fetch = versionsServer() as never;
+    const extra = limited(1);
+    extra.layout = { ...extra.layout, printSheet: { mode: 'canvas', background: 'transparent' } };
+    const props = setup([], { type: 'canvas', index: -1 }, canvasWith([]), extra);
+    upload();
+    fireEvent.change(await screen.findByLabelText('Your own colour'), { target: { value: '#00aa00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use your own colour', hidden: true }));
+    await waitFor(() => expect(props.debouncedRender).toHaveBeenCalled());
+    const sent = (global.fetch as jest.Mock).mock.calls.at(-1)![1].body as FormData;
+    expect(sent.get('recolour')).toBe('000000>00aa00');
+    const [added] = (props.debouncedRender as jest.Mock).mock.calls[0][0].overlays;
+    expect(added.originalFile).toBe(added.versions.at(-1));
+  });
+
+  it('offers any text colour where one ink prints on a product that is not white', () => {
+    const text = { type: 'text', id: 't', text: 'Hi', x: 50, y: 50, fontSize: 40, color: '#000000' } as Overlay;
+    const extra = limited(1);
+    extra.layout = { ...extra.layout, printSheet: { mode: 'canvas', background: 'transparent' } };
+    const props = setup([text], { type: 'text', index: 0 }, canvasWith([text]), extra);
+    fireEvent.change(screen.getByLabelText('Text colour'), { target: { value: '#ff0000' } });
+    expect((props.debouncedRender as jest.Mock).mock.calls[0][0].overlays[0].color).toBe('#ff0000');
+  });
+
   it('adds nothing, and says so, when the picture could not be converted', async () => {
     global.fetch = jest.fn(async () => new Response(JSON.stringify({ inks: null, art: null }), { status: 200 }));
     const extra = limited(2);

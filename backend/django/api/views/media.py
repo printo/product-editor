@@ -17,7 +17,7 @@ from ..permissions import IsAuthenticatedWithAPIKey
 
 logger = logging.getLogger(__name__)
 
-# One at a time in each web process: a conversion takes seconds of CPU and about 300 MB.
+# One at a time in each web process: a conversion takes seconds of CPU and up to about 500 MB.
 _COLOUR_ART_SLOT = threading.BoundedSemaphore(1)
 COLOUR_ART_WAIT_SECONDS = 5  # a waiting upload holds a web thread
 COLOUR_ART_PER_MINUTE = 60  # per order
@@ -311,7 +311,8 @@ class VectorLineArtView(APIView):
                     return Response({'detail': 'Only a converted picture can be recoloured.'}, status=status.HTTP_400_BAD_REQUEST)
                 return _colour_art_response(recoloured(picture, recolour))
             counted = [ink for ink in exact or () if white or min(ink) < WHITE_FROM]
-            if exact and (len(counted) <= int(colours) if int(colours) > 1 else exact == [(0, 0, 0)]):
+            if exact and (len(counted) <= int(colours) if int(colours) > 1
+                          else exact == [(0, 0, 0)] or (white and (len(exact) == 1 or all(min(ink) >= WHITE_FROM for ink in exact)))):
                 return _colour_art_response(picture, same=True)
             picture.thumbnail((1600, 1600))
         except (OSError, ValueError, SyntaxError):
