@@ -17,8 +17,8 @@ from services.vector_print import render_vector_pdf
 from services.image_loader import MAX_IMAGE_PIXELS, open_source_rgba, srgb_profile_bytes
 from services.print_marks import add_production_marks
 from services.print_sheet import (
-    ARTWORK_MASK, FRAME_MASK, blurred_bleed, frame_bleed_px, production_marks, resolve_mask_slots,
-    resolve_print_box, transparent_background,
+    ARTWORK_MASK, FRAME_MASK, blurred_bleed, frame_bleed_px, print_dpi, production_marks,
+    resolve_mask_slots, resolve_print_box, transparent_background,
 )
 
 # The storefront mock: the customer preview at web size. Mirrored by the
@@ -61,7 +61,7 @@ class LayoutEngine:
 
     # ── Atomic file write helper ─────────────────────────────────────────────
 
-    def _write_output_atomic(self, image_data, output_path: str, mock_image=None) -> str:
+    def _write_output_atomic(self, image_data, output_path: str, mock_image=None, dpi: float = 300) -> str:
         """
         Write image data to disk atomically using .tmp → rename pattern.
 
@@ -109,7 +109,7 @@ class LayoutEngine:
                     # Pillow's defaults for that (quality 75, 4:2:0 chroma) are
                     # not print quality, so both are set explicitly.
                     image_data.save(
-                        tmp_path, "PDF", resolution=300.0,
+                        tmp_path, "PDF", resolution=float(dpi),
                         quality=95, subsampling=0,
                     )
                 elif ext == '.png':
@@ -117,7 +117,7 @@ class LayoutEngine:
                     # has to guess the colour space (sources are converted to
                     # sRGB at load — see services/image_loader.py).
                     image_data.save(
-                        tmp_path, "PNG", dpi=(300, 300),
+                        tmp_path, "PNG", dpi=(dpi, dpi),
                         icc_profile=srgb_profile_bytes(),
                     )
                 else:
@@ -1033,8 +1033,8 @@ class LayoutEngine:
         Returns a list of output file paths.
 
         export_format:
-          "png" — RGB PNG at 300 DPI (default)
-          "pdf" — RGB single-page PDF at 300 DPI
+          "png" — RGB PNG at the layout's DPI (default)
+          "pdf" — RGB single-page PDF at the layout's DPI
           "vector" — PDF of paths (services/vector_print.py); the raster
                      canvas is still drawn, for the mock only
 
@@ -1061,6 +1061,7 @@ class LayoutEngine:
         # for byte); a box crops every canvas of this surface to its bleed
         # area. An empty box raises here, before any photo is touched.
         print_box = resolve_print_box(surface_def)
+        dpi = print_dpi(surface_def.get("canvas"))
 
         # A product printed straight onto its material gets a see-through PNG
         # (services/print_sheet.py). A PDF page is a JPEG stream with no
@@ -1110,7 +1111,7 @@ class LayoutEngine:
             out_path = os.path.join(self.exports_dir, f"{stem}.{ext}")
             mock = self._mock_image(canvas, frame_mask_img, print_box)
             canvas = self._crop_to_print_box(canvas, print_box)
-            self._write_output_atomic(canvas, out_path, mock_image=mock)
+            self._write_output_atomic(canvas, out_path, mock_image=mock, dpi=dpi)
             mock.close()
             canvas.close()
             del canvas
@@ -1183,7 +1184,7 @@ class LayoutEngine:
                 canvas = self._crop_to_print_box(canvas, print_box)
                 if production_marks(surface_def):
                     canvas = add_production_marks(canvas, surface_def, print_box, self.order_id)
-                self._write_output_atomic(canvas, out_path, mock_image=mock)
+                self._write_output_atomic(canvas, out_path, mock_image=mock, dpi=dpi)
             mock.close()
 
             outputs.append(out_path)

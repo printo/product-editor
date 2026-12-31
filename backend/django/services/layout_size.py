@@ -107,10 +107,13 @@ def oversized_canvases(definition: Any, limit_megapixels: float) -> list[dict]:
 def too_large_message(oversized: list[dict], limit_megapixels: float) -> str:
     """The reason as Catalog Ops read it: which canvas, how large it is in
     their own units, and the largest size of the same shape that would fit.
-    No setting is named: raising the limit is a decision about the print
-    server's memory, not a way round this message."""
+    The server's limit setting is not named: raising it is a decision about the
+    print server's memory, not a way round this message. A layout's own DPI is
+    named, when lowering it would help."""
     limit = f"{limit_megapixels:g}"
     parts = []
+    over_150 = any((item.get('widthIn') or 0) > 0 and item['width'] / item['widthIn'] > 151 for item in oversized)
+    hint = " For a very large print, set DPI to 150." if over_150 else ""
     for item in oversized:
         where = "This canvas" if item['side'] == 'default' else f"Side '{item['side']}'"
         size = f"{item['width']} x {item['height']} px, {item['megapixels']:g} million pixels"
@@ -123,5 +126,5 @@ def too_large_message(oversized: list[dict], limit_megapixels: float) -> str:
             parts.append(f"{where} is {size}")
     return (
         f"{'; '.join(parts)}. The print server can make a canvas of up to {limit} million pixels. "
-        "Make the canvas smaller, or talk to the tech team before offering this size."
+        f"Make the canvas smaller, or talk to the tech team before offering this size.{hint}"
     )

@@ -4,7 +4,7 @@
  * once the layout editor has saved the layout. The server is a
  * stand-in; the reading itself is covered in lib/__tests__/online-canvas-import.test.ts.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ImportDesignDialog } from '@/components/ImportDesignDialog';
 import { ARTWORK_LABEL, clearImportDraft, readImportDraft } from '@/app/editor/layout/[name]/template-authoring';
 import { clearImportSession, readImportSession, writeImportSession } from '@/lib/import-session';
@@ -209,6 +209,23 @@ it('once the layout is saved, cuts one artwork to its print areas and opens the 
   expect(side?.overlays[0]).toMatchObject({ label: ARTWORK_LABEL, src: '/api/templates/assets/sticker_1.svg', x: 0, y: 0, width: 100, height: 100 });
   expect(side?.overlays[1]).toMatchObject({ text: 'November 17, Saturday', fontFamily: 'Marck Script', textAlign: 'left' });
   expect(readImportSession()).toBeNull();
+});
+
+it('keeps a text its size on paper when the saved layout is at 150 DPI', async () => {
+  // The saved layout drawn at 300 and then at 150: the same paper, half the pixels.
+  const sizes: number[] = [];
+  for (const dpi of [300, 150]) {
+    const canvas = (server.saved as { canvas: Record<string, number> }).canvas;
+    canvas.width = Math.round((canvas.widthMm / 25.4) * dpi);
+    mockRouter.push.mockClear();
+    clearImportDraft('photo_frame_6x8_1_photo');
+    resume(exportOf([BLOCK, WINDOW, DATE]));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
+    const text = readImportDraft('photo_frame_6x8_1_photo')?.decoration.surfaces.default.overlays.find(o => o.type === 'text');
+    sizes.push((text as { fontSize: number }).fontSize);
+    cleanup();
+  }
+  expect(sizes[1]).toBeCloseTo(sizes[0] / 2, 0);
 });
 
 it('says so when there is no import to carry on', async () => {

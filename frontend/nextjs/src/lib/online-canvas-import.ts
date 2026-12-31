@@ -101,6 +101,8 @@ export interface ImportNote { level: 'info' | 'warning'; text: string }
 
 export interface ImportedDesign {
   productName: string;
+  /** Layout print pixels per IMPORT_DPI pixel, once placed on a layout. */
+  textScale?: number;
   /** The print area: our canvas. */
   printMm: { width: number; height: number };
   canvasPx: { width: number; height: number };
@@ -441,6 +443,9 @@ export interface LayoutGeometry {
   canvas: { widthMm: number; heightMm: number };
   /** In the layout's own order, as fractions of the canvas. */
   frames: ReadonlyArray<{ x: number; y: number; width: number; height: number }>;
+  /** The layout's canvas width in print pixels, when it is not at IMPORT_DPI;
+   *  text sizes are converted to it. */
+  canvasWidthPx?: number;
 }
 
 /**
@@ -460,10 +465,12 @@ export function withLayoutGeometry(design: ImportedDesign, layout: LayoutGeometr
     index: design.windows[i]?.index ?? 1_000_000 + i,
     box: clip({ x: round(f.x * W, 4), y: round(f.y * H, 4), w: round(f.width * W, 4), h: round(f.height * H, 4) }, W, H),
   })).filter(w => w.box.w > 0 && w.box.h > 0);
+  const textScale = layout.canvasWidthPx ? layout.canvasWidthPx / mmToImportPx(W) : 1;
   const pieces = design.pieces
     .map(p => {
       const visible = clip(p.box, W, H);
-      return { ...p, visible, overflows: differs(visible, p.box), holes: [] as number[] };
+      const text = p.text && { ...p.text, fontSizePx: round(p.text.fontSizePx * textScale, 1) };
+      return { ...p, text, visible, overflows: differs(visible, p.box), holes: [] as number[] };
     })
     .filter(p => p.visible.w > 0 && p.visible.h > 0);
   const stale = /sat under artwork in the old design/;
@@ -474,6 +481,7 @@ export function withLayoutGeometry(design: ImportedDesign, layout: LayoutGeometr
   const ratio = W / H;
   return {
     ...design,
+    textScale,
     printMm: { width: W, height: H },
     canvasPx: { width: Math.round(mmToImportPx(W)), height: Math.round(mmToImportPx(H)) },
     windows,
@@ -486,8 +494,6 @@ export function withLayoutGeometry(design: ImportedDesign, layout: LayoutGeometr
 
 /** A layout that already exists, as a design is placed on it. */
 export interface LayoutTarget extends LayoutGeometry {
-  /** The layout's canvas width in print pixels, when it is not at IMPORT_DPI. */
-  canvasWidthPx?: number;
   /** It prints its bleed area, so that is what the design is centred on. */
   printsBleedArea?: boolean;
 }
@@ -512,11 +518,10 @@ export function placedOnLayout(design: ImportedDesign, target: LayoutTarget, sca
     cy = (top + bottom) / 2;
   }
   const { width: oldW, height: oldH } = design.printMm;
-  const pxPerImportPx = target.canvasWidthPx ? target.canvasWidthPx / mmToImportPx(W) : 1;
   const pieces = design.pieces.map(p => ({
     ...p,
     box: { x: cx + (p.box.x - oldW / 2) * scale, y: cy + (p.box.y - oldH / 2) * scale, w: p.box.w * scale, h: p.box.h * scale },
-    text: p.text ? { ...p.text, fontSizePx: round(p.text.fontSizePx * scale * pxPerImportPx, 1) } : undefined,
+    text: p.text ? { ...p.text, fontSizePx: round(p.text.fontSizePx * scale, 1) } : undefined,
   }));
   // These describe the old windows, which the layout's print areas replace.
   const notes = design.notes.filter(n => !/tilted in the old design|^Photo window \d+ ran off/.test(n.text));

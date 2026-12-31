@@ -589,6 +589,16 @@ describe('masks, print file, Can rotate, tags', () => {
     expect(save.layout.printSheet).toEqual({ mode: 'canvas', marks: true });
   });
 
+  it('DPI: 300 or 150 from the dropdown, and the save draws the canvas at it', async () => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    await user.click(screen.getByRole('button', { name: 'DPI 300 dpi' }));
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['300 dpi', '150 dpi']);
+    await user.click(screen.getByRole('option', { name: '150 dpi' }));
+    const save = await saveEditor(user);
+    expect(save.layout.canvas).toMatchObject({ dpi: 150, width: 600, height: 900, widthMm: 101.6 });
+  });
+
   it('Print file on a product is per side', async () => {
     await loadPage();
     const user = await openEdit('mug_wrap');

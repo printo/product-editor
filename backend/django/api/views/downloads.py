@@ -179,7 +179,7 @@ class RenderJobDownloadView(APIView):
 
       all      (default) — the original three-folder archive:
                            1_customer_uploads/, 2_mock/, 3_print/
-      print    — the 300 DPI print files only, at the archive root
+      print    — the print files only, at the archive root
       mock     — the small web preview JPEGs only, at the archive root
       uploads  — the customer's original photos only, at the archive root
 

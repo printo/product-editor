@@ -191,7 +191,7 @@ describe('requiredSizeProblems', () => {
     expect(requiredSizeProblems([{ widthMm: 0, heightMm: 0, dpi: 0 }])).toEqual([
       'Width is required.',
       'Height is required.',
-      'DPI is required and must be 300 or more.',
+      'DPI is required and must be 150 or more.',
     ]);
   });
 
