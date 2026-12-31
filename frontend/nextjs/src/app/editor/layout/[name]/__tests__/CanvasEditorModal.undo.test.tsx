@@ -580,7 +580,7 @@ describe('the empty print area of a one-design product', () => {
 
   it('shows the prompt, a click on it opens the picker, and a photo takes it away', async () => {
     const { fc, clickAt, change, all } = await openEditor(empty(), LAYOUT, true);
-    expect(prompts(fc)).toHaveLength(2);
+    expect(prompts(fc)).toHaveLength(4);
     sidebar.mainPhotoInputRef!.current = { click: picked } as unknown as HTMLInputElement;
     await clickAt({ x: 600, y: 900 });
     expect(picked).toHaveBeenCalledTimes(1);
@@ -611,10 +611,10 @@ describe('the empty print area of a one-design product', () => {
   it('on a vector layout goes once the customer adds something, not for template decoration', async () => {
     const vector = { ...LAYOUT, singleDesign: true, vectorOutput: true } as typeof LAYOUT;
     const { fc, change } = await openEditor(empty(), vector, false);
-    expect(prompts(fc)).toHaveLength(2);
+    expect(prompts(fc)).toHaveLength(4);
     const art = { ...GREETING, id: 'art', templateId: 't1' };
     await change(c => ({ ...c, overlays: [art] }));
-    expect(prompts(fc)).toHaveLength(2);
+    expect(prompts(fc)).toHaveLength(4);
     await change(c => ({ ...c, overlays: [art, GREETING] }));
     expect(prompts(fc)).toHaveLength(0);
   });
@@ -622,7 +622,7 @@ describe('the empty print area of a one-design product', () => {
   it('stays under a text the customer adds', async () => {
     const { fc, change, all } = await openEditor(empty(), LAYOUT, true);
     await change(c => ({ ...c, overlays: [GREETING] }));
-    expect(prompts(fc)).toHaveLength(2);
+    expect(prompts(fc)).toHaveLength(4);
     const order = fc.getObjects();
     expect(order.indexOf(all('text')[0])).toBeGreaterThan(Math.max(...prompts(fc).map(o => order.indexOf(o))));
   });

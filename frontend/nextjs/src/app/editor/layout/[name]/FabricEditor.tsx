@@ -96,7 +96,7 @@ interface FabricEditorProps {
   onGroupSelect?: (ids: OverlayId[], box: GroupBox | null) => void;
   /** A Shift + click landed on something that cannot be in a group. */
   onGroupRefused?: (what: Exclude<GroupRefusal, 'other'>) => void;
-  /** When given, an empty print area shows "Upload your image here" and a
+  /** When given, an empty print area shows the upload prompt and a
    *  click on it calls this. On screen only: cards and prints never draw it. */
   onUploadPrompt?: (frameIdx: number) => void;
   /** Leaves a sideways trackpad swipe to the browser (Back) instead of taking

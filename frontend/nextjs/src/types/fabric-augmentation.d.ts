@@ -60,7 +60,7 @@ declare module 'fabric' {
     __bgLayer?: boolean
     __bleedLayer?: boolean
     __bleedStrip?: boolean
-    /** On the "Upload your image here" prompt of an empty print area: which one. Not `__frameIdx`, which means its photo. */
+    /** On the upload prompt of an empty print area: which one. Not `__frameIdx`, which means its photo. */
     __promptIdx?: number
     __safeLayer?: boolean
     __outlineLayer?: boolean
