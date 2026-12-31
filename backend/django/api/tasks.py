@@ -551,6 +551,7 @@ def render_canvas_task(self, canvas_data_id: str, job_id: str):
 
         engine = LayoutEngine(storage.layouts_dir(), job_exports_dir, layout_definition=layout_def)
         engine.exact_inks = bool((canvas.render_state or {}).get('exact_inks'))
+        engine.order_id = canvas.order_id
 
         start_time = time.time()
 

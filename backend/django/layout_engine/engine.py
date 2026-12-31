@@ -15,8 +15,10 @@ from services.layout_frames import LayoutHasNoFrames
 from services.text_coverage import shaping_available
 from services.vector_print import render_vector_pdf
 from services.image_loader import MAX_IMAGE_PIXELS, open_source_rgba, srgb_profile_bytes
+from services.print_marks import add_production_marks
 from services.print_sheet import (
-    ARTWORK_MASK, FRAME_MASK, blurred_bleed, resolve_mask_slots, resolve_print_box, transparent_background,
+    ARTWORK_MASK, FRAME_MASK, blurred_bleed, frame_bleed_px, production_marks, resolve_mask_slots,
+    resolve_print_box, transparent_background,
 )
 
 # The storefront mock: the customer preview at web size. Mirrored by the
@@ -54,6 +56,7 @@ class LayoutEngine:
         self.exports_dir = exports_dir
         self.layout_definition = layout_definition  # Pre-loaded layout from LayoutCatalogue
         self.exact_inks = False  # a vector job whose layout limits its colours (services/vector_print.py)
+        self.order_id = ""  # printed on production marks (services/print_marks.py)
         os.makedirs(self.exports_dir, exist_ok=True)
 
     # ── Atomic file write helper ─────────────────────────────────────────────
@@ -713,9 +716,7 @@ class LayoutEngine:
             # alone (the saved frame less its bleed); the bleed is added back
             # once the print area is drawn. A bleed with no room left for a
             # print area inside it is ignored.
-            bleed_px = int(round(max(0.0, float(frame.get("bleedMm") or 0)) * px_per_mm)) if wrap_bleed else 0
-            if bleed_px and (target_w - 2 * bleed_px < 1 or target_h - 2 * bleed_px < 1):
-                bleed_px = 0
+            bleed_px = frame_bleed_px(frame, px_per_mm) if wrap_bleed else 0
             target_w -= 2 * bleed_px
             target_h -= 2 * bleed_px
 
@@ -1180,6 +1181,8 @@ class LayoutEngine:
                 self._write_vector(surface_def["canvas"], merged_overlays, uploaded_files, print_box, out_path, mock)
             else:
                 canvas = self._crop_to_print_box(canvas, print_box)
+                if production_marks(surface_def):
+                    canvas = add_production_marks(canvas, surface_def, print_box, self.order_id)
                 self._write_output_atomic(canvas, out_path, mock_image=mock)
             mock.close()
 
@@ -1615,13 +1618,15 @@ class LayoutEngine:
                     canvas_starts.append(pos)
                     pos += max(0, int(m.get("frame_count") or 0))
 
-            for surface in layout["surfaces"]:
+            for number, surface in enumerate(layout["surfaces"], 1):
                 surface_key = surface.get("key", "unknown")
                 canvas_w = surface["canvas"]["width"]
                 canvas_h = surface["canvas"]["height"]
                 surface = {
                     **surface,
                     "frames": self._normalize_frames(surface.get("frames") or [], canvas_w, canvas_h),
+                    # "Panel 2 of 3" on a set's production marks.
+                    "panel": (number, len(layout["surfaces"])),
                 }
                 # P7.1 — Non-calendar multi-surface products (cards, brochures)
                 # also use ops-set displayLabel ("Front.png", "Back.png") per

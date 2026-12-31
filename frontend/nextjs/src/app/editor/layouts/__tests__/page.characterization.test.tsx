@@ -581,6 +581,14 @@ describe('masks, print file, Can rotate, tags', () => {
     expect(save.layout.printSheet).toEqual({ mode: 'bleed' });
   });
 
+  it('Print file: the Production marks tick reaches the save', async () => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    await user.click(screen.getByRole('checkbox', { name: /Production marks/ }));
+    const save = await saveEditor(user);
+    expect(save.layout.printSheet).toEqual({ mode: 'canvas', marks: true });
+  });
+
   it('Print file on a product is per side', async () => {
     await loadPage();
     const user = await openEdit('mug_wrap');
