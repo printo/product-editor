@@ -11,9 +11,9 @@ import { paintedPng } from './support/png';
  * A print that wraps round a bar (printSheet.bleedFill 'blur'): the customer's
  * photo is held to the print area and the bleed round it is a blurred mirror
  * of the print area's edge. The print's half is pinned pixel by pixel in
- * services/tests/test_bleed_wrap.py; this is the only automated check of what
- * the BROWSER draws, and it reads the card and the print file at the same
- * places and expects the same colours.
+ * services/tests/test_bleed_wrap.py. The card shows the front face only, so it
+ * and the print file are read at the same places: same colours on the print
+ * area, nothing on the card where the print wraps.
  */
 
 const RUN = `${Date.now()}_${process.pid}`;
@@ -52,6 +52,7 @@ const photoColour = (x: number, y: number): Rgb => {
 
 // Places to read, as fractions of the canvas, and the colour each must be.
 // The ring is the outer 10 mm: 0.083 of the width and 0.059 of the height.
+const inRing = ({ x, y }: { x: number; y: number }) => x < 10 / 120 || x > 110 / 120 || y < 10 / 170 || y > 160 / 170;
 const SPOTS: Array<{ name: string; x: number; y: number; colour: Rgb; agree?: number }> = [
   // 1.5 mm outside the fold: the red that is just inside it.
   { name: 'the wrap on the left, by the fold', x: 8.5 / 120, y: 0.5, colour: RED },
@@ -80,12 +81,12 @@ function coloursAt(page: Page, src: string, where: Array<{ x: number; y: number 
     return spots.map((s) => {
       const px = Math.min(bmp.width - 1, Math.floor(s.x * bmp.width));
       const py = Math.min(bmp.height - 1, Math.floor(s.y * bmp.height));
-      return Array.from(ctx.getImageData(px, py, 1, 1).data.slice(0, 3));
+      return Array.from(ctx.getImageData(px, py, 1, 1).data); // r, g, b, alpha
     });
   }, { address: src, spots: where.map(({ x, y }) => ({ x, y })) });
 }
 
-const far = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+const far = (a: number[], b: number[]) => Math.max(...[0, 1, 2].map((i) => Math.abs(a[i] - b[i])));
 
 test.describe('a print that wraps round a bar (blurred bleed)', () => {
   let photoPath = '';
@@ -109,7 +110,7 @@ test.describe('a print that wraps round a bar (blurred bleed)', () => {
     if (photoPath) fs.rmSync(path.dirname(photoPath), { recursive: true, force: true });
   });
 
-  test('the card and the print file show the same picture: the photo on the print area, its edge mirrored into the wrap', async ({ page }) => {
+  test('the print file mirrors the print area into the wrap, and the card shows the print area alone', async ({ page }) => {
     test.skip(process.env.E2E_WORKERS === '0', 'No Celery worker is running, so a render cannot complete (see e2e/README.md).');
     const session = await createEmbedSession();
     await openEmbedEditor(page, session.token, LAYOUT);
@@ -121,6 +122,10 @@ test.describe('a print that wraps round a bar (blurred bleed)', () => {
     await expect(cardPicture).toHaveAttribute('src', /^(data|blob):/, { timeout: 30_000 });
     const onCard = await coloursAt(page, (await cardPicture.getAttribute('src'))!);
     SPOTS.forEach((spot, i) => {
+      if (inRing(spot)) {
+        expect(onCard[i][3], `card, ${spot.name}: the wrap is not hidden`).toBe(0);
+        return;
+      }
       expect(far(onCard[i], spot.colour), `card, ${spot.name}: ${onCard[i].join(',')} is not ${spot.colour.join(',')}`).toBeLessThanOrEqual(45);
     });
 
@@ -142,17 +147,20 @@ test.describe('a print that wraps round a bar (blurred bleed)', () => {
 
     SPOTS.forEach((spot, i) => {
       expect(far(inPrint[i], spot.colour), `print, ${spot.name}: ${inPrint[i].join(',')} is not ${spot.colour.join(',')}`).toBeLessThanOrEqual(45);
+      if (inRing(spot)) return;
       expect(far(onCard[i], inPrint[i]), `${spot.name}: the card shows ${onCard[i].join(',')}, the print has ${inPrint[i].join(',')}`).toBeLessThanOrEqual(spot.agree ?? 30);
     });
   });
 
-  test('a rounded print area keeps its corner: between the corner the print cuts and a squarer one, the card shows the wrap', async ({ page }) => {
+  test('a rounded print area keeps its corner: just outside it the print wraps and the card is cut', async ({ page }) => {
     test.skip(process.env.E2E_WORKERS === '0', 'No Celery worker is running, so a render cannot complete (see e2e/README.md).');
     // The print area is 100 x 150 mm at (10, 10) with a 20 mm corner. These three
     // points lie outside that corner and inside the squarer one (about 12 mm) a
     // clip left unscaled would draw for this photo, which is twice the size it
-    // needs. Right: the soft wrap, an even grey. Wrong: the photo's sharp black
-    // or white stripes.
+    // needs. The print must show the soft wrap (an even grey) there, not the
+    // photo's sharp stripes; the card must be cut there by its rounded outline
+    // (the cut also hides whatever the browser drew, so it says nothing about
+    // the photo's own corner).
     const CORNER = [[14.2, 15.2], [14.7, 14.7], [15.2, 14.2]].map(([x, y]) => ({ x: x / 120, y: y / 170 }));
     const session = await createEmbedSession();
     await openEmbedEditor(page, session.token, ROUNDED);
@@ -164,9 +172,8 @@ test.describe('a print that wraps round a bar (blurred bleed)', () => {
     await expect(cardPicture).toHaveAttribute('src', /^(data|blob):/, { timeout: 30_000 });
     await expect.poll(async () => {
       const onCard = await coloursAt(page, (await cardPicture.getAttribute('src'))!, CORNER);
-      return Math.max(...onCard.map((c) => far(c, [128, 128, 128])));
-    }, { timeout: 30_000, message: 'the card shows the photo, not the wrap, just outside the rounded corner' }).toBeLessThanOrEqual(55);
-    const onCard = await coloursAt(page, (await cardPicture.getAttribute('src'))!, CORNER);
+      return Math.max(...onCard.map((c) => c[3]));
+    }, { timeout: 30_000, message: 'the card is not cut just outside the rounded corner' }).toBe(0);
 
     await page.getByRole('button', { name: 'Save and continue' }).click();
     const confirm = page.getByRole('dialog', { name: 'Ready to Submit?' });
@@ -184,7 +191,6 @@ test.describe('a print that wraps round a bar (blurred bleed)', () => {
     const inPrint = await coloursAt(page, `data:image/png;base64,${await zip.file(pngName!)!.async('base64')}`, CORNER);
     CORNER.forEach((_, i) => {
       expect(far(inPrint[i], [128, 128, 128]), `print, corner point ${i + 1}: ${inPrint[i].join(',')}`).toBeLessThanOrEqual(45);
-      expect(far(onCard[i], inPrint[i]), `corner point ${i + 1}: the card shows ${onCard[i].join(',')}, the print has ${inPrint[i].join(',')}`).toBeLessThanOrEqual(45);
     });
   });
 });

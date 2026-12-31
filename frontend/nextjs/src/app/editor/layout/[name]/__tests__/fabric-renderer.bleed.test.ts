@@ -66,10 +66,14 @@ test('a printed margin stays, and the paper closes over the bleed', async () => 
   expect(drawn.some(o => o.globalCompositeOperation === 'destination-out' && o.width === 1000 * multiplier)).toBe(false);
 });
 
+test('a canvas wrap shows its front face only', async () => {
+  await draw({ printSheet: { mode: 'bleed', bleedFill: 'blur' } });
+  expect(trimmed()).toBe(true);
+});
+
 test.each([
   ['a frame picture', { frameMaskUrl: '/m.png' }],
   ['a see-through layout', { printSheet: { mode: 'bleed', background: 'transparent' } }],
-  ['a canvas wrap', { printSheet: { mode: 'bleed', bleedFill: 'blur' } }],
 ])('%s is left as it is', async (_name, extra) => {
   await renderCanvas(card, layout(extra), () => '', { thumbnail: true, includeMask: false });
   expect(trimmed()).toBe(false);

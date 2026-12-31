@@ -296,12 +296,12 @@ export async function renderCanvas(
     };
   });
 
-  // A card shows the finished piece, without its bleed. Only the picture
-  // changes, the photo stays fitted to the saved frame. Not where a frame
-  // picture covers the edge, the bleed wraps round a bar, or cutting would cut
-  // the product picture drawn underneath.
-  const finished: Array<FrameRect | null> = frames.map((frameSpec: any, i: number) => {
-    if (!thumbnail || isExport || frameMaskUrl || seeThrough || fitRects[i] !== frameRects[i]) return null;
+  // A card shows the finished piece, without its bleed (on a print that wraps,
+  // without the blurred sides). Only the picture changes, the photo stays
+  // fitted as before. Not where a frame picture covers the edge, or cutting
+  // would cut the product picture drawn underneath.
+  const finished: Array<FrameRect | null> = frames.map((frameSpec: any) => {
+    if (!thumbnail || isExport || frameMaskUrl || seeThrough) return null;
     const unscaled = { width: canvasW / multiplier, height: canvasH / multiplier };
     const g = windowGuidesPx(frameSpec, unscaled, canvasPxPerMm(usedLayout.canvas ?? usedLayout.surfaces?.[0]?.canvas, unscaled.width));
     if (!(g.bleedPx > 0)) return null;
@@ -413,7 +413,8 @@ export async function renderCanvas(
       // Fill sides via the shared helper (frame-fill.ts) so the live
       // editor and this thumbnail/print renderer can never draw them differently.
       const _geom = { fx, fy, fw, fh, fr };
-      if (fitRects[frameIdx] !== frameRects[frameIdx]) {
+      // A card that hides the bleed has no use for the ring.
+      if (fitRects[frameIdx] !== frameRects[frameIdx] && !finished[frameIdx]) {
         const wrapObj = buildBleedWrap(
           fillStateFor(frameState, seeThrough), frameRects[frameIdx], _geom,
           {
