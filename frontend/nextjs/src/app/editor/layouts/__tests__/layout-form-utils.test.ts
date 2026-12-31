@@ -149,6 +149,15 @@ describe('the Print file box: transparent background', () => {
   });
 });
 
+describe('the Print file box: split canvas', () => {
+  it('is stored only when ticked, never with a transparent background, and is read back', () => {
+    expect(printSheetJson({ mode: 'canvas', split: true })).toEqual({ mode: 'canvas', split: true });
+    expect(printSheetJson({ mode: 'canvas', split: false })).toEqual({ mode: 'canvas' });
+    expect(printSheetJson({ mode: 'canvas', split: true, transparent: true })).toEqual({ mode: 'canvas', background: 'transparent' });
+    expect(printSheetStateFrom({ mode: 'canvas', split: true })).toEqual({ mode: 'canvas', split: true });
+  });
+});
+
 describe('the Print file box: blurred bleed (canvas wrap)', () => {
   it('is stored only when ticked', () => {
     expect(printSheetJson({ mode: 'bleed', blurBleed: true })).toEqual({ mode: 'bleed', bleedFill: 'blur' });

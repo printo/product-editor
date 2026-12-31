@@ -74,6 +74,8 @@ export interface PrintSheetState {
   blurBleed?: boolean;
   /** Fold marks, TOP and the order label round the print file (canvas). */
   marks?: boolean;
+  /** One photo across several panels, one print file each (single canvas only). */
+  split?: boolean;
 }
 
 export interface SurfaceEditorState {
@@ -238,6 +240,7 @@ export const printSheetStateFrom = (raw: unknown): PrintSheetState => {
   if (sheet.background === 'transparent') state.transparent = true;
   if (sheet.bleedFill === 'blur') state.blurBleed = true;
   if (sheet.marks) state.marks = true;
+  if (sheet.split) state.split = true;
   return state;
 };
 
@@ -247,6 +250,7 @@ export const printSheetJson = (s: PrintSheetState): PrintSheet => {
   if (s.transparent) return { ...sheet, background: 'transparent' };
   if (s.blurBleed) sheet.bleedFill = 'blur';
   if (s.marks) sheet.marks = true;
+  if (s.split) sheet.split = true;
   return sheet;
 };
 

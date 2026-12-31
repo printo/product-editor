@@ -120,6 +120,8 @@ export function LayoutEditorModal({
     zoom,
   } = form;
 
+  // One photo across the panels; the server makes it one design per order and never turns it.
+  const split = layoutType !== 'product' && !!activePrintSheet.split;
   const everyArea = layoutType === 'product' ? surfaces.flatMap(sf => sf.frames) : frames;
   const cornersDiffer = new Set(everyArea.map(f => Number(f.borderRadiusMm || 0))).size > 1;
   const oversize = oversizeCornerAreas(everyArea);
@@ -205,18 +207,20 @@ export function LayoutEditorModal({
 
                 {/* Whole-product rule, so it sits with the name and not under a side's settings.
                     A multi-surface product always takes one design: shown ticked and locked, never saved. */}
-                <label className={`flex items-start gap-2 ${layoutType === 'product' ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                <label className={`flex items-start gap-2 ${layoutType === 'product' || split ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
                     className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    checked={layoutType === 'product' || !!singleDesign}
-                    disabled={layoutType === 'product'}
+                    checked={layoutType === 'product' || split || !!singleDesign}
+                    disabled={layoutType === 'product' || split}
                     onChange={e => setSingleDesign(e.target.checked)}
                   />
                   <span>
                     <span className="block text-xs font-bold text-slate-700">One design per order</span>
                     <span className="block text-[10px] text-slate-500">
-                      {layoutType === 'product'
+                      {split
+                        ? 'Always on for a split canvas: one photo goes across all the panels, whatever quantity is ordered.'
+                        : layoutType === 'product'
                         ? 'Always on for multi-surface products: customers add one design, with its own photo on each surface, whatever quantity they order.'
                         : 'For badges, letterheads, packaging and other products printed with the same design on every piece. The product opens straight in the canvas editor and customers add one design, whatever quantity they order. Leave it off for photo products, where each piece can have its own photo.'}
                     </span>
@@ -527,7 +531,7 @@ export function LayoutEditorModal({
                   <label className="block text-xs font-bold text-indigo-600 uppercase tracking-wider focus:outline-none">Print Areas Management ({unit})</label>
                   <div className="flex items-center gap-4">
                     <label className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-indigo-600 font-semibold cursor-pointer transition-colors" title="Allow the embedding site to ask for the other orientation (portrait or landscape). The layout is turned a quarter turn; photos are re-fitted into the turned areas. Off keeps it as authored.">
-                      <input type="checkbox" checked={orientationRotatable} onChange={(e) => setOrientationRotatable(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500" />
+                      <input type="checkbox" checked={orientationRotatable && !split} disabled={split} onChange={(e) => setOrientationRotatable(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500 disabled:opacity-50" />
                       Can rotate
                     </label>
                     <button type="button" onClick={() => setShowGridGen(!showGridGen)} className="text-xs text-slate-500 hover:text-indigo-600 font-semibold transition-colors">Grid Gen</button>
@@ -623,7 +627,7 @@ export function LayoutEditorModal({
                     checked={!!activePrintSheet.transparent}
                     onChange={e => setActivePrintSheet(p => ({
                       ...p, transparent: e.target.checked, blurBleed: e.target.checked ? false : p.blurBleed,
-                      marks: e.target.checked ? false : p.marks,
+                      marks: e.target.checked ? false : p.marks, split: e.target.checked ? false : p.split,
                     }))}
                   />
                   <span>
@@ -678,6 +682,32 @@ export function LayoutEditorModal({
                     </span>
                   </span>
                 </label>
+                {layoutType !== 'product' && (
+                  <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      checked={split}
+                      disabled={!!vectorOutput && !split}
+                      onChange={e => setActivePrintSheet(p => ({
+                        ...p, split: e.target.checked, transparent: e.target.checked ? false : p.transparent,
+                      }))}
+                    />
+                    <span>
+                      <span className="block text-xs font-bold text-slate-700">Split canvas</span>
+                      <span className="block text-[10px] text-slate-500">
+                        One photo across several panels. Draw one print area for each panel, touching each other, all
+                        with the same Bleed. Production gets one print file per panel, and the customer sees the panels
+                        pushed apart, as they will hang. Whole canvas or Bleed area above makes no difference here.
+                      </span>
+                      {split && frames.length < 2 && (
+                        <span className="block text-[10px] font-semibold text-amber-700">
+                          Add a print area for each panel: a split canvas needs at least two.
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                )}
                 <label className="flex items-start gap-2 pt-1 cursor-pointer">
                   <input
                     type="checkbox"

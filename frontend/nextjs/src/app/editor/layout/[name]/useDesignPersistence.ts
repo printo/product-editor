@@ -1,5 +1,6 @@
 'use client';
 
+import { withOnePrintArea } from '@/lib/split-canvas';
 import { isCoverKey } from '@/lib/calendar-covers';
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import {
@@ -800,7 +801,8 @@ export function useAutosaveAndRestore({
           // 404 = first visit, no state to restore
           const data = res.ok ? await res.json() : null;
           const saved = data?.editor_state;
-          const editorState = Array.isArray(saved?.surfaces) && (layout?.singleDesign || layout?.vectorOutput) ? withoutUntouchedCards(saved) : saved;
+          const worked = Array.isArray(saved?.surfaces) && (layout?.singleDesign || layout?.vectorOutput) ? withoutUntouchedCards(saved) : saved;
+          const editorState = Array.isArray(worked?.surfaces) && layout?.splitPanels ? withOnePrintArea(worked) : worked;
           if (editorState?.surfaces?.length && !(editorState.layoutName && editorState.layoutName !== layoutName)) {
             // Bound the store before hydrating (Phase 3): age out other orders'
             // blobs and evict oldest-first under pressure. Never touches the

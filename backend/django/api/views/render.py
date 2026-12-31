@@ -14,6 +14,7 @@ from rest_framework import serializers as drf_serializers
 from services.storage import get_storage
 from services.layout_frames import SUBMIT_REFUSED, surfaces_without_frames
 from services.layout_orientation import apply_orientation
+from services.split_canvas import as_served
 from services.print_sheet import any_transparent_background, surface_blocks, transparent_background
 from services.order_qty import (
     calendar_qty_summary, count_placed_photos, count_print_areas, is_single_design, qty_summary, qty_violation, single_design_violation,
@@ -806,7 +807,8 @@ class EditorRenderView(APIView):
         # windows), not the session's qty — which counts calendars bought —
         # so the webhook carries the same qty_summary shape for them too.
         placed = count_placed_photos(canvases_payload)
-        layout_def = _read_layout_def(layout_name)
+        # As the editor saw it: a split canvas is one print area there.
+        layout_def = as_served(_read_layout_def(layout_name))
         # A vector layout prints what the customer typed and drew; it needs
         # no photo, has no photo quantity, and its print file is always a PDF.
         vector = is_vector_layout(layout_def)

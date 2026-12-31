@@ -200,6 +200,7 @@ export function useLayoutLoader({
           vectorInk: item.vectorInk,
           vectorColours: colourLimitOf(item.vectorInk, payload.colours, Boolean(embedToken)),
           singleDesign: item.singleDesign === true,
+          splitPanels: item.splitPanels,
           dimensions: firstSurface?.canvas?.widthMm && firstSurface?.canvas?.heightMm
             ? `${firstSurface.canvas.widthMm.toFixed(2)}x${firstSurface.canvas.heightMm.toFixed(2)}mm` : null,
           height: firstSurface?.canvas?.height || 0,

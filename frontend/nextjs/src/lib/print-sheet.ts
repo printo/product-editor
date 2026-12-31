@@ -38,6 +38,8 @@ export interface PrintSheet {
   background?: 'transparent';
   bleedFill?: 'blur';
   marks?: true;
+  /** One photo across several panels, one print file each (services/split_canvas.py). */
+  split?: true;
 }
 
 export interface MmRect { xMm: number; yMm: number; widthMm: number; heightMm: number }
@@ -99,7 +101,9 @@ export function readPrintSheet(raw: unknown): PrintSheet {
   const sheet: PrintSheet = { mode: printSheetMode(raw) };
   if (transparentBackground(raw)) sheet.background = 'transparent';
   if (blurredBleed(raw)) sheet.bleedFill = 'blur';
-  if ((raw as { marks?: unknown } | null | undefined)?.marks === true && !transparentBackground(raw)) sheet.marks = true;
+  const flags = raw as { marks?: unknown; split?: unknown } | null | undefined;
+  if (flags?.marks === true && !transparentBackground(raw)) sheet.marks = true;
+  if (flags?.split === true && !transparentBackground(raw)) sheet.split = true;
   return sheet;
 }
 

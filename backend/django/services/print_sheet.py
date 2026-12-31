@@ -233,11 +233,11 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
 
     Raises ValueError with an ops-readable message for anything but
     `{mode: 'canvas' | 'bleed', background?: 'white' | 'transparent',
-    bleedFill?: 'photo' | 'blur', marks?: bool}`: the bleed area always comes
+    bleedFill?: 'photo' | 'blur', marks?: bool, split?: bool}`: the bleed area always comes
     from the photo windows, so a rectangle of any kind is refused rather than
     stored. `background` is stored only when it is 'transparent', `bleedFill`
-    only when it is 'blur' and `marks` only when true, so a layout without
-    them keeps the shape it always had.
+    only when it is 'blur', `marks` and `split` only when true, so a layout
+    without them keeps the shape it always had.
     """
     sheet = block.get("printSheet")
     if sheet is None:
@@ -247,15 +247,18 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
     mode = sheet.get("mode", "canvas")
     if mode not in PRINT_SHEET_MODES:
         raise ValueError("printSheet.mode must be 'canvas' (the whole canvas) or 'bleed' (the bleed area).")
-    extra = sorted(k for k in sheet if k not in ("mode", "background", "bleedFill", "marks"))
+    extra = sorted(k for k in sheet if k not in ("mode", "background", "bleedFill", "marks", "split"))
     if extra:
         raise ValueError(
-            "printSheet takes only `mode`, `background`, `bleedFill` and `marks`; the bleed area always comes "
+            "printSheet takes only `mode`, `background`, `bleedFill`, `marks` and `split`; the bleed area always comes "
             f"from the photo windows (unexpected: {', '.join(extra)})."
         )
     marks = sheet.get("marks", False)
     if not isinstance(marks, bool):
         raise ValueError("printSheet.marks must be true or false.")
+    split = sheet.get("split", False)
+    if not isinstance(split, bool):
+        raise ValueError("printSheet.split must be true or false.")
     background = sheet.get("background", "white")
     if background not in PRINT_SHEET_BACKGROUNDS:
         raise ValueError("printSheet.background must be 'white' or 'transparent'.")
@@ -271,6 +274,8 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
         raise ValueError(
             "Production marks cannot be used with a transparent background. Untick one of the two."
         )
+    if split and background == "transparent":
+        raise ValueError("Split canvas cannot be used with a transparent background. Untick one of the two.")
     cleaned = {"mode": mode}
     if background == "transparent":
         cleaned["background"] = "transparent"
@@ -278,6 +283,8 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
         cleaned["bleedFill"] = "blur"
     if marks:
         cleaned["marks"] = True
+    if split:
+        cleaned["split"] = True
     return cleaned
 
 
@@ -288,6 +295,24 @@ def frame_bleed_px(frame: dict, px_per_mm: float) -> int:
     if frame["width"] - 2 * bleed < 1 or frame["height"] - 2 * bleed < 1:
         return 0
     return bleed
+
+
+def canvas_px_per_mm(canvas: dict) -> float:
+    width_mm = canvas.get("widthMm")
+    return canvas["width"] / width_mm if width_mm else (canvas.get("dpi") or 300) / 25.4
+
+
+def print_area_rects_px(frames: list, px_per_mm: float) -> list:
+    """Each print area, `(left, top, right, bottom)` in canvas pixels: its
+    saved frame less its bleed. `frames` are in pixels."""
+    rects = []
+    for frame in frames:
+        bleed = frame_bleed_px(frame, px_per_mm)
+        rects.append((
+            frame["x"] + bleed, frame["y"] + bleed,
+            frame["x"] + frame["width"] - bleed, frame["y"] + frame["height"] - bleed,
+        ))
+    return rects
 
 
 def print_dpi(canvas) -> float:

@@ -13,6 +13,7 @@ import { frameRadiusMm } from '@/lib/frame-corner';
 import React, { useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { resolveMaskSlots } from '@/lib/mask-slots';
 import { seeThroughPrintBoxPx, transparentBackground, windowGuidesPx, wrapGuidesPx, type PxRect } from '@/lib/print-sheet';
+import { drawPanelLines, type SplitPanel } from '@/lib/split-canvas';
 import { computePinch, pointerDistance, pointerMidpoint, type PinchStart } from './pinch-utils';
 import {
   ActiveSelection, Canvas, FabricImage, Textbox, Point, Path,
@@ -566,6 +567,11 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
   const onCanvasChangeRef = useRef(onCanvasChange);
   const onLayerSelectRef = useRef(onLayerSelect);
   useEffect(() => { onCanvasChangeRef.current = onCanvasChange; }, [onCanvasChange]);
+  const splitPanelsRef = useRef<SplitPanel[]>([]);
+  useEffect(() => {
+    splitPanelsRef.current = layout?.splitPanels ?? [];
+    fabricRef.current?.requestRenderAll();
+  }, [layout?.splitPanels]);
   useEffect(() => { onLayerSelectRef.current = onLayerSelect; }, [onLayerSelect]);
   const onGroupSelectRef = useRef(onGroupSelect);
   const onGroupRefusedRef = useRef(onGroupRefused);
@@ -656,6 +662,9 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     });
 
     fabricRef.current = fc;
+
+    // A split canvas: where the panels divide, over everything.
+    fc.on('after:render', ({ ctx }) => drawPanelLines(ctx, fc.viewportTransform, splitPanelsRef.current, canvasW, canvasH));
 
     // ── Viewport Centering Helper ──────────────────────────────────────────
     const centerViewport = (width: number, height: number, zoom: number) => {
