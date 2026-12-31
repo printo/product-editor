@@ -22,6 +22,7 @@ import { layoutTagKeys, useLayoutTags } from '@/lib/layout-tags';
 import { resolveMaskSlots } from '@/lib/mask-slots';
 import { loginHref } from '@/lib/callback-url';
 import { dashboardFilterQuery, readDashboardFilter, rememberDashboardFilter } from '@/lib/dashboard-filter';
+import { matchesLayoutSearch } from '@/lib/layout-search';
 import { layoutEditorHref, orientationLockedReason, templateCountFor, type OrientationChoice, type OrientationInfo, type TemplateCounts } from '@/lib/layout-orientation';
 import { OrientationToggle } from '@/components/ui/OrientationToggle';
 
@@ -230,9 +231,7 @@ function DashboardContent() {
   }, [status, fetchLayouts]);
 
   const filtered = layouts.filter(l => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch = l.name.toLowerCase().includes(q) ||
-      (l.tags && l.tags.some((t: string) => t.toLowerCase().includes(q)));
+    const matchesSearch = matchesLayoutSearch(searchQuery, [l.name, l.displayName, ...(l.tags ?? [])]);
     const matchesTag = !activeTagFilter || l.tagKeys.includes(activeTagFilter);
     return matchesSearch && matchesTag;
   });

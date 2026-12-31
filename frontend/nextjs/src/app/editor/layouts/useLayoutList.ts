@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { layoutTagKeys } from '@/lib/layout-tags';
+import { matchesLayoutSearch } from '@/lib/layout-search';
 
 export function useLayoutList(status: string) {
   const [layouts, setLayouts] = useState<string[]>([]);
@@ -53,11 +54,10 @@ export function useLayoutList(status: string) {
   }, [status, fetchLayouts]);
 
   const visibleLayouts = layouts.filter((l: any) => {
-    const q = searchQuery.toLowerCase();
     const name = typeof l === 'string' ? l : (l.name || '');
     const layoutTags: string[] = l.tags || [];
-    // Text search matches name OR any tag name.
-    const matchesSearch = !q || name.toLowerCase().includes(q) || layoutTags.some((t: string) => t.toLowerCase().includes(q));
+    // Text search matches the id, the name on the card, or any tag name.
+    const matchesSearch = matchesLayoutSearch(searchQuery, [name, l.displayName, ...layoutTags]);
     // Tag filter holds a tag key: '' means All.
     const matchesTag = !activeTagFilter || (l.tagKeys || []).includes(activeTagFilter);
     // Soft-deleted rows stay in the API response (see showDeleted) — keep
