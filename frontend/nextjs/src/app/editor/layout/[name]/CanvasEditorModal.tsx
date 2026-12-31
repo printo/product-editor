@@ -143,6 +143,9 @@ export function CanvasEditorModal({
   const [leavingFor, setLeavingFor] = useState<{ idx: number; key?: string } | 'close' | null>(null);
   // One file picker for the main photo: the prompt on the canvas and the sidebar's buttons open it.
   const mainPhotoInputRef = useRef<HTMLInputElement>(null);
+  // A vector design has no main photo: its prompt adds an ordinary image.
+  const addImageInputRef = useRef<HTMLInputElement>(null);
+  const vectorPrompt = Boolean(layout?.singleDesign && layout?.vectorOutput);
   const mainPhotoSlotRef = useRef(0);
   // A picked photo being converted and turned is not on the design yet: Save waits for it, and leaving loses it.
   const [mainPhotoBusy, setMainPhotoBusy] = useState(false);
@@ -650,7 +653,7 @@ export function CanvasEditorModal({
           selectedGroup={group.ids}
           onGroupSelect={handleGroupSelect}
           onGroupRefused={handleGroupRefused}
-          onUploadPrompt={placeMainPhoto ? pickMainPhoto : undefined}
+          onUploadPrompt={placeMainPhoto ? pickMainPhoto : vectorPrompt ? () => addImageInputRef.current?.click() : undefined}
           allowBackSwipe={backRef !== undefined}
         />
       </div>
@@ -686,6 +689,7 @@ export function CanvasEditorModal({
         curveEnabled={curveEnabled}
         mainPhoto={placeMainPhoto && { place: placeMainPhoto, pick: pickMainPhoto, busy: mainPhotoBusy, setBusy: setMainPhotoBusy }}
         allowBackSwipe={backRef !== undefined}
+        addImageInputRef={vectorPrompt ? addImageInputRef : undefined}
         mainPhotoInputRef={mainPhotoInputRef} mainPhotoSlotRef={mainPhotoSlotRef}
         apiBase={apiBase}
         getAuthHeaders={getAuthHeaders}

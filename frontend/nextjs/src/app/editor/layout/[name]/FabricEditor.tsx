@@ -802,6 +802,14 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     // many), so it is a rebuild too.
     const currentPhotoSig = editingCanvas.frames.map(photoKey).join('|');
 
+    // An empty print area that asks for an image: the words alone, so no guide or
+    // tint round it. A vector design has no main photo, so its prompt goes once
+    // the customer adds anything (a template's decoration does not count).
+    const showsPrompt = (idx: number) => {
+      const state = editingCanvas.frames[idx];
+      if (!onUploadPromptRef.current || !state || !isEmptyFrame(state)) return false;
+      return !(layout?.vectorOutput && editingCanvas.overlays.some(o => !o.templateId));
+    };
     const needsFullRebuild =
       currentOverlayCount !== prevOverlayCountRef.current ||
       currentFrameCount !== prevFrameCountRef.current ||
@@ -895,7 +903,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
         if (o[SAFE_KEY]) {
           const _safeOpacity = isTransforming ? SAFE_GUIDE_DRAG_OPACITY : SAFE_GUIDE_OPACITY;
           if (_DEV) log(`  [SafeZone update] Frame[${o.__frameIdx ?? '?'}] opacity=${_safeOpacity}`);
-          o.set({ visible: !layout?.vectorOutput, opacity: _safeOpacity });
+          o.set({ visible: !layout?.vectorOutput && !showsPrompt(o.__frameIdx), opacity: _safeOpacity });
         }
       });
 
@@ -1115,7 +1123,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       const sr = guideOutline(
         g.visible, g.visibleRadius, safeStroke, SAFE_ZONE_COLOR, [6 * guideScale, 6 * guideScale], g.bleedPx <= 0,
         // A vector layout takes no photo, so there is no safe area to mark.
-        { opacity: isTransforming ? SAFE_GUIDE_DRAG_OPACITY : SAFE_GUIDE_OPACITY, visible: !layout?.vectorOutput },
+        { opacity: isTransforming ? SAFE_GUIDE_DRAG_OPACITY : SAFE_GUIDE_OPACITY, visible: !layout?.vectorOutput && !showsPrompt(frameIdx) },
       );
       sr.__safeLayer = true;
       sr.__frameIdx = frameIdx;
@@ -1295,7 +1303,7 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
     // Stroke-only rects drawn above the paper mask so the product shape is
     // always visible regardless of bg/paper color. No fill, no shadow, no glow.
     const outlineStrokeW = Math.max(1, Math.round(canvasW * 0.0025));
-    frames.forEach((frameSpec: any) => {
+    frames.forEach((frameSpec: any, frameIdx: number) => {
       const isPercent = frameSpec.width <= 1 && frameSpec.height <= 1;
       const fx = isPercent ? frameSpec.x * canvasW : frameSpec.x;
       const fy = isPercent ? frameSpec.y * canvasH : frameSpec.y;
@@ -1321,7 +1329,8 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
       outlineRect.__outlineLayer = true;
       fc.add(outlineRect);
       fc.moveObjectTo(outlineRect, paperOverlayZ + 1);
-      const shade = makeCutAwayShade({ fx, fy, fw, fh, fr }, seeThrough);
+      // No cut-away tint on an empty area: with nothing to cut, it reads as a box.
+      const shade = showsPrompt(frameIdx) ? null : makeCutAwayShade({ fx, fy, fw, fh, fr }, seeThrough);
       if (shade) {
         shade.__outlineLayer = true;
         fc.add(shade);
@@ -1469,12 +1478,9 @@ export const FabricEditor = forwardRef<FabricEditorHandle, FabricEditorProps>(fu
 
       // The prompt of an empty print area: over the paper and guides, under
       // everything the customer has added (restacked just below).
-      if (onUploadPromptRef.current) {
-        editingCanvas.frames.forEach((frameState, idx) => {
-          if (!frames[idx] || !isEmptyFrame(frameState)) return;
-          fc.add(...makeUploadPrompt(guidesFor(frames[idx]).visible, idx, guideScale));
-        });
-      }
+      editingCanvas.frames.forEach((_, idx) => {
+        if (frames[idx] && showsPrompt(idx)) fc.add(...makeUploadPrompt(guidesFor(frames[idx]).visible, idx));
+      });
 
       // ── Overlay z-order ────────────────────────────────────────────────────
       // Overlays were slotted at overlayZStart + index as they were built, but
