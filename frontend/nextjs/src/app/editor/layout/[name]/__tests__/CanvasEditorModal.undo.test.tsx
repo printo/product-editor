@@ -589,6 +589,36 @@ describe('the empty print area of a one-design product', () => {
     expect(all('frame')).toHaveLength(1);
   });
 
+  it('an empty round area has no cut-away tint behind the prompt; a filled one has it', async () => {
+    const round = { ...LAYOUT, frames: [{ ...LAYOUT.frames[0], borderRadiusMm: 254 }] } as unknown as typeof LAYOUT;
+    const { fc, change } = await openEditor(empty(), round, true);
+    const shades = () => fc.getObjects().filter(o => o.__outlineLayer && o.type === 'path');
+    expect(shades()).toHaveLength(0);
+    await change(c => ({ ...c, frames: [photoFrame({ originalFile: new File(['x'], 'logo.png') })] }));
+    expect(shades()).toHaveLength(1);
+  });
+
+  it('has no dashed guide round an empty area, after a change too; a filled one has it', async () => {
+    const { fc, change } = await openEditor(empty(), LAYOUT, true);
+    const guides = () => fc.getObjects().filter(o => o.__safeLayer && o.visible);
+    expect(guides()).toHaveLength(0);
+    await change(c => ({ ...c, bgColor: '#eeeeee' }));
+    expect(guides()).toHaveLength(0);
+    await change(c => ({ ...c, frames: [photoFrame({ originalFile: new File(['x'], 'logo.png') })] }));
+    expect(guides()).toHaveLength(1);
+  });
+
+  it('on a vector layout goes once the customer adds something, not for template decoration', async () => {
+    const vector = { ...LAYOUT, singleDesign: true, vectorOutput: true } as typeof LAYOUT;
+    const { fc, change } = await openEditor(empty(), vector, false);
+    expect(prompts(fc)).toHaveLength(2);
+    const art = { ...GREETING, id: 'art', templateId: 't1' };
+    await change(c => ({ ...c, overlays: [art] }));
+    expect(prompts(fc)).toHaveLength(2);
+    await change(c => ({ ...c, overlays: [art, GREETING] }));
+    expect(prompts(fc)).toHaveLength(0);
+  });
+
   it('stays under a text the customer adds', async () => {
     const { fc, change, all } = await openEditor(empty(), LAYOUT, true);
     await change(c => ({ ...c, overlays: [GREETING] }));

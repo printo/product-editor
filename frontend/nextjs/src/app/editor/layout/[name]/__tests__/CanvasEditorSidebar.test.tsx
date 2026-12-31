@@ -137,12 +137,12 @@ describe('CanvasEditorSidebar — the add controls stay with an image selected',
     expect(screen.queryByText('Fit Mode')).toBeNull();
   });
 
-  it('the Uploads tab only adds: it offers Add extra image and none of the selected image’s settings', () => {
+  it('the Uploads tab only adds: it offers Add image and none of the selected image’s settings', () => {
     setup([added]);
     fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
-    expect(screen.getByText('Add extra image')).toBeInTheDocument();
+    expect(screen.getByText('Add image')).toBeInTheDocument();
     expect(screen.queryByText('Add Photo')).toBeNull();
-    const uploads = screen.getByText('Add extra image').closest('div[class*="space-y-4"]');
+    const uploads = screen.getByText('Add image').closest('div[class*="space-y-4"]');
     expect(uploads?.textContent).not.toMatch(/Extra image 1|Opacity/);
   });
 
@@ -481,7 +481,7 @@ describe('CanvasEditorSidebar — a picture converted to line art', () => {
     };
     const first = setup([], { type: 'canvas', index: -1 }, canvasWith([]), props);
     fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
-    const input = screen.getByLabelText(/Add extra image/);
+    const input = screen.getByLabelText(/Add image/);
     fireEvent.change(input, { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
     expect(await screen.findByRole('status')).toHaveTextContent('line art');
@@ -502,7 +502,7 @@ describe('CanvasEditorSidebar — a picture converted to line art', () => {
       getImageMetadata: jest.fn(async () => ({ width: 10, height: 10 })) as never,
     });
     fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
-    fireEvent.change(screen.getByLabelText(/Add extra image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    fireEvent.change(screen.getByLabelText(/Add image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
     view.unmount();
     finish(new Response('png', { status: 200 }));
@@ -533,7 +533,7 @@ describe('CanvasEditorSidebar: a layout that limits the colours', () => {
   });
   const upload = () => {
     fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
-    fireEvent.change(screen.getByLabelText(/Add extra image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    fireEvent.change(screen.getByLabelText(/Add image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
   };
 
   it('adds the converted picture with no way back to the original', async () => {
@@ -644,7 +644,7 @@ it('covers the editor on a phone too while a picture converts', async () => {
     layout: { canvas: { width: 600, height: 400 }, frames: [], vectorOutput: true },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Uploads' }));
-  fireEvent.change(screen.getByLabelText(/Add extra image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+  fireEvent.change(screen.getByLabelText(/Add image/), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
   expect(await screen.findByRole('status')).toHaveTextContent('line art');
 });
 

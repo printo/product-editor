@@ -179,11 +179,14 @@ it.each([
   expect(screen.queryByText('Add your design')).toBeNull();
 });
 
-it('a ticked vector layout opens in the canvas editor too, with no main image to add', async () => {
+it('a ticked vector layout shows the upload prompt too, which opens the Add image picker', async () => {
   backend.layout = { ...ONE_DESIGN, vectorOutput: true };
   renderEditor();
   await editor();
-  expect(screen.queryByLabelText('Upload your image')).toBeNull();
+  const picker = screen.getByLabelText('Upload your image') as HTMLInputElement;
+  const opened = jest.spyOn(picker, 'click');
+  fireEvent.click(screen.getByRole('button', { name: 'canvas prompt' }));
+  expect(opened).toHaveBeenCalled();
 });
 
 describe('a vector layout that prints in colour', () => {

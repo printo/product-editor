@@ -89,6 +89,8 @@ export interface CanvasEditorSidebarProps {
     busy: boolean;
     setBusy: (busy: boolean) => void;
   };
+  /** On a one-design vector product: opened by the canvas prompt, adds an image. */
+  addImageInputRef?: React.RefObject<HTMLInputElement | null>;
   mainPhotoInputRef?: React.RefObject<HTMLInputElement | null>;
   mainPhotoSlotRef?: React.RefObject<number>;
   /** The page's API proxy and its auth headers, for the icon search. */
@@ -101,10 +103,10 @@ export interface CanvasEditorSidebarProps {
 type TabKey = 'background' | 'text' | 'icon' | 'image';
 
 const ADD_TABS: { key: TabKey; label: string; icon: React.ElementType; activeClass: string; gradient: string }[] = [
+  { key: 'image',      label: 'Uploads', icon: Image,    activeClass: 'text-violet-600', gradient: 'from-violet-500 to-fuchsia-500' },
   { key: 'background', label: 'BG',      icon: Sparkles, activeClass: 'text-violet-600', gradient: 'from-violet-500 to-fuchsia-500' },
   { key: 'text',       label: 'Text',    icon: Type,     activeClass: 'text-violet-600', gradient: 'from-violet-500 to-fuchsia-500' },
   { key: 'icon',       label: 'Icons',   icon: Sparkles, activeClass: 'text-violet-600', gradient: 'from-violet-500 to-fuchsia-500' },
-  { key: 'image',      label: 'Uploads', icon: Image,    activeClass: 'text-violet-600', gradient: 'from-violet-500 to-fuchsia-500' },
 ];
 
 // On a phone the sheet shows one section at a time, chosen from one pinned row
@@ -357,7 +359,7 @@ export function CanvasEditorSidebar({
   onUploadWarning,
   unprintableFor,
   textRemoved = false,
-  curveEnabled, mainPhoto, mainPhotoInputRef, mainPhotoSlotRef, apiBase,
+  curveEnabled, mainPhoto, addImageInputRef, mainPhotoInputRef, mainPhotoSlotRef, apiBase,
   getAuthHeaders,
 }: CanvasEditorSidebarProps) {
 
@@ -375,7 +377,7 @@ export function CanvasEditorSidebar({
   };
   // The modal can open with an image already selected (one that couldn't be
   // recovered), so the first tab follows the selection too.
-  const [activeAddTab, setActiveAddTab] = useState<TabKey>(() => tabForSelection(selectedLayer) ?? 'text');
+  const [activeAddTab, setActiveAddTab] = useState<TabKey>(() => tabForSelection(selectedLayer) ?? 'image');
   const isPhone = useIsPhone();
   // A product printed straight onto its material has no background colour
   // and no Blur Effect: where nothing is placed, nothing prints
@@ -805,8 +807,8 @@ export function CanvasEditorSidebar({
                       <ImagePlus className="w-6 h-6" />
                     </div>
                     <div className="text-center">
-                      <p className="text-[11px] font-medium uppercase">Add extra image</p>
-                      <p className="text-[10px] text-slate-500 uppercase tracking-tight opacity-80">On top of the main photo</p>
+                      <p className="text-[11px] font-medium uppercase">Add image</p>
+                      {!vector && <p className="text-[10px] text-slate-500 uppercase tracking-tight opacity-80">On top of the main photo</p>}
                     </div>
                     <input type="file" multiple accept={IMAGE_AND_PDF_ACCEPT_ATTR} className="hidden"
                       onChange={handleAddPhotos} />
@@ -869,6 +871,10 @@ export function CanvasEditorSidebar({
       {mainPhoto && (
         <input ref={mainPhotoInputRef} type="file" accept={IMAGE_AND_PDF_ACCEPT_ATTR} className="hidden"
           aria-label="Upload your image" onChange={e => { void handleMainPhotoPicked(e); }} />
+      )}
+      {addImageInputRef && (
+        <input ref={addImageInputRef} type="file" multiple accept={IMAGE_AND_PDF_ACCEPT_ATTR} className="hidden"
+          aria-label="Upload your image" onChange={handleAddPhotos} />
       )}
       {/* Subtle Background Blobs for Premium feel */}
       <div className="absolute -top-32 -right-32 w-80 h-80 bg-indigo-50/50 blur-[100px] -z-10 rounded-full" />

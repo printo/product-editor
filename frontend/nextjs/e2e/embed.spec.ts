@@ -251,7 +251,7 @@ test.describe('embed editor (customer iframe)', () => {
     const editor = page.getByRole('dialog', { name: 'Canvas editor' });
     await expect(editor).toBeVisible();
     await editor.getByRole('button', { name: /^Uploads$/i }).first().click();
-    await expect(editor.getByText('Add extra image')).toBeVisible();
+    await expect(editor.getByText('Add image')).toBeVisible();
     await editor.locator('input[type="file"]').first().setInputFiles(PHOTOS.square);
 
     await expect(editor.getByText('Extra image 1').first()).toBeVisible();
@@ -260,7 +260,7 @@ test.describe('embed editor (customer iframe)', () => {
     await expect(editor.getByText('Fit Mode')).toHaveCount(0);
 
     await editor.getByRole('button', { name: /^Uploads$/i }).first().click();
-    await expect(editor.getByText('Add extra image')).toBeVisible();
+    await expect(editor.getByText('Add image')).toBeVisible();
     await editor.getByRole('button', { name: 'Close editor' }).click();
   });
 
