@@ -19,6 +19,9 @@
  * framed faces the room and nothing sharp goes round the side. Absent means
  * the photo runs on into the bleed, as it always has.
  *
+ * `marks: true` adds Production's fold marks and order label round the print
+ * file (`services/print_marks.py`); the browser draws nothing for it.
+ *
  * Nothing is ever typed: what prints is exactly what the customer's windows
  * show. The print itself is cut by the server (`services/print_sheet.py`);
  * this module only reads the setting and works out the rectangle the ops
@@ -34,6 +37,7 @@ export interface PrintSheet {
   mode: PrintSheetMode;
   background?: 'transparent';
   bleedFill?: 'blur';
+  marks?: true;
 }
 
 export interface MmRect { xMm: number; yMm: number; widthMm: number; heightMm: number }
@@ -95,6 +99,7 @@ export function readPrintSheet(raw: unknown): PrintSheet {
   const sheet: PrintSheet = { mode: printSheetMode(raw) };
   if (transparentBackground(raw)) sheet.background = 'transparent';
   if (blurredBleed(raw)) sheet.bleedFill = 'blur';
+  if ((raw as { marks?: unknown } | null | undefined)?.marks === true && !transparentBackground(raw)) sheet.marks = true;
   return sheet;
 }
 

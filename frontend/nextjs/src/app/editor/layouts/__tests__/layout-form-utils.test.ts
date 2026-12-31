@@ -167,6 +167,19 @@ describe('the Print file box: blurred bleed (canvas wrap)', () => {
   });
 });
 
+describe('the Print file box: Production marks (canvas)', () => {
+  it('survive a load and a save, and are stored only when ticked', () => {
+    const saved = { mode: 'canvas', bleedFill: 'blur', marks: true } as const;
+    expect(printSheetJson(printSheetStateFrom(saved))).toEqual(saved);
+    expect(printSheetJson({ mode: 'bleed', marks: false })).toEqual({ mode: 'bleed' });
+  });
+
+  it('are never sent with a transparent background, which the server refuses', () => {
+    expect(printSheetJson({ mode: 'canvas', marks: true, transparent: true }))
+      .toEqual({ mode: 'canvas', background: 'transparent' });
+  });
+});
+
 describe('requiredSizeProblems', () => {
   const ok = { widthMm: 100, heightMm: 150, dpi: 300 };
 

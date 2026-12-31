@@ -208,6 +208,18 @@ def blurred_bleed(block: dict) -> bool:
     )
 
 
+def production_marks(block: dict) -> bool:
+    """True when the print file carries Production's marks in a white strip
+    round it (`printSheet.marks`, services/print_marks.py). Never on a
+    see-through sheet."""
+    sheet = block.get("printSheet") if isinstance(block, dict) else None
+    return (
+        isinstance(sheet, dict)
+        and sheet.get("marks") is True
+        and sheet.get("background") != "transparent"
+    )
+
+
 def any_transparent_background(definition: dict) -> bool:
     """True when any side of a generic layout prints on a see-through
     background. Calendars and books never do."""
@@ -221,10 +233,11 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
 
     Raises ValueError with an ops-readable message for anything but
     `{mode: 'canvas' | 'bleed', background?: 'white' | 'transparent',
-    bleedFill?: 'photo' | 'blur'}`: the bleed area always comes from the photo
-    windows, so a rectangle of any kind is refused rather than stored.
-    `background` is stored only when it is 'transparent' and `bleedFill` only
-    when it is 'blur', so a layout without them keeps the shape it always had.
+    bleedFill?: 'photo' | 'blur', marks?: bool}`: the bleed area always comes
+    from the photo windows, so a rectangle of any kind is refused rather than
+    stored. `background` is stored only when it is 'transparent', `bleedFill`
+    only when it is 'blur' and `marks` only when true, so a layout without
+    them keeps the shape it always had.
     """
     sheet = block.get("printSheet")
     if sheet is None:
@@ -234,12 +247,15 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
     mode = sheet.get("mode", "canvas")
     if mode not in PRINT_SHEET_MODES:
         raise ValueError("printSheet.mode must be 'canvas' (the whole canvas) or 'bleed' (the bleed area).")
-    extra = sorted(k for k in sheet if k not in ("mode", "background", "bleedFill"))
+    extra = sorted(k for k in sheet if k not in ("mode", "background", "bleedFill", "marks"))
     if extra:
         raise ValueError(
-            "printSheet takes only `mode`, `background` and `bleedFill`; the bleed area always comes "
+            "printSheet takes only `mode`, `background`, `bleedFill` and `marks`; the bleed area always comes "
             f"from the photo windows (unexpected: {', '.join(extra)})."
         )
+    marks = sheet.get("marks", False)
+    if not isinstance(marks, bool):
+        raise ValueError("printSheet.marks must be true or false.")
     background = sheet.get("background", "white")
     if background not in PRINT_SHEET_BACKGROUNDS:
         raise ValueError("printSheet.background must be 'white' or 'transparent'.")
@@ -251,12 +267,27 @@ def validate_print_sheet(block: dict) -> Optional[dict]:
             "A blurred bleed cannot be used with a transparent background: "
             "a see-through print has nothing behind the photo. Untick one of the two."
         )
+    if marks and background == "transparent":
+        raise ValueError(
+            "Production marks cannot be used with a transparent background. Untick one of the two."
+        )
     cleaned = {"mode": mode}
     if background == "transparent":
         cleaned["background"] = "transparent"
     if bleed_fill == "blur":
         cleaned["bleedFill"] = "blur"
+    if marks:
+        cleaned["marks"] = True
     return cleaned
+
+
+def frame_bleed_px(frame: dict, px_per_mm: float) -> int:
+    """A saved frame's bleed in canvas pixels, 0 when it would leave no print
+    area inside. The one rounding for the wrap and for its fold marks."""
+    bleed = int(round(max(0.0, float(frame.get("bleedMm") or 0)) * px_per_mm))
+    if frame["width"] - 2 * bleed < 1 or frame["height"] - 2 * bleed < 1:
+        return 0
+    return bleed
 
 
 def windows_bleed_box_px(frames: list, canvas: dict) -> Optional[tuple[int, int, int, int]]:

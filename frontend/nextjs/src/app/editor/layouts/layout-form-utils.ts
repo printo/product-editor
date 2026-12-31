@@ -72,6 +72,8 @@ export interface PrintSheetState {
   transparent?: boolean;
   /** A print that wraps (a canvas on a bar): each Bleed is a blurred mirror of its print area's edge. */
   blurBleed?: boolean;
+  /** Fold marks, TOP and the order label round the print file (canvas). */
+  marks?: boolean;
 }
 
 export interface SurfaceEditorState {
@@ -235,14 +237,16 @@ export const printSheetStateFrom = (raw: unknown): PrintSheetState => {
   const state: PrintSheetState = { mode: sheet.mode };
   if (sheet.background === 'transparent') state.transparent = true;
   if (sheet.bleedFill === 'blur') state.blurBleed = true;
+  if (sheet.marks) state.marks = true;
   return state;
 };
 
 /** A see-through print takes no fill at all, so it never carries the blurred bleed (the server refuses the pair). */
 export const printSheetJson = (s: PrintSheetState): PrintSheet => {
   const sheet: PrintSheet = { mode: s.mode };
-  if (s.transparent) sheet.background = 'transparent';
-  else if (s.blurBleed) sheet.bleedFill = 'blur';
+  if (s.transparent) return { ...sheet, background: 'transparent' };
+  if (s.blurBleed) sheet.bleedFill = 'blur';
+  if (s.marks) sheet.marks = true;
   return sheet;
 };
 

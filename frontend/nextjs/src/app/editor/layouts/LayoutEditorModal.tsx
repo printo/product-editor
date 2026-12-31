@@ -616,6 +616,7 @@ export function LayoutEditorModal({
                     checked={!!activePrintSheet.transparent}
                     onChange={e => setActivePrintSheet(p => ({
                       ...p, transparent: e.target.checked, blurBleed: e.target.checked ? false : p.blurBleed,
+                      marks: e.target.checked ? false : p.marks,
                     }))}
                   />
                   <span>
@@ -649,6 +650,25 @@ export function LayoutEditorModal({
                         No print area on this side has a Bleed yet, so there is nothing to blur.
                       </span>
                     )}
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    checked={!vectorOutput && !!activePrintSheet.marks}
+                    disabled={!!vectorOutput}
+                    onChange={e => setActivePrintSheet(p => ({
+                      ...p, marks: e.target.checked, transparent: e.target.checked ? false : p.transparent,
+                    }))}
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-slate-700">Production marks (canvas)</span>
+                    <span className="block text-[10px] text-slate-500">
+                      Adds a half-inch white strip round the print file with fold marks at the edges of the print
+                      area, a TOP arrow, and the order number, size and panel. Customers never see it.
+                      {vectorOutput ? ' Not drawn on a vector file.' : ''}
+                    </span>
                   </span>
                 </label>
                 <label className="flex items-start gap-2 pt-1 cursor-pointer">
