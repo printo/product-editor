@@ -297,26 +297,31 @@ export async function renderCanvas(
   });
 
   // A card shows the finished piece, without its bleed. Only the picture
-  // changes, the photo stays fitted to the saved frame. One print area only, and
-  // only where what lies outside it is waste: the print is the bleed area, or
-  // the saved frame is the whole canvas (else the margin is part of the product).
-  // Not where a frame picture covers the edge, the bleed wraps round a bar, or
-  // cutting would cut the product picture drawn underneath.
-  const trim = ((): FrameRect | null => {
-    if (!thumbnail || isExport || frameMaskUrl || seeThrough) return null;
-    if (frames.length !== 1 || fitRects[0] !== frameRects[0]) return null;
-    const { fx, fy, fw, fh } = frameRects[0];
-    const slack = 0.01 * Math.min(canvasW, canvasH);
-    const fillsCanvas = fx <= slack && fy <= slack && fx + fw >= canvasW - slack && fy + fh >= canvasH - slack;
-    if (!fillsCanvas && (sheetRaw as { mode?: string } | undefined)?.mode !== 'bleed') return null;
+  // changes, the photo stays fitted to the saved frame. Not where a frame
+  // picture covers the edge, the bleed wraps round a bar, or cutting would cut
+  // the product picture drawn underneath.
+  const finished: Array<FrameRect | null> = frames.map((frameSpec: any, i: number) => {
+    if (!thumbnail || isExport || frameMaskUrl || seeThrough || fitRects[i] !== frameRects[i]) return null;
     const unscaled = { width: canvasW / multiplier, height: canvasH / multiplier };
-    const g = windowGuidesPx(frames[0], unscaled, canvasPxPerMm(usedLayout.canvas ?? usedLayout.surfaces?.[0]?.canvas, unscaled.width));
+    const g = windowGuidesPx(frameSpec, unscaled, canvasPxPerMm(usedLayout.canvas ?? usedLayout.surfaces?.[0]?.canvas, unscaled.width));
     if (!(g.bleedPx > 0)) return null;
     return {
       fx: g.visible.x * multiplier, fy: g.visible.y * multiplier,
       fw: g.visible.width * multiplier, fh: g.visible.height * multiplier,
       fr: g.visibleRadius * multiplier,
     };
+  });
+  // The paper closes over each print area's bleed, so a margin or the space
+  // between areas stays part of the sheet.
+  const shownRects = frameRects.map((rect, i) => finished[i] ?? rect);
+  // One print area with waste outside it (the print is the bleed area, or the
+  // frame fills the canvas) is cut right through instead.
+  const trim = ((): FrameRect | null => {
+    if (frames.length !== 1) return null;
+    const { fx, fy, fw, fh } = frameRects[0];
+    const slack = 0.01 * Math.min(canvasW, canvasH);
+    const fillsCanvas = fx <= slack && fy <= slack && fx + fw >= canvasW - slack && fy + fh >= canvasH - slack;
+    return fillsCanvas || (sheetRaw as { mode?: string } | undefined)?.mode === 'bleed' ? finished[0] : null;
   })();
   let trimOutline: Rect | null = null;
 
@@ -437,7 +442,7 @@ export async function renderCanvas(
   // for each frame using SVG `evenodd` fill rule.
   // Build SVG path with array.join() instead of string += concatenation (O(n) vs O(n²))
   const pathSegments = [`M 0 0 L ${canvasW} 0 L ${canvasW} ${canvasH} L 0 ${canvasH} Z`];
-  frameRects.forEach(({ fx, fy, fw, fh, fr }) => {
+  shownRects.forEach(({ fx, fy, fw, fh, fr }) => {
 
     if (fr > 0) {
       pathSegments.push(`M ${fx + fr} ${fy} A ${fr} ${fr} 0 0 0 ${fx} ${fy + fr} L ${fx} ${fy + fh - fr} A ${fr} ${fr} 0 0 0 ${fx + fr} ${fy + fh} L ${fx + fw - fr} ${fy + fh} A ${fr} ${fr} 0 0 0 ${fx + fw} ${fy + fh - fr} L ${fx + fw} ${fy + fr} A ${fr} ${fr} 0 0 0 ${fx + fw - fr} ${fy} Z`);
@@ -465,11 +470,11 @@ export async function renderCanvas(
   if (!isExport && !printOnly) {
   const outlineStrokeW = Math.max(2, Math.round(canvasW * 0.0025));
   // The cut-away corners first, so the outline drawn next keeps its whole line.
-  for (const rect of trim ? [] : frameRects) { // a trimmed card is cut below
+  for (const rect of trim ? [] : shownRects) { // a trimmed card is cut below
     const shade = makeCutAwayShade(rect, seeThrough);
     if (shade) fabricCanvas.add(shade);
   }
-  for (const { fx, fy, fw, fh, fr } of trim ? [trim] : frameRects) {
+  for (const { fx, fy, fw, fh, fr } of trim ? [trim] : shownRects) {
     const outlineRect = new Rect({
       left: fx,
       top: fy,

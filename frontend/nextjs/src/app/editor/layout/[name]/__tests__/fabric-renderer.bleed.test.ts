@@ -47,13 +47,26 @@ test('a margin that is never printed is cut with the bleed', async () => {
   expect(outlined(600)).toBe(true);
 });
 
-test('a printed margin is left as it is', async () => {
+test('several print areas each lose their own bleed', async () => {
+  const half = (x: number) => ({ x, y: 0, width: 0.5, height: 1, bleedMm: 5 });
+  await draw({ frames: [half(0), half(0.5)] });
+  const shapes = drawn.filter(isOutline);
+  expect(shapes).toHaveLength(2);
+  expect(shapes.map(o => Math.round(o.left))).toEqual([50, 550].map(px => Math.round(px * multiplier)));
+  expect(shapes[0].width).toBeCloseTo(400 * multiplier);
+  expect(drawn.some(o => o.globalCompositeOperation === 'destination-out')).toBe(false);
+});
+
+test('a printed margin stays, and the paper closes over the bleed', async () => {
   await draw(inset);
-  expect(outlined(600)).toBe(false);
+  expect(outlined(600)).toBe(true);
+  // The hole in the paper is the finished shape, a bleed inside the saved box.
+  const paper = drawn.find(o => o.type === 'path' && o.globalCompositeOperation === 'source-over') as unknown as { path: Array<Array<string | number>> };
+  expect(paper.path).toContainEqual(['M', 200 * multiplier, 200 * multiplier]);
+  expect(drawn.some(o => o.globalCompositeOperation === 'destination-out' && o.width === 1000 * multiplier)).toBe(false);
 });
 
 test.each([
-  ['several print areas', { frames: [...layout().frames, ...layout().frames] }],
   ['a frame picture', { frameMaskUrl: '/m.png' }],
   ['a see-through layout', { printSheet: { mode: 'bleed', background: 'transparent' } }],
   ['a canvas wrap', { printSheet: { mode: 'bleed', bleedFill: 'blur' } }],
