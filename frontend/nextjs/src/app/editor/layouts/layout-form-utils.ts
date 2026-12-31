@@ -360,6 +360,24 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
 export const PRINT_DPI_CHOICES = [300, 150];
 export const MIN_DPI = 150;
 
+type SizeMm = { widthMm: number; heightMm: number };
+
+/** The DPI after ops change a canvas's size: 150 once 300 would be over the
+ *  server's size limit, and 300 again once the size fits it. A DPI ops chose for
+ *  a size that fitted 300 is left alone. */
+export function dpiForSize(before: SizeMm, after: SizeMm, dpi: number, maxMegapixels: number): number {
+  const fits = (s: SizeMm, at: number) => mmToPx(s.widthMm, at) * mmToPx(s.heightMm, at) <= maxMegapixels * 1e6;
+  if (!maxMegapixels) return dpi;
+  if (dpi === 300 && !fits(after, 300) && fits(after, 150)) return 150;
+  if (dpi === 150 && !fits(before, 300) && fits(after, 300)) return 300;
+  return dpi;
+}
+
+/** Whether a canvas of this size is too large to be drawn at 300 DPI. */
+export function tooLargeFor300(size: SizeMm, maxMegapixels: number): boolean {
+  return !!maxMegapixels && mmToPx(size.widthMm, 300) * mmToPx(size.heightMm, 300) > maxMegapixels * 1e6;
+}
+
 /**
  * What must be filled in before a generic layout saves. A blank box holds 0 in the form,
  * so "left empty" and "typed 0" are the same problem here and get the same message.

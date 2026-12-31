@@ -32,10 +32,29 @@ def _frames_px(definition: dict) -> list:
     ]
 
 
+def _gap_between(a: tuple, b: tuple, faces: list, slack: float) -> bool:
+    """Whether two panels face each other across a strip that no panel covers
+    any of. A strip partly covered is a set of panels at different heights."""
+    for along in (0, 1):        # side by side, then one above the other
+        across = 1 - along
+        low, high = max(a[across], b[across]), min(a[across + 2], b[across + 2])
+        start, end = min(a[along + 2], b[along + 2]), max(a[along], b[along])
+        if high - low <= slack or end - start <= slack:
+            continue
+        if not any(
+            min(p[along + 2], end) - max(p[along], start) > slack
+            and min(p[across + 2], high) - max(p[across], low) > slack
+            for p in faces
+        ):
+            return True
+    return False
+
+
 def _placing_problem(faces: list, slack: float) -> str | None:
     """Panels must meet edge to edge. A gap would be a strip of the photo that
     no file prints, and an overlap a strip printed twice. `slack` px of either
     is taken as touching."""
+    move = "Move them so that their edges meet: the customer sees them pushed apart by itself."
     touching = [set() for _ in faces]
     for i, a in enumerate(faces):
         for j in range(i + 1, len(faces)):
@@ -43,7 +62,9 @@ def _placing_problem(faces: list, slack: float) -> str | None:
             across = min(a[2], b[2]) - max(a[0], b[0])
             down = min(a[3], b[3]) - max(a[1], b[1])
             if across > slack and down > slack:
-                return "Two panels of the split canvas overlap. Move them so that their edges meet."
+                return f"Print areas {i + 1} and {j + 1} of the split canvas overlap. {move}"
+            if _gap_between(a, b, faces, slack):
+                return f"Print areas {i + 1} and {j + 1} of the split canvas have a gap between them. {move}"
             if (abs(across) <= slack < down) or (abs(down) <= slack < across):
                 touching[i].add(j)
                 touching[j].add(i)
@@ -53,10 +74,7 @@ def _placing_problem(faces: list, slack: float) -> str | None:
             reached.add(other)
             waiting.append(other)
     if len(reached) < len(faces):
-        return (
-            "The panels of a split canvas must touch each other, with no gaps. Move them so that their "
-            "edges meet: the customer sees them pushed apart by itself."
-        )
+        return f"The panels of a split canvas must touch each other, with no gaps. {move}"
     return None
 
 

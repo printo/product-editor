@@ -1,7 +1,7 @@
 import {
   buildLayoutFormData, EMPTY_SLOT, framesFromData, framesOutOfBounds, gridFrames, mapFramesForSave,
   printSheetJson, printSheetStateFrom, readUnitPref, round2, UNIT_PREF_KEY, WHOLE_CANVAS, type LayoutFormState,
-  oversizeCornerAreas, requiredSizeProblems, sharedCorner, withCorner,
+  dpiForSize, oversizeCornerAreas, requiredSizeProblems, sharedCorner, withCorner,
 } from '../layout-form-utils';
 
 const BASE: LayoutFormState = {
@@ -230,5 +230,22 @@ describe('canvas corner', () => {
     expect(oversizeCornerAreas([wide, area(5), area(6), area(), area(5.001)])).toEqual([{ maxMm: 6 }, { maxMm: 5 }]);
     expect(oversizeCornerAreas([area(5)])).toEqual([]);
     expect(oversizeCornerAreas([{ ...area(3), widthMm: 0 }])).toEqual([]);
+  });
+});
+
+describe('dpiForSize', () => {
+  const size = (widthMm: number, heightMm: number) => ({ widthMm, heightMm });
+  const small = size(101.6, 152.4);        // 4 x 6 in
+  const large = size(635, 838.2);          // 25 x 33 in: over 70 million pixels at 300, under at 150
+
+  it('takes 150 when 300 is over the limit, and gives 300 back when it fits again', () => {
+    expect(dpiForSize(small, large, 300, 70)).toBe(150);
+    expect(dpiForSize(large, small, 150, 70)).toBe(300);
+  });
+
+  it('leaves alone a DPI chosen for a size that fitted, and a server with no limit', () => {
+    expect(dpiForSize(small, size(127, 177.8), 150, 70)).toBe(150);
+    expect(dpiForSize(small, large, 300, 0)).toBe(300);
+    expect(dpiForSize(small, size(2540, 2540), 300, 70)).toBe(300);   // too large even at 150: the save says so
   });
 });

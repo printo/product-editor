@@ -161,6 +161,7 @@ export class FakeLayoutsBackend {
       this.deleteResponse = null;
       return fakeResponse(r?.status ?? 204, r?.body ?? '');
     }
+    if (path === 'config' && method === 'GET') return fakeResponse(200, { autoOrientationMode: 'off', maxLayoutMegapixels: 70 });
     if (path === 'layout-tags' && method === 'GET') return fakeResponse(200, { tags: this.tags });
     if (path === 'fonts' && method === 'GET') return fakeResponse(200, { fonts: this.fonts });
     if (path === 'fonts' && method === 'PUT') return fakeResponse(200, { fonts: (body as { fonts: string[] }).fonts });

@@ -34,8 +34,9 @@ class RuntimeConfigPhotoCopiesTest(TestCase):
     def test_the_answer_may_be_cached_briefly_and_is_public(self):
         self.assertIn('max-age=30', self._config()['Cache-Control'])
 
-    def test_only_the_three_flags_are_published(self):
-        self.assertEqual(set(self._config().json()), {'autoOrientationMode', 'serverPhotoCopies', 'curvedText'})
+    def test_only_these_settings_are_published(self):
+        self.assertEqual(set(self._config().json()),
+                         {'autoOrientationMode', 'serverPhotoCopies', 'curvedText', 'maxLayoutMegapixels'})
 
     def test_curved_text_follows_its_setting_and_is_off_by_default(self):
         for mode in ('off', 'vector', 'all'):

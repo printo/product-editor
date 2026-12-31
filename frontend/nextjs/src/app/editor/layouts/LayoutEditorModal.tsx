@@ -3,7 +3,7 @@
  * the live preview on the right, Cancel and Save at the bottom.
  * Moved out of page.tsx unchanged (docs/LAYOUTS_PAGE_SPLIT_PLAN.md, step 6).
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   AlertCircle, AlignCenter, AlignJustify, Copy, Loader2, Maximize2,
@@ -15,8 +15,9 @@ import { TagPicker } from '@/components/ui/TagPicker';
 import type { LayoutTagInfo } from '@/lib/layout-tags';
 import { mmToUnit, unitToMm } from '@/lib/units';
 import { useIsPhone } from '@/lib/use-is-phone';
+import { getRuntimeConfig } from '@/lib/runtime-config';
 import { MaskSlotRow } from './MaskSlotRow';
-import { EMPTY_SLOT, PRINT_DPI_CHOICES, WHOLE_CANVAS, mmToPx, oversizeCornerAreas, round2, type SurfaceEditorState } from './layout-form-utils';
+import { EMPTY_SLOT, PRINT_DPI_CHOICES, WHOLE_CANVAS, dpiForSize, mmToPx, oversizeCornerAreas, round2, tooLargeFor300, type SurfaceEditorState } from './layout-form-utils';
 import { ReplaceCornersDialog } from './dialogs/ReplaceCornersDialog';
 import type { useLayoutForm } from './useLayoutForm';
 import type { ImportGuide } from './useEditFromAddress';
@@ -129,6 +130,22 @@ export function LayoutEditorModal({
   // A first digit typed over print areas that each have their own corner waits for a yes.
   const [pendingCorner, setPendingCorner] = useState<number | null>(null);
   const isPhone = useIsPhone();
+  const [maxMegapixels, setMaxMegapixels] = useState(0);
+  useEffect(() => {
+    void getRuntimeConfig('/api/internal/proxy').then(cfg => setMaxMegapixels(cfg?.maxLayoutMegapixels ?? 0));
+  }, []);
+  // A size too large to print at 300 takes the DPI to 150 by itself.
+  const setSizeMm = (key: 'widthMm' | 'heightMm', mm: number) => {
+    const before = { widthMm: activeWidthMm, heightMm: activeHeightMm };
+    const after = { ...before, [key]: mm };
+    const nextDpi = dpiForSize(before, after, activeDpi, maxMegapixels);
+    if (layoutType === 'product') {
+      setSurfaces(prev => prev.map((s, i) => i === activeSurfaceIdx ? { ...s, ...after, dpi: nextDpi } : s));
+    } else {
+      (key === 'widthMm' ? setWidthMm : setHeightMm)(mm);
+      setDpi(nextDpi);
+    }
+  };
   const changeCorner = (mm: number) => {
     if (canvasCornerMm === 0 && mm > 0 && cornersDiffer) setPendingCorner(mm);
     else setCanvasCornerMm(mm);
@@ -410,14 +427,7 @@ export function LayoutEditorModal({
                       <BlankZeroInput
                         type="number" step={lengthStep} min="0" placeholder="Required" aria-label="Width"
                         value={mmToUnit(activeWidthMm, unit)}
-                        onChange={(e) => {
-                          const v = unitToMm(Number(e.target.value), unit);
-                          if (layoutType === 'product') {
-                            setSurfaces(prev => prev.map((s, i) => i === activeSurfaceIdx ? { ...s, widthMm: v } : s));
-                          } else {
-                            setWidthMm(v);
-                          }
-                        }}
+                        onChange={(e) => setSizeMm('widthMm', unitToMm(Number(e.target.value), unit))}
                         className="bg-transparent text-base sm:text-[11px] font-black text-slate-800 outline-none w-full min-w-0"
                       />
                       <span className="text-[9px] font-black text-slate-300 uppercase">{unit}</span>
@@ -429,14 +439,7 @@ export function LayoutEditorModal({
                       <BlankZeroInput
                         type="number" step={lengthStep} min="0" placeholder="Required" aria-label="Height"
                         value={mmToUnit(activeHeightMm, unit)}
-                        onChange={(e) => {
-                          const v = unitToMm(Number(e.target.value), unit);
-                          if (layoutType === 'product') {
-                            setSurfaces(prev => prev.map((s, i) => i === activeSurfaceIdx ? { ...s, heightMm: v } : s));
-                          } else {
-                            setHeightMm(v);
-                          }
-                        }}
+                        onChange={(e) => setSizeMm('heightMm', unitToMm(Number(e.target.value), unit))}
                         className="bg-transparent text-base sm:text-[11px] font-black text-slate-800 outline-none w-full min-w-0"
                       />
                       <span className="text-[9px] font-black text-slate-300 uppercase">{unit}</span>
@@ -463,7 +466,9 @@ export function LayoutEditorModal({
                     />
                     {activeDpi !== 300 && (
                       <p className="mt-1 ml-1 text-[10px] leading-snug text-amber-700">
-                        For very large prints. Changing this on a layout already in use can move saved designs.
+                        {tooLargeFor300({ widthMm: activeWidthMm, heightMm: activeHeightMm }, maxMegapixels)
+                          ? 'This size is too large to print at 300 dpi.'
+                          : 'For very large prints.'} Changing this on a layout already in use can move saved designs.
                       </p>
                     )}
                   </div>

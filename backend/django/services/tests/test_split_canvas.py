@@ -143,9 +143,20 @@ def test_panels_must_meet_edge_to_edge():
     # A tall panel beside two small ones, and three in a row: every edge meets.
     assert of((10, 30, 30, 90), (40, 30, 30, 45), (40, 75, 30, 40)) is None
     assert of((10, 30, 20, 90), (30, 30, 20, 90), (50, 30, 20, 90)) is None
-    assert "no gaps" in of((10, 30, 30, 90), (45, 30, 30, 90))
+    assert "gap" in of((10, 30, 30, 90), (45, 30, 30, 90))
     assert "no gaps" in of((10, 20, 30, 40), (40, 60, 30, 40))      # corners only
     assert "overlap" in of((10, 30, 30, 90), (35, 30, 30, 90))
+    # A block of four with one panel slid sideways or down still touches, and is refused.
+    block = [(10, 30, 30, 30), (40, 30, 30, 30), (10, 60, 30, 30), (40, 60, 30, 30)]
+    assert of(*block) is None
+    assert "1 and 2" in of(block[0], (45, 30, 30, 30), block[2], block[3])
+    assert "3 and 4" in of(block[0], block[1], block[2], (45, 60, 30, 30))
+    assert "2 and 4" in of(block[0], block[1], block[2], (40, 65, 30, 30))
+    # The team's own sets: a tall panel with small ones beside, on each side or below.
+    assert of((32, 30, 36, 50), (8, 30, 24, 24), (8, 54, 24, 24), (68, 30, 24, 24), (68, 54, 24, 24)) is None
+    assert of((10, 20, 36, 50), (10, 70, 24, 24), (34, 70, 24, 24)) is None
+    # Panels at different heights, short ones between tall ones, meet edge to edge.
+    assert of((10, 40, 16, 40), (26, 30, 16, 60), (42, 40, 16, 40), (58, 30, 16, 60), (74, 40, 16, 40)) is None
 
 
 def test_what_a_split_canvas_cannot_be():
