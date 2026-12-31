@@ -11,7 +11,7 @@ const LINE_HEIGHT = 1.13;
 const COLOUR = '#9E7BBF';
 
 export const uploadPromptText = () =>
-  `${window.matchMedia?.('(pointer: coarse)').matches ? 'Tap' : 'Click'} to upload image`;
+  `${window.matchMedia?.('(pointer: coarse)').matches ? 'Tap' : 'Click'} to upload image or design`;
 
 /** What an empty print area shows in the canvas editor: an upload icon over the
  *  prompt, with the whole area clickable and none of it selectable. */
@@ -22,8 +22,8 @@ export function makeUploadPrompt(
   // A tall, narrow area (a tumbler's strip) is read along its height: flat, the words would be a speck.
   const turned = box.height > box.width * TURN_WHEN_TALLER_THAN;
   const fontSize = turned
-    ? Math.min(box.height * 0.08, box.width * 0.28)
-    : Math.min(box.width * 0.065, box.height * 0.1);
+    ? Math.min(box.height * 0.055, box.width * 0.28)
+    : Math.min(box.width * 0.055, box.height * 0.1);
   const iconSize = fontSize * ICON_SIZE;
   const stack = iconSize + fontSize * (ICON_GAP + LINE_HEIGHT);
   /** `down` is measured the way the words are read, which is sideways on a turned prompt. */

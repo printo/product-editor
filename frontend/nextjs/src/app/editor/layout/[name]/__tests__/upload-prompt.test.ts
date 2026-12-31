@@ -32,8 +32,8 @@ describe('the upload prompt on an empty print area', () => {
 
   it('says tap on a touch screen and click otherwise', () => {
     window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
-    expect(uploadPromptText()).toBe('Tap to upload image');
+    expect(uploadPromptText()).toBe('Tap to upload image or design');
     window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
-    expect(uploadPromptText()).toBe('Click to upload image');
+    expect(uploadPromptText()).toBe('Click to upload image or design');
   });
 });
