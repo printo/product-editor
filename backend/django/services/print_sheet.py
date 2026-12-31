@@ -290,6 +290,16 @@ def frame_bleed_px(frame: dict, px_per_mm: float) -> int:
     return bleed
 
 
+def print_dpi(canvas) -> float:
+    """The DPI a canvas's print file is labelled with: the layout's own (300,
+    or 150 for very large prints), 300 when it names none or nonsense."""
+    try:
+        dpi = float((canvas or {}).get("dpi") or 300)
+    except (TypeError, ValueError):
+        return 300
+    return dpi if 0 < dpi < 10000 else 300
+
+
 def windows_bleed_box_px(frames: list, canvas: dict) -> Optional[tuple[int, int, int, int]]:
     """The box around every frame's pixel rectangle (each already includes
     its own bleed), clamped to the canvas; None without frames."""

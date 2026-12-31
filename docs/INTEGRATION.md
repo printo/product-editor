@@ -12,7 +12,7 @@ This document is a complete drop-in implementation. Pick the handler that matche
 
 The Product Editor is a **standalone print-file generator** — it does not push files into Printo's OMS or any other backend. When a customer in printo.in's storefront finishes designing in the embed iframe and hits **Save & Continue**:
 
-1. Product Editor renders 300-DPI PNGs (or PDFs) on Celery workers.
+1. Product Editor renders print PNGs (or PDFs) on Celery workers, at 300 DPI (150 for very large products).
 2. When done, Product Editor POSTs a **signed webhook** to whatever URL printo.in passed in `EmbedSession.callback_url` at session creation.
 3. printo.in's handler verifies the signature, fetches the ZIP from `download_url`, and attaches it to the order.
 
@@ -106,7 +106,7 @@ the same Bearer auth. They differ only in what the ZIP contains:
 | Field | ZIP contains | Use when |
 |---|---|---|
 | `download_url` | `1_customer_uploads/` + `2_mock/` + `3_print/`, in folders | You want one archive and will split it yourself |
-| `print_download_url` | the 300 DPI print files, flat at the root | You store print files in their own field |
+| `print_download_url` | the print files (300 DPI; 150 for very large products), flat at the root | You store print files in their own field |
 | `mock_download_url` | the small web preview JPEGs, flat at the root | You store mocks in their own field — this is the small, fast one |
 | `uploads_download_url` | the customer's original photos, flat at the root | You need the originals |
 

@@ -10,12 +10,13 @@ import {
   Plus, Save, Trash2, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import BlankZeroInput from '@/components/ui/BlankZeroInput';
+import { Dropdown } from '@/components/ui/Dropdown';
 import { TagPicker } from '@/components/ui/TagPicker';
 import type { LayoutTagInfo } from '@/lib/layout-tags';
 import { mmToUnit, unitToMm } from '@/lib/units';
 import { useIsPhone } from '@/lib/use-is-phone';
 import { MaskSlotRow } from './MaskSlotRow';
-import { EMPTY_SLOT, WHOLE_CANVAS, mmToPx, oversizeCornerAreas, round2, type SurfaceEditorState } from './layout-form-utils';
+import { EMPTY_SLOT, PRINT_DPI_CHOICES, WHOLE_CANVAS, mmToPx, oversizeCornerAreas, round2, type SurfaceEditorState } from './layout-form-utils';
 import { ReplaceCornersDialog } from './dialogs/ReplaceCornersDialog';
 import type { useLayoutForm } from './useLayoutForm';
 import type { ImportGuide } from './useEditFromAddress';
@@ -438,23 +439,29 @@ export function LayoutEditorModal({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">DPI</label>
-                    <div className="flex items-center gap-2 sm:gap-3 p-2 sm:p-3 bg-slate-50 rounded-lg border border-slate-100 focus-within:border-indigo-300 transition-colors">
-                      <BlankZeroInput 
-                        type="number" min="300" placeholder="Required" aria-label="DPI"
-                        value={layoutType === 'product' && surfaces[activeSurfaceIdx] ? surfaces[activeSurfaceIdx].dpi : dpi}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          if (layoutType === 'product') {
-                            setSurfaces(prev => prev.map((s, i) => i === activeSurfaceIdx ? { ...s, dpi: v } : s));
-                          } else {
-                            setDpi(v);
-                          }
-                        }}
-                        className="bg-transparent text-base sm:text-[11px] font-black text-slate-800 outline-none w-full min-w-0"
-                      />
-                      <span className="text-[9px] font-black text-slate-300 uppercase">dpi</span>
-                    </div>
+                    <label id="layout-dpi-label" className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">DPI</label>
+                    <Dropdown
+                      labelledBy="layout-dpi-label"
+                      value={String(activeDpi)}
+                      // A layout saved at another DPI keeps it until ops pick one.
+                      options={[...new Set([...PRINT_DPI_CHOICES, activeDpi])].map(v => ({ value: String(v), label: `${v} dpi` }))}
+                      onChange={(value) => {
+                        const v = Number(value);
+                        if (layoutType === 'product') {
+                          setSurfaces(prev => prev.map((s, i) => i === activeSurfaceIdx ? { ...s, dpi: v } : s));
+                        } else {
+                          setDpi(v);
+                        }
+                      }}
+                      triggerClassName="w-full p-2 sm:p-3 bg-slate-50 rounded-lg border border-slate-100 text-base sm:text-[11px] font-black text-slate-800"
+                      optionClassName="text-base sm:text-[11px] font-black"
+                      panelClassName="right-0"
+                    />
+                    {activeDpi !== 300 && (
+                      <p className="mt-1 ml-1 text-[10px] leading-snug text-amber-700">
+                        For very large prints. Changing this on a layout already in use can move saved designs.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1" title="Rounds the corners of every print area, on all sides. The canvas itself stays square. With a bleed, the bleed edge sits one bleed outside each corner. Clear this to edit print areas one by one (they keep the current corner).">All areas corner ({unit})</label>

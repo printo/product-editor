@@ -351,7 +351,10 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
   return formData;
 };
 
-export const MIN_DPI = 300;
+/** The DPI a layout can be set to: 300, or 150 for prints too large to draw at
+ *  300. The print file is labelled with it. */
+export const PRINT_DPI_CHOICES = [300, 150];
+export const MIN_DPI = 150;
 
 /**
  * What must be filled in before a generic layout saves. A blank box holds 0 in the form,

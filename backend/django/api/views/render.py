@@ -158,7 +158,7 @@ class GenerateLayoutView(APIView):
             "| `export_format` | string | `png` | `png` or `pdf` (one file per canvas) |\n\n"
             "Returns one rendered file per canvas in the requested format.\n\n"
             "Note: the legacy `soft_proof` and `tiff_cmyk` options were removed; "
-            "all output is now PNG or PDF at 300 DPI.\n\n"
+            "all output is now PNG or PDF at the layout's DPI (300, or 150 for very large prints).\n\n"
             "A layout that prints a vector file (`vectorOutput: true`) is refused with 400: "
             "it is designed in the editor and takes no photos."
         ),

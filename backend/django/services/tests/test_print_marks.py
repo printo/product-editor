@@ -22,7 +22,9 @@ import services.print_marks as print_marks
 from layout_engine.engine import LayoutEngine
 from services.print_sheet import production_marks, validate_print_sheet
 
-B = print_marks.BORDER
+# The wrap's layout is at 254 DPI, so the strip and marks scale to it.
+B = round(print_marks.BORDER * 254 / 300)
+TICK_END = round(print_marks.TICK_TO * 254 / 300)
 MARKED = {**WRAP, "marks": True}
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 
@@ -139,7 +141,7 @@ def test_a_long_order_number_stays_between_the_fold_marks():
     work = _work()
     page, _ = _render_as_order(work, _layout(sheet=MARKED), [_split_photo(work)], "Z" * 64)
     for left, right in ((0, B + FACE[0] - 4), (B + FACE[2] + 4, page.width)):
-        strip = page.crop((left, page.height - B, right, page.height - B + 135))
+        strip = page.crop((left, page.height - B, right, page.height - B + TICK_END))
         assert strip.getextrema() == ((255, 255),) * 3, "the label ran past a fold mark"
 
 

@@ -201,7 +201,7 @@ function Preview({ design, built, urls, withFrame }: {
       {built.texts.map(({ piece, spec }) => {
         return (
           <text
-            key={piece.index} x={(spec.x / 100) * W} y={(spec.y / 100) * H} fontSize={spec.fontSize} fill={spec.color}
+            key={piece.index} x={(spec.x / 100) * W} y={(spec.y / 100) * H} fontSize={spec.fontSize / (design.textScale ?? 1)} fill={spec.color}
             fontFamily={`'${spec.fontFamily}', cursive`} dominantBaseline="central"
             textAnchor={spec.textAlign === 'center' ? 'middle' : spec.textAlign === 'right' ? 'end' : 'start'}
           >
@@ -258,7 +258,7 @@ async function savedGeometry(name: string): Promise<LayoutGeometry> {
   const frames = (Array.isArray(data?.frames) ? data.frames : []).map((f: Record<string, unknown>) => ({
     x: Number(f.x), y: Number(f.y), width: Number(f.width), height: Number(f.height),
   })).filter((f: { x: number; y: number; width: number; height: number }) => [f.x, f.y, f.width, f.height].every(Number.isFinite));
-  return { canvas: { widthMm, heightMm }, frames };
+  return { canvas: { widthMm, heightMm }, frames, canvasWidthPx: Number(data?.canvas?.width) || undefined };
 }
 
 /** A layout of the chosen size as customers ordering that way see it. */

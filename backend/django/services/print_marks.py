@@ -2,15 +2,16 @@
 Production marks on a canvas print (`printSheet.marks`): a white strip outside
 what prints, carrying fold marks in line with the print area's edges, a TOP
 arrow and the order's label. On the print file only, never on the mock or in
-the editor. Pixel sizes are for the engine's 300 DPI output, and are the ones
-Production approved on a sample (2026-12-31).
+the editor. Pixel sizes below are at 300 DPI, the ones Production approved on a
+sample (2026-12-31); at another DPI they scale, so the strip and the lettering
+keep their size on paper.
 """
 from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
 from services.fonts import get_font
-from services.print_sheet import frame_bleed_px
+from services.print_sheet import frame_bleed_px, print_dpi
 
 BORDER = 150            # the white strip, 0.5 in on each side
 TICK_FROM, TICK_TO = 10, 135    # a fold mark, from the outer edge; stops short of the print
@@ -50,25 +51,36 @@ def add_production_marks(print_img: Image.Image, surface_def: dict, print_box, o
         left, right = left - print_box[0], right - print_box[0]
         top, bottom = top - print_box[1], bottom - print_box[1]
 
-    page = Image.new("RGB", (print_img.width + 2 * BORDER, print_img.height + 2 * BORDER), "white")
-    page.paste(print_img, (BORDER, BORDER))
+    scale = print_dpi(canvas) / 300
+
+    def at(px_at_300: int) -> int:
+        return max(1, round(px_at_300 * scale))
+
+    border, tick_from, tick_to = at(BORDER), at(TICK_FROM), at(TICK_TO)
+    line, font_px = at(LINE), at(FONT_PX)
+
+    page = Image.new("RGB", (print_img.width + 2 * border, print_img.height + 2 * border), "white")
+    page.paste(print_img, (border, border))
     print_img.close()
     draw = ImageDraw.Draw(page)
     w, h = page.size
-    for x in (BORDER + left, BORDER + right):
-        draw.line([(x, TICK_FROM), (x, TICK_TO)], fill="black", width=LINE)
-        draw.line([(x, h - TICK_TO), (x, h - TICK_FROM)], fill="black", width=LINE)
-    for y in (BORDER + top, BORDER + bottom):
-        draw.line([(TICK_FROM, y), (TICK_TO, y)], fill="black", width=LINE)
-        draw.line([(w - TICK_TO, y), (w - TICK_FROM, y)], fill="black", width=LINE)
+    for x in (border + left, border + right):
+        draw.line([(x, tick_from), (x, tick_to)], fill="black", width=line)
+        draw.line([(x, h - tick_to), (x, h - tick_from)], fill="black", width=line)
+    for y in (border + top, border + bottom):
+        draw.line([(tick_from, y), (tick_to, y)], fill="black", width=line)
+        draw.line([(w - tick_to, y), (w - tick_from, y)], fill="black", width=line)
 
-    font = get_font(FONT_PX)
-    cx, cy = w // 2, BORDER // 2
-    draw.polygon([(cx - 110, cy - 38), (cx - 150, cy + 32), (cx - 70, cy + 32)], fill="black")
-    draw.text((cx - 40, cy), "TOP", font=font, fill="black", anchor="lm")
-    room = right - left - 2 * LINE      # between the two bottom fold marks
-    length = draw.textlength(label, font=font)
-    if length > room:       # a long order number on a small canvas
-        font = get_font(max(1, int(FONT_PX * room / length)))
-    draw.text((BORDER + (left + right) // 2, h - BORDER // 2), label, font=font, fill="black", anchor="mm")
+    font = get_font(font_px)
+    cx, cy = w // 2, border // 2
+    draw.polygon(
+        [(cx - at(110), cy - at(38)), (cx - at(150), cy + at(32)), (cx - at(70), cy + at(32))], fill="black",
+    )
+    draw.text((cx - at(40), cy), "TOP", font=font, fill="black", anchor="lm")
+    room = right - left - 2 * line      # between the two bottom fold marks
+    size = font_px
+    while size > 1 and draw.textlength(label, font=font) > room:    # a long order number on a small canvas
+        size -= 1
+        font = get_font(size)
+    draw.text((border + (left + right) // 2, h - border // 2), label, font=font, fill="black", anchor="mm")
     return page
