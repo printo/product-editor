@@ -3,7 +3,7 @@
  * the live preview on the right, Cancel and Save at the bottom.
  * Moved out of page.tsx unchanged (docs/LAYOUTS_PAGE_SPLIT_PLAN.md, step 6).
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   AlertCircle, AlignCenter, AlignJustify, Copy, Loader2, Maximize2,
@@ -15,8 +15,9 @@ import { TagPicker } from '@/components/ui/TagPicker';
 import type { LayoutTagInfo } from '@/lib/layout-tags';
 import { mmToUnit, unitToMm } from '@/lib/units';
 import { useIsPhone } from '@/lib/use-is-phone';
+import { getRuntimeConfig } from '@/lib/runtime-config';
 import { MaskSlotRow } from './MaskSlotRow';
-import { EMPTY_SLOT, PRINT_DPI_CHOICES, WHOLE_CANVAS, mmToPx, oversizeCornerAreas, round2, type SurfaceEditorState } from './layout-form-utils';
+import { EMPTY_SLOT, PRINT_DPI_CHOICES, WHOLE_CANVAS, dpiForSize, mmToPx, oversizeCornerAreas, round2, tooLargeFor300, type SurfaceEditorState } from './layout-form-utils';
 import { ReplaceCornersDialog } from './dialogs/ReplaceCornersDialog';
 import type { useLayoutForm } from './useLayoutForm';
 import type { ImportGuide } from './useEditFromAddress';
@@ -120,6 +121,8 @@ export function LayoutEditorModal({
     zoom,
   } = form;
 
+  // One photo across the panels; the server makes it one design per order and never turns it.
+  const split = layoutType !== 'product' && !!activePrintSheet.split;
   const everyArea = layoutType === 'product' ? surfaces.flatMap(sf => sf.frames) : frames;
   const cornersDiffer = new Set(everyArea.map(f => Number(f.borderRadiusMm || 0))).size > 1;
   const oversize = oversizeCornerAreas(everyArea);
@@ -127,6 +130,22 @@ export function LayoutEditorModal({
   // A first digit typed over print areas that each have their own corner waits for a yes.
   const [pendingCorner, setPendingCorner] = useState<number | null>(null);
   const isPhone = useIsPhone();
+  const [maxMegapixels, setMaxMegapixels] = useState(0);
+  useEffect(() => {
+    void getRuntimeConfig('/api/internal/proxy').then(cfg => setMaxMegapixels(cfg?.maxLayoutMegapixels ?? 0));
+  }, []);
+  // A size too large to print at 300 takes the DPI to 150 by itself.
+  const setSizeMm = (key: 'widthMm' | 'heightMm', mm: number) => {
+    const before = { widthMm: activeWidthMm, heightMm: activeHeightMm };
+    const after = { ...before, [key]: mm };
+    const nextDpi = dpiForSize(before, after, activeDpi, maxMegapixels);
+    if (layoutType === 'product') {
+      setSurfaces(prev => prev.map((s, i) => i === activeSurfaceIdx ? { ...s, ...after, dpi: nextDpi } : s));
+    } else {
+      (key === 'widthMm' ? setWidthMm : setHeightMm)(mm);
+      setDpi(nextDpi);
+    }
+  };
   const changeCorner = (mm: number) => {
     if (canvasCornerMm === 0 && mm > 0 && cornersDiffer) setPendingCorner(mm);
     else setCanvasCornerMm(mm);
@@ -205,18 +224,20 @@ export function LayoutEditorModal({
 
                 {/* Whole-product rule, so it sits with the name and not under a side's settings.
                     A multi-surface product always takes one design: shown ticked and locked, never saved. */}
-                <label className={`flex items-start gap-2 ${layoutType === 'product' ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                <label className={`flex items-start gap-2 ${layoutType === 'product' || split ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
                     className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    checked={layoutType === 'product' || !!singleDesign}
-                    disabled={layoutType === 'product'}
+                    checked={layoutType === 'product' || split || !!singleDesign}
+                    disabled={layoutType === 'product' || split}
                     onChange={e => setSingleDesign(e.target.checked)}
                   />
                   <span>
                     <span className="block text-xs font-bold text-slate-700">One design per order</span>
                     <span className="block text-[10px] text-slate-500">
-                      {layoutType === 'product'
+                      {split
+                        ? 'Always on for a split canvas: one photo goes across all the panels, whatever quantity is ordered.'
+                        : layoutType === 'product'
                         ? 'Always on for multi-surface products: customers add one design, with its own photo on each surface, whatever quantity they order.'
                         : 'For badges, letterheads, packaging and other products printed with the same design on every piece. The product opens straight in the canvas editor and customers add one design, whatever quantity they order. Leave it off for photo products, where each piece can have its own photo.'}
                     </span>
@@ -406,14 +427,7 @@ export function LayoutEditorModal({
                       <BlankZeroInput
                         type="number" step={lengthStep} min="0" placeholder="Required" aria-label="Width"
                         value={mmToUnit(activeWidthMm, unit)}
-                        onChange={(e) => {
-                          const v = unitToMm(Number(e.target.value), unit);
-                          if (layoutType === 'product') {
-                            setSurfaces(prev => prev.map((s, i) => i === activeSurfaceIdx ? { ...s, widthMm: v } : s));
-                          } else {
-                            setWidthMm(v);
-                          }
-                        }}
+                        onChange={(e) => setSizeMm('widthMm', unitToMm(Number(e.target.value), unit))}
                         className="bg-transparent text-base sm:text-[11px] font-black text-slate-800 outline-none w-full min-w-0"
                       />
                       <span className="text-[9px] font-black text-slate-300 uppercase">{unit}</span>
@@ -425,14 +439,7 @@ export function LayoutEditorModal({
                       <BlankZeroInput
                         type="number" step={lengthStep} min="0" placeholder="Required" aria-label="Height"
                         value={mmToUnit(activeHeightMm, unit)}
-                        onChange={(e) => {
-                          const v = unitToMm(Number(e.target.value), unit);
-                          if (layoutType === 'product') {
-                            setSurfaces(prev => prev.map((s, i) => i === activeSurfaceIdx ? { ...s, heightMm: v } : s));
-                          } else {
-                            setHeightMm(v);
-                          }
-                        }}
+                        onChange={(e) => setSizeMm('heightMm', unitToMm(Number(e.target.value), unit))}
                         className="bg-transparent text-base sm:text-[11px] font-black text-slate-800 outline-none w-full min-w-0"
                       />
                       <span className="text-[9px] font-black text-slate-300 uppercase">{unit}</span>
@@ -459,7 +466,9 @@ export function LayoutEditorModal({
                     />
                     {activeDpi !== 300 && (
                       <p className="mt-1 ml-1 text-[10px] leading-snug text-amber-700">
-                        For very large prints. Changing this on a layout already in use can move saved designs.
+                        {tooLargeFor300({ widthMm: activeWidthMm, heightMm: activeHeightMm }, maxMegapixels)
+                          ? 'This size is too large to print at 300 dpi.'
+                          : 'For very large prints.'} Changing this on a layout already in use can move saved designs.
                       </p>
                     )}
                   </div>
@@ -527,7 +536,7 @@ export function LayoutEditorModal({
                   <label className="block text-xs font-bold text-indigo-600 uppercase tracking-wider focus:outline-none">Print Areas Management ({unit})</label>
                   <div className="flex items-center gap-4">
                     <label className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-indigo-600 font-semibold cursor-pointer transition-colors" title="Allow the embedding site to ask for the other orientation (portrait or landscape). The layout is turned a quarter turn; photos are re-fitted into the turned areas. Off keeps it as authored.">
-                      <input type="checkbox" checked={orientationRotatable} onChange={(e) => setOrientationRotatable(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500" />
+                      <input type="checkbox" checked={orientationRotatable && !split} disabled={split} onChange={(e) => setOrientationRotatable(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500 disabled:opacity-50" />
                       Can rotate
                     </label>
                     <button type="button" onClick={() => setShowGridGen(!showGridGen)} className="text-xs text-slate-500 hover:text-indigo-600 font-semibold transition-colors">Grid Gen</button>
@@ -623,7 +632,7 @@ export function LayoutEditorModal({
                     checked={!!activePrintSheet.transparent}
                     onChange={e => setActivePrintSheet(p => ({
                       ...p, transparent: e.target.checked, blurBleed: e.target.checked ? false : p.blurBleed,
-                      marks: e.target.checked ? false : p.marks,
+                      marks: e.target.checked ? false : p.marks, split: e.target.checked ? false : p.split,
                     }))}
                   />
                   <span>
@@ -678,6 +687,32 @@ export function LayoutEditorModal({
                     </span>
                   </span>
                 </label>
+                {layoutType !== 'product' && (
+                  <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      checked={split}
+                      disabled={!!vectorOutput && !split}
+                      onChange={e => setActivePrintSheet(p => ({
+                        ...p, split: e.target.checked, transparent: e.target.checked ? false : p.transparent,
+                      }))}
+                    />
+                    <span>
+                      <span className="block text-xs font-bold text-slate-700">Split canvas</span>
+                      <span className="block text-[10px] text-slate-500">
+                        One photo across several panels. Draw one print area for each panel, touching each other, all
+                        with the same Bleed. Production gets one print file per panel, and the customer sees the panels
+                        pushed apart, as they will hang. Whole canvas or Bleed area above makes no difference here.
+                      </span>
+                      {split && frames.length < 2 && (
+                        <span className="block text-[10px] font-semibold text-amber-700">
+                          Add a print area for each panel: a split canvas needs at least two.
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                )}
                 <label className="flex items-start gap-2 pt-1 cursor-pointer">
                   <input
                     type="checkbox"

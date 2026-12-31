@@ -599,6 +599,19 @@ describe('masks, print file, Can rotate, tags', () => {
     expect(save.layout.canvas).toMatchObject({ dpi: 150, width: 600, height: 900, widthMm: 101.6 });
   });
 
+  it('DPI: a size too large to print at 300 takes 150 by itself', async () => {
+    await loadPage();
+    const user = await openEdit('classic_4x6');
+    for (const [name, value] of [['Width', '635'], ['Height', '838.2']]) {
+      await user.clear(screen.getByRole('spinbutton', { name }));
+      await user.type(screen.getByRole('spinbutton', { name }), value);
+    }
+    expect(await screen.findByRole('button', { name: 'DPI 150 dpi' })).toBeInTheDocument();
+    expect(screen.getByText(/too large to print at 300 dpi/)).toBeInTheDocument();
+    const save = await saveEditor(user);
+    expect(save.layout.canvas).toMatchObject({ dpi: 150, width: 3750, height: 4950 });
+  });
+
   it('Print file on a product is per side', async () => {
     await loadPage();
     const user = await openEdit('mug_wrap');

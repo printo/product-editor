@@ -182,6 +182,12 @@ included, at the canvas's own proportions, so it is the right image for a cart
 or order preview. `file_count` counts the same files as before. A layout that
 prints its whole canvas is unchanged, byte for byte.
 
+**A split canvas has one print file per panel (as of Dec 31, 2026).** One
+photo goes across several panels, so `3_print/` holds one file for each and
+`file_count` counts them all, while `2_mock/` still holds exactly one picture:
+the panels pushed apart, as they will hang. The customer adds one photo,
+whatever quantity is ordered.
+
 **A print PNG can have a transparent background (as of Nov 30, 2026).** For a
 product printed straight onto its material (bags, garments, many gifts) we can
 switch a layout to a transparent background. Its print PNG is then RGBA and

@@ -464,8 +464,11 @@ class RenderJobDownloadView(APIView):
                         os.path.isfile(sibling_mock_real)
                         and sibling_mock_real.startswith(exports_root + os.sep)
                     ):
-                        zf.write(sibling_mock_real, arcname=arcname('2_mock', mock_name))
-                        mock_count += 1
+                        # An empty one means this file has no preview of its
+                        # own: a split canvas's one preview is beside panel 1.
+                        if os.path.getsize(sibling_mock_real):
+                            zf.write(sibling_mock_real, arcname=arcname('2_mock', mock_name))
+                            mock_count += 1
                     else:
                         mock_bytes = _build_mock_jpeg_bytes(print_path)
                         if mock_bytes is not None:

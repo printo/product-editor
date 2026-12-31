@@ -74,6 +74,8 @@ export interface PrintSheetState {
   blurBleed?: boolean;
   /** Fold marks, TOP and the order label round the print file (canvas). */
   marks?: boolean;
+  /** One photo across several panels, one print file each (single canvas only). */
+  split?: boolean;
 }
 
 export interface SurfaceEditorState {
@@ -238,6 +240,7 @@ export const printSheetStateFrom = (raw: unknown): PrintSheetState => {
   if (sheet.background === 'transparent') state.transparent = true;
   if (sheet.bleedFill === 'blur') state.blurBleed = true;
   if (sheet.marks) state.marks = true;
+  if (sheet.split) state.split = true;
   return state;
 };
 
@@ -247,6 +250,7 @@ export const printSheetJson = (s: PrintSheetState): PrintSheet => {
   if (s.transparent) return { ...sheet, background: 'transparent' };
   if (s.blurBleed) sheet.bleedFill = 'blur';
   if (s.marks) sheet.marks = true;
+  if (s.split) sheet.split = true;
   return sheet;
 };
 
@@ -355,6 +359,24 @@ export const buildLayoutFormData = (s: LayoutFormState): FormData => {
  *  300. The print file is labelled with it. */
 export const PRINT_DPI_CHOICES = [300, 150];
 export const MIN_DPI = 150;
+
+type SizeMm = { widthMm: number; heightMm: number };
+
+/** The DPI after ops change a canvas's size: 150 once 300 would be over the
+ *  server's size limit, and 300 again once the size fits it. A DPI ops chose for
+ *  a size that fitted 300 is left alone. */
+export function dpiForSize(before: SizeMm, after: SizeMm, dpi: number, maxMegapixels: number): number {
+  const fits = (s: SizeMm, at: number) => mmToPx(s.widthMm, at) * mmToPx(s.heightMm, at) <= maxMegapixels * 1e6;
+  if (!maxMegapixels) return dpi;
+  if (dpi === 300 && !fits(after, 300) && fits(after, 150)) return 150;
+  if (dpi === 150 && !fits(before, 300) && fits(after, 300)) return 300;
+  return dpi;
+}
+
+/** Whether a canvas of this size is too large to be drawn at 300 DPI. */
+export function tooLargeFor300(size: SizeMm, maxMegapixels: number): boolean {
+  return !!maxMegapixels && mmToPx(size.widthMm, 300) * mmToPx(size.heightMm, 300) > maxMegapixels * 1e6;
+}
 
 /**
  * What must be filled in before a generic layout saves. A blank box holds 0 in the form,

@@ -12,12 +12,13 @@ from PIL import Image, ImageOps, ImageDraw, ImageChops, ImageFilter
 from services.arc_text import ArcTextError
 from services.google_fonts import FontUnavailable
 from services.layout_frames import LayoutHasNoFrames
+from services.split_canvas import is_split, one_frame, preview_apart
 from services.text_coverage import shaping_available
 from services.vector_print import render_vector_pdf
 from services.image_loader import MAX_IMAGE_PIXELS, open_source_rgba, srgb_profile_bytes
 from services.print_marks import add_production_marks
 from services.print_sheet import (
-    ARTWORK_MASK, FRAME_MASK, blurred_bleed, frame_bleed_px, print_dpi, production_marks,
+    ARTWORK_MASK, FRAME_MASK, blurred_bleed, canvas_px_per_mm, frame_bleed_px, print_area_rects_px, print_dpi, production_marks,
     resolve_mask_slots, resolve_print_box, transparent_background,
 )
 
@@ -1048,6 +1049,13 @@ class LayoutEngine:
         """
         frames = surface_def.get("frames", [])
 
+        # A split canvas: the customer filled one print area, the box around
+        # the panels, and the print is cut back into them.
+        panels = frames if is_split(surface_def) and len(frames or []) > 1 else None
+        if panels:
+            surface_def = {**surface_def, "frames": [one_frame(panels)]}
+            frames = surface_def["frames"]
+
         # Two mask slots (services/print_sheet.py). The artwork mask sits
         # inside the bleed area and is composited into the print exactly as
         # the one "Mask on Export" mask was; the frame picture sits outside it
@@ -1060,7 +1068,7 @@ class LayoutEngine:
         # The print sheet: None prints the whole canvas (today's output, byte
         # for byte); a box crops every canvas of this surface to its bleed
         # area. An empty box raises here, before any photo is touched.
-        print_box = resolve_print_box(surface_def)
+        print_box = None if panels else resolve_print_box(surface_def)
         dpi = print_dpi(surface_def.get("canvas"))
 
         # A product printed straight onto its material gets a see-through PNG
@@ -1177,17 +1185,20 @@ class LayoutEngine:
             # The mock is the customer preview — the full canvas with the
             # frame picture on top — taken before the print is cropped.
             mock = self._mock_image(canvas, frame_mask_img, print_box)
-            if export_format == "vector":
+            if panels:
+                outputs.extend(self._write_panels(canvas, surface_def, panels, stem, ext, mock, dpi))
+            elif export_format == "vector":
                 out_path = os.path.join(self.exports_dir, f"{stem}.pdf")
                 self._write_vector(surface_def["canvas"], merged_overlays, uploaded_files, print_box, out_path, mock)
+                outputs.append(out_path)
             else:
                 canvas = self._crop_to_print_box(canvas, print_box)
                 if production_marks(surface_def):
                     canvas = add_production_marks(canvas, surface_def, print_box, self.order_id)
                 self._write_output_atomic(canvas, out_path, mock_image=mock, dpi=dpi)
+                outputs.append(out_path)
             mock.close()
 
-            outputs.append(out_path)
             canvas.close()
             del canvas
             gc.collect()
@@ -1197,6 +1208,42 @@ class LayoutEngine:
         if frame_mask_img is not None:
             frame_mask_img.close()
 
+        return outputs
+
+    def _write_panels(self, canvas, surface_def, panels, stem, ext, mock, dpi) -> list:
+        """
+        One print file for each panel of a split canvas (services/split_canvas),
+        cut from the composited `canvas`: the panel's face with its own blurred
+        wrap, or the photo running on into the bleed, and its own marks.
+
+        One preview, the panels pushed apart, sits beside the first file. The
+        others get an empty one, which tells the download to add no preview of
+        their own: a storefront's cart expects exactly one.
+        """
+        faces = print_area_rects_px(panels, canvas_px_per_mm(surface_def["canvas"]))
+        wrap = blurred_bleed(surface_def)
+        apart = preview_apart(mock, faces)
+        outputs = []
+        for number, (frame, face) in enumerate(zip(panels, faces), start=1):
+            bleed = face[0] - frame["x"]
+            if wrap and bleed:
+                piece = canvas.crop(face).convert("RGBA")
+                grown = self._blurred_bleed(piece, bleed, 0.0)
+                piece.close()
+                panel = grown.convert("RGB")
+                grown.close()
+            else:
+                panel = canvas.crop((frame["x"], frame["y"], frame["x"] + frame["width"], frame["y"] + frame["height"]))
+            if production_marks(surface_def):
+                local = {**surface_def, "frames": [{**frame, "x": 0, "y": 0}], "panel": (number, len(panels))}
+                panel = add_production_marks(panel, local, None, self.order_id)
+            out_stem = os.path.join(self.exports_dir, f"{stem}_panel{number}")
+            self._write_output_atomic(panel, f"{out_stem}.{ext}", mock_image=apart if number == 1 else None, dpi=dpi)
+            if number > 1 and ext == "png":
+                open(f"{out_stem}_preview.jpg", "wb").close()
+            panel.close()
+            outputs.append(f"{out_stem}.{ext}")
+        apart.close()
         return outputs
 
     # ── Public API ───────────────────────────────────────────────────────────

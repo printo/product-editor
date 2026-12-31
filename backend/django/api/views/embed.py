@@ -20,6 +20,7 @@ from drf_spectacular.utils import (
 from drf_spectacular.types import OpenApiTypes
 from rest_framework import serializers as drf_serializers
 from services.layout_orientation import apply_orientation, parse_orientation
+from services.split_canvas import as_served
 from services.order_qty import InvalidOrderQty, MAX_ORDER_QTY, parse_order_qty
 from services.vector_print import MAX_FLAT_COLOURS, parse_colours
 from services.print_sheet import with_legacy_mask_fields
@@ -734,6 +735,10 @@ class EditorInitView(APIView):
             LayoutCatalogue.objects.filter(name=layout_data.get('name'))
             .values_list('version', flat=True).first()
         )
+
+        # A split canvas reaches the editor as one print area with its panels
+        # listed (services/split_canvas.py); the print server does the cutting.
+        layout_data = as_served(layout_data)
 
         fonts = _read_fonts()
         order_id = (request.headers.get('X-Order-ID') or '').strip() or None

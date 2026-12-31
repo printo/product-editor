@@ -279,7 +279,9 @@ class ConfigView(APIView):
             "upload each photo to the server as it is added, so a browser "
             "that clears a frame's storage can show it again ('off' is the "
             "kill switch). And `curvedText` ('off' | 'vector' | 'all'): who may "
-            "add curved text (it never controls printing)."
+            "add curved text (it never controls printing). And "
+            "`maxLayoutMegapixels`: the largest canvas a layout may be saved "
+            "with (0 = no limit), so the layout editor can pick a DPI that fits."
         ),
         responses={
             200: inline_serializer(
@@ -288,6 +290,7 @@ class ConfigView(APIView):
                     "autoOrientationMode": drf_serializers.CharField(),
                     "serverPhotoCopies": drf_serializers.ChoiceField(choices=["webkit", "all", "off"]),
                     "curvedText": drf_serializers.ChoiceField(choices=["off", "vector", "all"]),
+                    "maxLayoutMegapixels": drf_serializers.FloatField(),
                 },
             )
         },
@@ -298,6 +301,7 @@ class ConfigView(APIView):
             "autoOrientationMode": getattr(_s, "AUTO_ORIENTATION_MODE", "mediapipe"),
             "serverPhotoCopies": getattr(_s, "SERVER_PHOTO_COPIES", "webkit"),
             "curvedText": getattr(_s, "CURVED_TEXT", "off"),
+            "maxLayoutMegapixels": getattr(_s, "MAX_LAYOUT_MEGAPIXELS", 0),
         })
         # Brief browser cache so the editor doesn't refetch every navigation;
         # operator restart of backend will still propagate within ~30 s.

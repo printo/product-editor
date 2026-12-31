@@ -2,6 +2,7 @@ import { frameRadiusMm } from '@/lib/frame-corner';
 import { Canvas, Rect, FabricImage, Textbox, FabricText, Path } from 'fabric';
 import { resolveMaskSlots } from '@/lib/mask-slots';
 import { seeThroughPrintBoxPx, transparentBackground, wrapGuidesPx } from '@/lib/print-sheet';
+import { panelsApartDataUrl, type SplitPanel } from '@/lib/split-canvas';
 import type { CanvasItem } from './types';
 import { createShapeFromOverlay, updateRelativeClipPath, changeDpiDataUrl } from '@/lib/fabric-utils';
 import { buildBleedWrap, buildFrameFill, fillStateFor } from './frame-fill';
@@ -574,7 +575,11 @@ export async function renderCanvas(
 
   // ── Render and export ───────────────────────────────────────────────────────
   fabricCanvas.renderAll();
-  const dataUrl = fabricCanvas.toDataURL({ format: 'png', multiplier: 1 });
+  // A split canvas's card shows the panels pushed apart, as they will hang.
+  const panels: SplitPanel[] = thumbnail && !isExport ? usedLayout.splitPanels ?? [] : [];
+  const dataUrl = panels.length
+    ? panelsApartDataUrl(fabricCanvas.toCanvasElement(1), panels)
+    : fabricCanvas.toDataURL({ format: 'png', multiplier: 1 });
   
   const targetDpi = (usedLayout.canvas?.dpi || 300) * multiplier;
   return changeDpiDataUrl(dataUrl, targetDpi);

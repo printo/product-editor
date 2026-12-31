@@ -10,6 +10,8 @@ export interface RuntimeConfig {
   serverPhotoCopies?: string;
   /** `off` | `vector` | `all`: who may add curved text (lib/curved-text.ts). Absent on a backend that predates it. */
   curvedText?: string;
+  /** The largest canvas a layout may be saved with, in millions of pixels; 0 = no limit. */
+  maxLayoutMegapixels?: number;
 }
 
 let runtimeConfigPromise: Promise<RuntimeConfig | null> | null = null;
