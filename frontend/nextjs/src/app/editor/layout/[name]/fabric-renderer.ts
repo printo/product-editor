@@ -1,7 +1,7 @@
 import { frameRadiusMm } from '@/lib/frame-corner';
 import { Canvas, Rect, FabricImage, Textbox, FabricText, Path } from 'fabric';
 import { resolveMaskSlots } from '@/lib/mask-slots';
-import { seeThroughPrintBoxPx, transparentBackground, wrapGuidesPx } from '@/lib/print-sheet';
+import { canvasPxPerMm, seeThroughPrintBoxPx, transparentBackground, windowGuidesPx, wrapGuidesPx } from '@/lib/print-sheet';
 import { panelsApartDataUrl, type SplitPanel } from '@/lib/split-canvas';
 import type { CanvasItem } from './types';
 import { createShapeFromOverlay, updateRelativeClipPath, changeDpiDataUrl } from '@/lib/fabric-utils';
@@ -10,7 +10,7 @@ import { ArcTextObject } from '@/lib/arc-text-object';
 import { canvasText, loadOverlayFonts, loadRingFonts, overlayFontStack, ringFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
 import { ownIconUrl } from '@/lib/icon-source';
-import { makeCutAwayShade } from './frame-cut-shade';
+import { makeBleedCut, makeCutAwayShade } from './frame-cut-shade';
 
 let picaInstance: any = null;
 
@@ -296,6 +296,35 @@ export async function renderCanvas(
     };
   });
 
+  // A card shows the finished piece, without its bleed (on a print that wraps,
+  // without the blurred sides). Only the picture changes, the photo stays
+  // fitted as before. Not where a frame picture covers the edge, or cutting
+  // would cut the product picture drawn underneath.
+  const finished: Array<FrameRect | null> = frames.map((frameSpec: any) => {
+    if (!thumbnail || isExport || frameMaskUrl || seeThrough) return null;
+    const unscaled = { width: canvasW / multiplier, height: canvasH / multiplier };
+    const g = windowGuidesPx(frameSpec, unscaled, canvasPxPerMm(usedLayout.canvas ?? usedLayout.surfaces?.[0]?.canvas, unscaled.width));
+    if (!(g.bleedPx > 0)) return null;
+    return {
+      fx: g.visible.x * multiplier, fy: g.visible.y * multiplier,
+      fw: g.visible.width * multiplier, fh: g.visible.height * multiplier,
+      fr: g.visibleRadius * multiplier,
+    };
+  });
+  // The paper closes over each print area's bleed, so a margin or the space
+  // between areas stays part of the sheet.
+  const shownRects = frameRects.map((rect, i) => finished[i] ?? rect);
+  // One print area with waste outside it (the print is the bleed area, or the
+  // frame fills the canvas) is cut right through instead.
+  const trim = ((): FrameRect | null => {
+    if (frames.length !== 1) return null;
+    const { fx, fy, fw, fh } = frameRects[0];
+    const slack = 0.01 * Math.min(canvasW, canvasH);
+    const fillsCanvas = fx <= slack && fy <= slack && fx + fw >= canvasW - slack && fy + fh >= canvasH - slack;
+    return fillsCanvas || (sheetRaw as { mode?: string } | undefined)?.mode === 'bleed' ? finished[0] : null;
+  })();
+  let trimOutline: Rect | null = null;
+
   // ── Frame images ────────────────────────────────────────────────────────────
   for (let frameIdx = 0; frameIdx < frames.length; frameIdx++) {
     if (excludeFrameIdx !== null && frameIdx === excludeFrameIdx) continue;
@@ -384,7 +413,8 @@ export async function renderCanvas(
       // Fill sides via the shared helper (frame-fill.ts) so the live
       // editor and this thumbnail/print renderer can never draw them differently.
       const _geom = { fx, fy, fw, fh, fr };
-      if (fitRects[frameIdx] !== frameRects[frameIdx]) {
+      // A card that hides the bleed has no use for the ring.
+      if (fitRects[frameIdx] !== frameRects[frameIdx] && !finished[frameIdx]) {
         const wrapObj = buildBleedWrap(
           fillStateFor(frameState, seeThrough), frameRects[frameIdx], _geom,
           {
@@ -413,7 +443,7 @@ export async function renderCanvas(
   // for each frame using SVG `evenodd` fill rule.
   // Build SVG path with array.join() instead of string += concatenation (O(n) vs O(n²))
   const pathSegments = [`M 0 0 L ${canvasW} 0 L ${canvasW} ${canvasH} L 0 ${canvasH} Z`];
-  frameRects.forEach(({ fx, fy, fw, fh, fr }) => {
+  shownRects.forEach(({ fx, fy, fw, fh, fr }) => {
 
     if (fr > 0) {
       pathSegments.push(`M ${fx + fr} ${fy} A ${fr} ${fr} 0 0 0 ${fx} ${fy + fr} L ${fx} ${fy + fh - fr} A ${fr} ${fr} 0 0 0 ${fx + fr} ${fy + fh} L ${fx + fw - fr} ${fy + fh} A ${fr} ${fr} 0 0 0 ${fx + fw} ${fy + fh - fr} L ${fx + fw} ${fy + fr} A ${fr} ${fr} 0 0 0 ${fx + fw - fr} ${fy} Z`);
@@ -441,11 +471,11 @@ export async function renderCanvas(
   if (!isExport && !printOnly) {
   const outlineStrokeW = Math.max(2, Math.round(canvasW * 0.0025));
   // The cut-away corners first, so the outline drawn next keeps its whole line.
-  for (const rect of frameRects) {
+  for (const rect of trim ? [] : shownRects) { // a trimmed card is cut below
     const shade = makeCutAwayShade(rect, seeThrough);
     if (shade) fabricCanvas.add(shade);
   }
-  for (const { fx, fy, fw, fh, fr } of frameRects) {
+  for (const { fx, fy, fw, fh, fr } of trim ? [trim] : shownRects) {
     const outlineRect = new Rect({
       left: fx,
       top: fy,
@@ -462,6 +492,7 @@ export async function renderCanvas(
       evented: false,
     });
     fabricCanvas.add(outlineRect);
+    if (trim) trimOutline = outlineRect;
   }
   } // end preview outlines
 
@@ -555,6 +586,11 @@ export async function renderCanvas(
         console.error('Failed to render overlay:', o, err);
       }
     }
+  }
+
+  if (trim) {
+    fabricCanvas.add(makeBleedCut({ fx: 0, fy: 0, fw: canvasW, fh: canvasH, fr: 0 }, trim));
+    if (trimOutline) fabricCanvas.bringObjectToFront(trimOutline); // or the cut takes half the line
   }
 
   // ── Mask slots ──────────────────────────────────────────────────────────────

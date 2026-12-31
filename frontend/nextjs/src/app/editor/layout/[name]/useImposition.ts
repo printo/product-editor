@@ -22,7 +22,7 @@ type Params = {
   layout: any;
   surfaceStates: SurfaceState[];
   canvases: CanvasItem[];
-  renderCanvas: (canvasItem: CanvasItem, options: { isExport?: boolean; includeMask?: boolean }) => Promise<string | null | undefined>;
+  renderCanvas: (canvasItem: CanvasItem, options: { isExport?: boolean; includeMask?: boolean; thumbnail?: boolean }) => Promise<string | null | undefined>;
   setError: Dispatch<SetStateAction<string | null>>;
   setRenderProgress: Dispatch<SetStateAction<{ current: number; total: number } | null>>;
 };
@@ -147,6 +147,7 @@ export function useImposition({ layout, surfaceStates, canvases, renderCanvas, s
   // re-decode every placed image on every keystroke; a gang run of one design
   // now decodes once.
   const previewImgCache = useRef<Map<string, HTMLImageElement>>(new Map());
+  const tileCache = useRef(new WeakMap<object, string>());
   useEffect(() => {
     if (!showImpositionModal) previewImgCache.current.clear();
   }, [showImpositionModal]);
@@ -214,7 +215,10 @@ export function useImposition({ layout, surfaceStates, canvases, renderCanvas, s
         const c = impositionCanvases[item.canvasIdx];
         if (c?.dataUrl) {
           try {
-            const el = await loadEl(c.dataUrl);
+            // Not the card's picture: that has the bleed cut off, the sheet keeps it.
+            let tile = tileCache.current.get(c);
+            if (!tile) tileCache.current.set(c, (tile = (await renderCanvas(c, { thumbnail: true, isExport: true })) || c.dataUrl));
+            const el = await loadEl(tile);
             if (aborted) return;
             const img = new FabricImage(el, { selectable: false, evented: false });
             if (item.rotated) {
@@ -268,7 +272,7 @@ export function useImposition({ layout, surfaceStates, canvases, renderCanvas, s
         impositionFabricRef.current = null;
       }
     };
-  }, [impositionResult, previewSheetIdx, impositionSettings, impositionCanvases, showImpositionModal, previewBox]);
+  }, [impositionResult, previewSheetIdx, impositionSettings, impositionCanvases, showImpositionModal, previewBox, renderCanvas]);
 
   const executeImposition = async () => {
     if (!impositionItems) {
