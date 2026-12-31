@@ -1,7 +1,7 @@
 import { frameRadiusMm } from '@/lib/frame-corner';
 import { Canvas, Rect, FabricImage, Textbox, FabricText, Path } from 'fabric';
 import { resolveMaskSlots } from '@/lib/mask-slots';
-import { seeThroughPrintBoxPx, transparentBackground, wrapGuidesPx } from '@/lib/print-sheet';
+import { canvasPxPerMm, seeThroughPrintBoxPx, transparentBackground, windowGuidesPx, wrapGuidesPx } from '@/lib/print-sheet';
 import { panelsApartDataUrl, type SplitPanel } from '@/lib/split-canvas';
 import type { CanvasItem } from './types';
 import { createShapeFromOverlay, updateRelativeClipPath, changeDpiDataUrl } from '@/lib/fabric-utils';
@@ -10,7 +10,7 @@ import { ArcTextObject } from '@/lib/arc-text-object';
 import { canvasText, loadOverlayFonts, loadRingFonts, overlayFontStack, ringFontStack } from '@/lib/overlay-fonts';
 import { textBoxWidthPx, textOriginX } from '@/lib/overlay-text';
 import { ownIconUrl } from '@/lib/icon-source';
-import { makeCutAwayShade } from './frame-cut-shade';
+import { makeBleedCut, makeCutAwayShade } from './frame-cut-shade';
 
 let picaInstance: any = null;
 
@@ -296,6 +296,30 @@ export async function renderCanvas(
     };
   });
 
+  // A card shows the finished piece, without its bleed. Only the picture
+  // changes, the photo stays fitted to the saved frame. One print area only, and
+  // only where what lies outside it is waste: the print is the bleed area, or
+  // the saved frame is the whole canvas (else the margin is part of the product).
+  // Not where a frame picture covers the edge, the bleed wraps round a bar, or
+  // cutting would cut the product picture drawn underneath.
+  const trim = ((): FrameRect | null => {
+    if (!thumbnail || isExport || frameMaskUrl || seeThrough) return null;
+    if (frames.length !== 1 || fitRects[0] !== frameRects[0]) return null;
+    const { fx, fy, fw, fh } = frameRects[0];
+    const slack = 0.01 * Math.min(canvasW, canvasH);
+    const fillsCanvas = fx <= slack && fy <= slack && fx + fw >= canvasW - slack && fy + fh >= canvasH - slack;
+    if (!fillsCanvas && (sheetRaw as { mode?: string } | undefined)?.mode !== 'bleed') return null;
+    const unscaled = { width: canvasW / multiplier, height: canvasH / multiplier };
+    const g = windowGuidesPx(frames[0], unscaled, canvasPxPerMm(usedLayout.canvas ?? usedLayout.surfaces?.[0]?.canvas, unscaled.width));
+    if (!(g.bleedPx > 0)) return null;
+    return {
+      fx: g.visible.x * multiplier, fy: g.visible.y * multiplier,
+      fw: g.visible.width * multiplier, fh: g.visible.height * multiplier,
+      fr: g.visibleRadius * multiplier,
+    };
+  })();
+  let trimOutline: Rect | null = null;
+
   // ── Frame images ────────────────────────────────────────────────────────────
   for (let frameIdx = 0; frameIdx < frames.length; frameIdx++) {
     if (excludeFrameIdx !== null && frameIdx === excludeFrameIdx) continue;
@@ -441,11 +465,11 @@ export async function renderCanvas(
   if (!isExport && !printOnly) {
   const outlineStrokeW = Math.max(2, Math.round(canvasW * 0.0025));
   // The cut-away corners first, so the outline drawn next keeps its whole line.
-  for (const rect of frameRects) {
+  for (const rect of trim ? [] : frameRects) { // a trimmed card is cut below
     const shade = makeCutAwayShade(rect, seeThrough);
     if (shade) fabricCanvas.add(shade);
   }
-  for (const { fx, fy, fw, fh, fr } of frameRects) {
+  for (const { fx, fy, fw, fh, fr } of trim ? [trim] : frameRects) {
     const outlineRect = new Rect({
       left: fx,
       top: fy,
@@ -462,6 +486,7 @@ export async function renderCanvas(
       evented: false,
     });
     fabricCanvas.add(outlineRect);
+    if (trim) trimOutline = outlineRect;
   }
   } // end preview outlines
 
@@ -555,6 +580,11 @@ export async function renderCanvas(
         console.error('Failed to render overlay:', o, err);
       }
     }
+  }
+
+  if (trim) {
+    fabricCanvas.add(makeBleedCut({ fx: 0, fy: 0, fw: canvasW, fh: canvasH, fr: 0 }, trim));
+    if (trimOutline) fabricCanvas.bringObjectToFront(trimOutline); // or the cut takes half the line
   }
 
   // ── Mask slots ──────────────────────────────────────────────────────────────
