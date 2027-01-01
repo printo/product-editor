@@ -19,7 +19,7 @@ type Surface = Page | Frame | FrameLocator;
 export const layoutName = () => process.env.E2E_LAYOUT as string;
 
 export function cards(surface: Surface) {
-  return surface.getByRole('button', { name: /^Edit canvas \d+/ });
+  return surface.getByTestId('canvas-card');
 }
 
 /** The multi-photo picker (the single-file input is the per-frame replace). */

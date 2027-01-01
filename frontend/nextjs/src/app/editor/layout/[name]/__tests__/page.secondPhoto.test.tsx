@@ -76,7 +76,8 @@ jest.mock('@/lib/zip-utils', () => ({
 jest.mock('@/lib/runtime-config', () => ({ getRuntimeConfig: jest.fn(async () => ({})) }));
 
 let backend: FakeBackend;
-const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ });
+// The card is the box around its own "Edit canvas N" button.
+const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ }).map(b => b.parentElement!);
 const savedCards = () => {
   const put = backend.callsTo('canvas-state/', 'PUT').pop()?.body as { editor_state: { surfaces: Array<{ canvases: CanvasItem[] }> } } | undefined;
   return put?.editor_state.surfaces[0].canvases ?? [];

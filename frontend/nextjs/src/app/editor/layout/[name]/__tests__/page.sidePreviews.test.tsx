@@ -138,7 +138,7 @@ const design = (activeSurfaceKey: string, surfaces: unknown[]) => ({
   layoutName: LAYOUT_NAME, activeSurfaceKey, template: null, surfaces,
 });
 
-const sideCard = (label: string) => screen.getByRole('button', { name: new RegExp(`^(Edit|Add a photo to) ${label}$`) });
+const sideCard = (label: string) => screen.getByRole('button', { name: new RegExp(`^(Edit|Add a photo to) ${label}$`) }).parentElement!;
 const sideColumn = (label: string) => sideCard(label).closest('div.shrink-0') as HTMLElement;
 const hasCard = (label: string) => screen.queryByRole('button', { name: `Edit ${label}` }) !== null;
 /** What the side's card shows: the picture's name, or null while it is the blank placeholder. */

@@ -1,6 +1,6 @@
 import "./globals.css"
 import { ReactNode } from "react"
-import type { Viewport } from "next"
+import type { Metadata, Viewport } from "next"
 import { AuthProvider } from "@/components/AuthProvider"
 import { AppWrapper } from "@/components/AppWrapper"
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration"
@@ -14,6 +14,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+}
+
+export const metadata: Metadata = {
+  title: { default: "Product Editor", template: "%s · Product Editor" },
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

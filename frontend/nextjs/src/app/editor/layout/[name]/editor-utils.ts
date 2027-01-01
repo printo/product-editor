@@ -243,15 +243,6 @@ export function writeCardCountHint(orderId: string, count: number): void {
 }
 
 /**
- * Enter or Space pressed on a `role="button"` card itself. A key pressed on a
- * button inside the card (Remove Photo, Rotate, …) belongs to that button: the
- * card used to catch it, cancel the button's click and open the editor instead.
- */
-export function activatesCard(e: { key: string; target: EventTarget; currentTarget: EventTarget }): boolean {
-  return e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ');
-}
-
-/**
  * A customer's own added image (Uploads tab, or a photo moved out of its
  * frame) whose File did not come back after a restore: IndexedDB on another
  * device, blocked in the embed, or full when it was added. The print can only

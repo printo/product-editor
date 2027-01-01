@@ -519,7 +519,7 @@ describe('a product of two sides', () => {
     ] };
     renderEditor();
     // Its picture is drawn on the way back, though it holds no photo.
-    await waitFor(() => expect(within(screen.getByRole('button', { name: 'Edit Back' })).getByRole('img')).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByRole('button', { name: 'Edit Back' }).parentElement!).getByRole('img')).toBeInTheDocument());
     await userEvent.setup().upload(document.querySelector<HTMLInputElement>('input[type="file"][multiple]')!, [makePhoto('one.jpg'), makePhoto('two.jpg')]);
     await waitFor(() => expect(JSON.stringify(lastSave() ?? '')).toContain('two.jpg'), { timeout: 10000 });
     const back = lastSave()!.surfaces[1].canvases[0];

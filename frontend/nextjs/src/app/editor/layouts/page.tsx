@@ -356,8 +356,8 @@ export default function LayoutCreatorPage() {
 
         {/* Below xl the header has no room for the tag filter (the search box shrank to its
             icon), and on phones none for Holidays either, so they sit here instead. */}
-        <div className="flex xl:hidden items-center gap-2 mb-4">
-          <TagFilter value={activeTagFilter} onChange={setActiveTagFilter} tags={tagList} className="flex flex-1 min-w-0 md:flex-none" />
+        <div className="flex flex-wrap xl:hidden items-center gap-2 mb-4">
+          <TagFilter value={activeTagFilter} onChange={setActiveTagFilter} tags={tagList} className="flex basis-full min-w-0 md:basis-auto" />
           {canManageHolidays && (
             <Link
               href="/editor/layouts/holidays"

@@ -6,7 +6,7 @@ import { clsx } from 'clsx';
 import { AlertTriangle, ArrowLeftRight, Droplets, ImagePlus, Layout, Loader2, Maximize, Pencil, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { LazyImg } from '@/components/LazyImg';
 import type { LowDpiFrame } from '@/lib/dpi-utils';
-import { FEW_CARDS, activatesCard, canvasCardWidthClass, canvasCardStyle, isLostLocalImage, photoZoneOf, surfaceCardStyle } from './editor-utils';
+import { FEW_CARDS, canvasCardWidthClass, canvasCardStyle, isLostLocalImage, photoZoneOf, surfaceCardStyle } from './editor-utils';
 import { UNPRINTABLE_HELP } from './EditorNotices';
 import { restoreNoteForCard, type RestoredPhotoStatus } from './restored-photos';
 import { isUntouchedCard } from './blank-design';
@@ -264,11 +264,10 @@ export function SurfaceCard({
             ? "border-indigo-500 bg-indigo-50/50 scale-[1.02] shadow-xl shadow-indigo-100" 
             : "border-slate-100 hover:border-indigo-400"
         )} onClick={() => handleCardClick(0, surface.key)}
-          role="button"
-          tabIndex={0}
-          aria-label={isEmpty ? `Add a photo to ${sideName}` : `Edit ${sideName}`}
-          onKeyDown={(e) => { if (activatesCard(e)) { e.preventDefault(); handleCardClick(0, surface.key); } }}
+          data-testid="canvas-card"
         >
+          {/* Keyboard and screen readers only; a click bubbles to the card. */}
+          <button type="button" aria-label={isEmpty ? `Add a photo to ${sideName}` : `Edit ${sideName}`} className="absolute inset-0 z-30 w-full pointer-events-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-600" />
           <div
             ref={previewRef}
             className={clsx(
@@ -491,16 +490,15 @@ export function CanvasCard({
             : photoZone ? "border-slate-200" : "border-slate-200 hover:border-indigo-400"
         )}
         onClick={() => handleCardClick(idx)}
-        role="button"
-        tabIndex={0}
-        aria-label={`Edit canvas ${idx + 1}`}
-        onKeyDown={(e) => { if (activatesCard(e)) { e.preventDefault(); handleCardClick(idx); } }}
+        data-testid="canvas-card"
         draggable={!repositionMode}
         onDragStart={(e) => handleDragStart(e, idx)}
         onDragOver={(e) => handleDragOver(e, idx)}
         onDragLeave={() => setDragOverIdx(null)}
         onDrop={(e) => handleDrop(e, idx)}
       >
+        {/* Keyboard and screen readers only; a click bubbles to the card. */}
+        <button type="button" aria-label={`Edit canvas ${idx + 1}`} className="absolute inset-0 z-30 w-full pointer-events-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-600" />
         <div
           ref={previewRef}
           className={clsx(
