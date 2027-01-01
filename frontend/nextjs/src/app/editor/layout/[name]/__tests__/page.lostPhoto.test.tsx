@@ -83,7 +83,8 @@ type SavedDesign = { surfaces: Array<{ canvases: Array<{ frames: SavedFrame[]; o
 
 let backend: FakeBackend;
 const puts = () => backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').map(c => (c.body as { editor_state: SavedDesign }).editor_state);
-const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ });
+// The card is the box around its own "Edit canvas N" button.
+const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ }).map(b => b.parentElement!);
 const badges = () => screen.queryAllByRole('button', { name: /Photo not on this device/ });
 
 const frame = (fileId: string, fileName: string) => ({

@@ -280,7 +280,7 @@ function DashboardContent() {
                       {layout.displayName}
                     </h3>
                     {layout.dimensions && (
-                      <p className={`${ubuntu.className} text-[11px] sm:text-[10px] text-slate-600/80 sm:text-slate-500/90 font-medium uppercase tracking-widest mt-1 flex items-center gap-1.5 sm:gap-2 flex-wrap`}>
+                      <p className={`${ubuntu.className} text-[11px] sm:text-[10px] text-slate-600 font-medium uppercase tracking-widest mt-1 flex items-center gap-1.5 sm:gap-2 flex-wrap`}>
                         <span>{layout.dimensions}</span>
                         <span>•</span>
                         <span>{layout.frames?.length || 0} Frames</span>

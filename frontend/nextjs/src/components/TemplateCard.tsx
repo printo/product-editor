@@ -88,7 +88,7 @@ export function TemplateCard({ template: t, busy, notes, extraActions, onSetStat
         {t.thumbnailUrl ? (
           <img src={t.thumbnailUrl} alt="" className="max-w-full max-h-full object-contain" />
         ) : (
-          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">No preview yet</span>
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">No preview yet</span>
         )}
         <div className="absolute top-2 left-2 flex items-center gap-1">
           {(t.facing === 'portrait' || t.facing === 'landscape') && (
@@ -136,7 +136,7 @@ export function TemplateCard({ template: t, busy, notes, extraActions, onSetStat
       <div className="p-3 flex flex-col gap-1.5 flex-1">
         <div className="flex items-baseline justify-between gap-2 min-w-0">
           <p className="text-sm font-bold text-slate-900 truncate" title={t.displayName}>{t.displayName}</p>
-          <p className="text-[10px] text-slate-400 font-mono truncate shrink-0 max-w-[55%]" title={t.id}>ID: {t.id}</p>
+          <p className="text-[10px] text-slate-500 font-mono truncate shrink-0 max-w-[55%]" title={t.id}>ID: {t.id}</p>
         </div>
         {notes}
         {t.homeRetired && <p className={FLAG}>Home layout retired: customers no longer see this template anywhere</p>}

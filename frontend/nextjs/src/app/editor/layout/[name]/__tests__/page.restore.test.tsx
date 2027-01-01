@@ -112,7 +112,8 @@ function embedInPage(answer: (request: Record<string, any>) => Record<string, un
   return { posted, ofType, restore };
 }
 
-const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ });
+// The card is the box around its own "Edit canvas N" button.
+const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ }).map(b => b.parentElement!);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type SavedDesign = { restoredFrom?: string; calendarState?: { cells?: Record<string, Array<{ type: string; uploadId?: string; text?: string }>> }; surfaces: Array<{ canvases: Array<{ frames: Array<{ fileId?: string; rotation?: number; scale?: number; originalFile: unknown }> }> }> };
 

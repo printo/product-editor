@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { SetStateAction } from 'react';
 import { CanvasGrid } from '../CanvasGrid';
 import { CanvasCard, SurfaceCard, type CardProps } from '../CanvasCard';
@@ -60,7 +61,7 @@ describe('CanvasGrid — one-month-a-page calendar', () => {
 
   it('heads each card with its month and draws that month’s grid where the print puts it', () => {
     render(<CanvasGrid canvases={[canvas(), canvas()]} surfaceStates={[]} {...cardProps()} calendar={calendarConfig(2)} />);
-    const first = screen.getByRole('button', { name: 'Edit canvas 1' });
+    const first = screen.getByRole('button', { name: 'Edit canvas 1' }).parentElement!;
     expect(within(first.parentElement!).getByRole('heading')).toHaveTextContent('January 2027');
     const zone = within(first).getByRole('button', { name: 'Add dates to January 2027' });
     expect(zone).toHaveStyle({ left: '5%', top: '50%', width: '90%', height: '40%' });
@@ -69,7 +70,7 @@ describe('CanvasGrid — one-month-a-page calendar', () => {
   it('the edit hint covers the photo window only, not the grid or the blank paper', () => {
     const props = cardProps({ layout: { canvas: { width: 1200, height: 1800 }, frames: [{ x: 0.05, y: 0.05, width: 0.9, height: 0.4 }] } });
     render(<CanvasGrid canvases={[canvas(), canvas()]} surfaceStates={[]} {...props} calendar={calendarConfig(2)} />);
-    const first = screen.getByRole('button', { name: 'Edit canvas 1' });
+    const first = screen.getByRole('button', { name: 'Edit canvas 1' }).parentElement!;
     const photo = within(first).getByTestId('calendar-photo-zone');
     expect(photo).toHaveStyle({ left: '5%', top: '5%', width: '90%', height: '40%' });
     expect(photo).toHaveTextContent('Edit photo');
@@ -111,14 +112,17 @@ describe('CanvasCard', () => {
   const setup = (over: Partial<CardProps> = {}, c = canvas(), idx = 2) => {
     const props = cardProps(over);
     render(<CanvasCard canvas={c} idx={idx} cardCount={1} {...props} />);
-    return { props, card: screen.getByRole('button', { name: `Edit canvas ${idx + 1}` }) };
+    const button = screen.getByRole('button', { name: `Edit canvas ${idx + 1}` });
+    return { props, button, card: button.parentElement! };
   };
 
-  it('is labelled by its number and opens the editor by click or Enter', () => {
-    const { props, card } = setup();
+  it('is labelled by its number and opens the editor by click or Enter', async () => {
+    const { props, button, card } = setup();
     expect(screen.getByRole('heading')).toHaveTextContent('Image 3');
     fireEvent.click(card);
-    fireEvent.keyDown(card, { key: 'Enter' });
+    button.focus();
+    await userEvent.setup().keyboard('{Enter}');
+    expect(card).not.toHaveAttribute('role');
     expect(props.handleCardClick).toHaveBeenCalledTimes(2);
     expect(props.handleCardClick).toHaveBeenCalledWith(2);
   });
@@ -235,7 +239,7 @@ describe('SurfaceCard', () => {
     expect(screen.getByText('102×152mm')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(props.openEditor).toHaveBeenCalledWith(0, 'back');
-    const card = screen.getByRole('button', { name: 'Edit Back' });
+    const card = screen.getByRole('button', { name: 'Edit Back' }).parentElement!;
     fireEvent.click(card);
     expect(props.handleCardClick).toHaveBeenCalledWith(0, 'back');
     fireEvent.click(within(card).getByTitle('Rotate 90°'));

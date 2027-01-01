@@ -499,7 +499,7 @@ test.describe('embed editor (customer iframe)', () => {
     await addPhotos(page, [PHOTOS.portrait]);
     await expect(cards(page)).toHaveCount(1);
     // Enter on the card itself opens the canvas editor…
-    await cards(page).first().focus();
+    await page.getByRole('button', { name: 'Edit canvas 1' }).focus();
     await page.keyboard.press('Enter');
     const editor = page.getByRole('dialog', { name: 'Canvas editor' });
     await expect(editor).toBeVisible();

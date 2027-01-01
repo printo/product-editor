@@ -249,9 +249,9 @@ export default function AllTemplatesPage() {
                   displayNameOf={displayNameOf}
                   notes={(
                     <dl className="text-[11px] text-slate-600 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-                      <dt className="font-bold uppercase tracking-tight text-slate-400">Size</dt>
+                      <dt className="font-bold uppercase tracking-tight text-slate-500">Size</dt>
                       <dd>{sizeLabel({ printAreaBox: t.printAreaBox ?? null, bleedMm: t.bleedMm ?? 0 })}</dd>
-                      <dt className="font-bold uppercase tracking-tight text-slate-400">On</dt>
+                      <dt className="font-bold uppercase tracking-tight text-slate-500">On</dt>
                       <dd><OfferedOn names={offeredOn} displayNameOf={displayNameOf} /></dd>
                     </dl>
                   )}

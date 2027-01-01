@@ -113,7 +113,7 @@ beforeEach(() => {
   mockModalMounts.length = 0;
 });
 
-const sideCard = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Edit|Add a photo to) Magnet ${n}$`) });
+const sideCard = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Edit|Add a photo to) Magnet ${n}$`) }).parentElement!;
 const sideColumn = (n: number) => sideCard(n).closest('div.shrink-0') as HTMLElement;
 const photoInput = () => document.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
 
@@ -128,7 +128,8 @@ async function oneSideFilled() {
 it('choosing an empty side keeps every side on screen and asks for its photo', async () => {
   await oneSideFilled();
   // An empty side says what tapping it does, and offers no photo actions.
-  expect(screen.getByRole('button', { name: 'Add a photo to Magnet 2' })).toHaveTextContent(/Add photo/i);
+  expect(sideCard(2)).toHaveTextContent(/Add photo/i);
+  expect(screen.getByRole('button', { name: 'Add a photo to Magnet 2' })).toBeInTheDocument();
   expect(within(sideColumn(2)).getByRole('button', { name: 'Add' })).toBeInTheDocument();
   expect(within(sideColumn(2)).queryByTitle('Remove Photo')).toBeNull();
   expect(within(sideColumn(2)).queryByTitle('Rotate 90°')).toBeNull();
@@ -334,7 +335,7 @@ describe('Add Photos on a set of magnets', () => {
       ],
     };
     await editorReady();
-    await waitFor(() => expect(sideCard(1)).toHaveAccessibleName('Edit Magnet 1'));
+    await waitFor(() => expect(sideCard(1)).toContainElement(screen.getByRole('button', { name: 'Edit Magnet 1' })));
     await addPhotos('new.jpg');
     await waitFor(() => expect(savedPhotos().magnet_2).toEqual(['new.jpg']), { timeout: 8000 });
     expect(savedPhotos().magnet_1).toEqual(['lost.jpg']);

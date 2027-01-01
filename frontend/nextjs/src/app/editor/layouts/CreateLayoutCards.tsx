@@ -24,7 +24,7 @@ export function CreateLayoutCards({ openCreateModal }: { openCreateModal: () => 
         </div>
         <div className="text-center">
           <p className="font-bold text-xs md:text-sm text-slate-800 group-hover:text-indigo-700 transition-colors">Generic Layout</p>
-          <p className="hidden md:block text-[10px] text-slate-400 mt-0.5">Prints, stickers, products</p>
+          <p className="hidden md:block text-[10px] text-slate-500 mt-0.5">Prints, stickers, products</p>
         </div>
         <span className="flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 bg-indigo-50 text-indigo-700 text-[9px] md:text-[10px] font-bold uppercase rounded-full border border-indigo-200 group-hover:bg-indigo-100 transition-colors">
           <Plus className="w-3 h-3" /> Create
@@ -42,9 +42,9 @@ export function CreateLayoutCards({ openCreateModal }: { openCreateModal: () => 
         </div>
         <div className="text-center">
           <p className="font-bold text-xs md:text-sm text-slate-800 group-hover:text-[#F17A26] transition-colors">Calendar Layout</p>
-          <p className="hidden md:block text-[10px] text-slate-400 mt-0.5">Month-grid with holidays</p>
+          <p className="hidden md:block text-[10px] text-slate-500 mt-0.5">Month-grid with holidays</p>
         </div>
-        <span className="flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 bg-[#F17A26]/10 text-[#F17A26] text-[9px] md:text-[10px] font-bold uppercase rounded-full border border-[#F17A26]/30 group-hover:bg-[#F17A26]/20 transition-colors">
+        <span className="flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 bg-[#F17A26]/10 text-orange-800 text-[9px] md:text-[10px] font-bold uppercase rounded-full border border-[#F17A26]/30 group-hover:bg-[#F17A26]/20 transition-colors">
           <Plus className="w-3 h-3" /> Create
         </span>
       </Link>
@@ -60,7 +60,7 @@ export function CreateLayoutCards({ openCreateModal }: { openCreateModal: () => 
         </div>
         <div className="text-center">
           <p className="font-bold text-xs md:text-sm text-slate-800 group-hover:text-sky-700 transition-colors">Book Layout</p>
-          <p className="hidden md:block text-[10px] text-slate-400 mt-0.5">Photobooks, booklets</p>
+          <p className="hidden md:block text-[10px] text-slate-500 mt-0.5">Photobooks, booklets</p>
         </div>
         <span className="flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 bg-sky-50 text-sky-700 text-[9px] md:text-[10px] font-bold uppercase rounded-full border border-sky-200 group-hover:bg-sky-100 transition-colors">
           <Plus className="w-3 h-3" /> Create

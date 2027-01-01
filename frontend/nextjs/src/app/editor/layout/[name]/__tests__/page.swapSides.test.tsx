@@ -110,7 +110,7 @@ const design = (activeSurfaceKey: string, surfaces: unknown[]) => ({
 });
 const text = (id: string, words: string) => ({ id, type: 'text', text: words, x: 50, y: 50, fontSize: 60, fontFamily: 'Inter', color: '#000000' });
 
-const sideCard = (label: string) => screen.getByRole('button', { name: new RegExp(`^(Edit|Add a photo to) ${label}$`) });
+const sideCard = (label: string) => screen.getByRole('button', { name: new RegExp(`^(Edit|Add a photo to) ${label}$`) }).parentElement!;
 const sideColumn = (label: string) => sideCard(label).closest('div.shrink-0') as HTMLElement;
 const badges = () => screen.queryAllByRole('button', { name: /Photo not on this device/ });
 /** The side holds a card (a photo, or a card waiting for one), not the empty "Add a photo" card. */

@@ -105,7 +105,8 @@ async function addPhotos(names: string[]) {
   await user.upload(photoInput(), names.map(makePhoto));
 }
 
-const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ });
+// The card is the box around its own "Edit canvas N" button.
+const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ }).map(b => b.parentElement!);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function openEditorWithPhotos(names: string[]) {

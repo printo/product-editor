@@ -94,7 +94,8 @@ type SavedDesign = {
 
 let backend: FakeBackend;
 const puts = () => backend.callsTo(`canvas-state/${ORDER_ID}/`, 'PUT').map(c => (c.body as { editor_state: SavedDesign }).editor_state);
-const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ });
+// The card is the box around its own "Edit canvas N" button.
+const cards = () => screen.queryAllByRole('button', { name: /^Edit canvas \d+/ }).map(b => b.parentElement!);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function photoInput(): HTMLInputElement {

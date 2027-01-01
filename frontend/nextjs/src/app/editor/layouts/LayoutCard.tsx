@@ -92,14 +92,14 @@ export function LayoutCard({ layoutObj, openCopyModal, openEditModal, openViewMo
                 )
               )}
             </div>
-            <p className="text-[10px] text-slate-400 font-mono mt-0.5 tracking-wider break-all">{(layoutStr || '')}.json</p>
+            <p className="text-[10px] text-slate-500 font-mono mt-0.5 tracking-wider break-all">{(layoutStr || '')}.json</p>
             {layoutObj.tags && layoutObj.tags.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-2">
                 {layoutObj.tags.slice(0, 2).map((t: string) => (
                   <span key={t} className="px-2 py-0.5 bg-slate-100 text-slate-500 text-[9px] rounded-full font-bold uppercase tracking-tight">{t}</span>
                 ))}
                 {layoutObj.tags.length > 2 && (
-                    <span className="text-[9px] text-slate-400 font-bold ml-0.5">+{layoutObj.tags.length - 2}</span>
+                    <span className="text-[9px] text-slate-500 font-bold ml-0.5">+{layoutObj.tags.length - 2}</span>
                 )}
               </div>
             )}
@@ -174,7 +174,7 @@ export function LayoutCard({ layoutObj, openCopyModal, openEditModal, openViewMo
           <div className="space-y-3 pt-2">
             {layoutObj.metadata.filter((m: any) => m.key !== 'tags' || (Array.isArray(m.value) && m.value.length > 0)).map((meta: any) => (
               <div key={meta.key} className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-                <span className="text-slate-400 font-medium">{meta.label}</span>
+                <span className="text-slate-500 font-medium">{meta.label}</span>
                 <span className="text-slate-900 font-bold">
                   {meta.key.includes('At') ? new Date(meta.value).toLocaleString() : meta.value || 'N/A'}
                 </span>
@@ -183,7 +183,7 @@ export function LayoutCard({ layoutObj, openCopyModal, openEditModal, openViewMo
             {/* Fallback for dimensions if not in metadata */}
             {!layoutObj.metadata.some((m: any) => m.key === 'dimensions') && layoutObj.canvas && (
               <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-                <span className="text-slate-400 font-medium">Dimensions</span>
+                <span className="text-slate-500 font-medium">Dimensions</span>
                 <span className="text-slate-900 font-bold">{layoutObj.canvas.widthMm?.toFixed(2)} x {layoutObj.canvas.heightMm?.toFixed(2)}mm</span>
               </div>
             )}
@@ -191,30 +191,30 @@ export function LayoutCard({ layoutObj, openCopyModal, openEditModal, openViewMo
         ) : (
           <div className="space-y-4">
             <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-              <span className="text-slate-400 font-medium">Created By</span>
+              <span className="text-slate-500 font-medium">Created By</span>
               <span className="text-slate-900 font-bold">{layoutObj.createdBy || 'System'}</span>
             </div>
             <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-              <span className="text-slate-400 font-medium">Created At</span>
+              <span className="text-slate-500 font-medium">Created At</span>
               <span className="text-slate-900 font-bold">{layoutObj.createdAt ? new Date(layoutObj.createdAt).toLocaleString() : 'N/A'}</span>
             </div>
             <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-              <span className="text-slate-400 font-medium">Updated By</span>
+              <span className="text-slate-500 font-medium">Updated By</span>
               <span className="text-slate-900 font-bold">{layoutObj.updatedBy || 'System'}</span>
             </div>
             <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-              <span className="text-slate-400 font-medium">Last Updated</span>
+              <span className="text-slate-500 font-medium">Last Updated</span>
               <span className="text-slate-900 font-bold">{layoutObj.updatedAt ? new Date(layoutObj.updatedAt).toLocaleString() : 'N/A'}</span>
             </div>
             {layoutObj.canvas && (
               <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-                <span className="text-slate-400 font-medium">Dimensions</span>
+                <span className="text-slate-500 font-medium">Dimensions</span>
                 <span className="text-slate-900 font-bold">{layoutObj.canvas.widthMm?.toFixed(2)} x {layoutObj.canvas.heightMm?.toFixed(2)}mm</span>
               </div>
             )}
             {layoutObj.productType !== 'calendar' && layoutObj.productType !== 'book' && (
               <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-                <span className="text-slate-400 font-medium">Print</span>
+                <span className="text-slate-500 font-medium">Print</span>
                 <span className="text-slate-900 font-bold">{printSheetLabel(layoutObj.printSheet)}</span>
               </div>
             )}
@@ -223,13 +223,13 @@ export function LayoutCard({ layoutObj, openCopyModal, openEditModal, openViewMo
               const names = [slots.frameMaskUrl && 'Frame picture', slots.artworkMaskUrl && 'Artwork'].filter(Boolean);
               return names.length > 0 ? (
                 <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-                  <span className="text-slate-400 font-medium">Masks</span>
+                  <span className="text-slate-500 font-medium">Masks</span>
                   <span className="text-slate-900 font-bold">{names.join(' + ')}</span>
                 </div>
               ) : null;
             })()}
             <div className="flex justify-between items-center text-sm border-b border-slate-50 pb-2">
-              <span className="text-slate-400 font-medium">Version</span>
+              <span className="text-slate-500 font-medium">Version</span>
               <span className="text-slate-900 font-bold">{layoutObj.version ?? 'N/A'}</span>
             </div>
           </div>

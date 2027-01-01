@@ -494,7 +494,7 @@ export default function TemplateEditorPage() {
               {sample ? 'Remove sample photo' : 'Preview with a sample photo'}
             </button>
           </div>
-          <p className="text-[10px] text-slate-400">The sample photo is for previewing only; it is never saved with the template.</p>
+          <p className="text-[10px] text-slate-500">The sample photo is for previewing only; it is never saved with the template.</p>
           <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-label="Sides">
             {surfaces.map(s => (
               <li key={s.key} className="rounded-lg border border-slate-200 overflow-hidden flex flex-col">
@@ -502,7 +502,7 @@ export default function TemplateEditorPage() {
                   {s.canvases[0]?.dataUrl ? (
                     <img src={s.canvases[0].dataUrl} alt="" className="w-full h-full object-contain" />
                   ) : (
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Not drawn yet</span>
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Not drawn yet</span>
                   )}
                 </div>
                 <div className="p-3 flex items-center justify-between gap-2">
@@ -570,7 +570,7 @@ export default function TemplateEditorPage() {
             </label>
           </div>
           {sameBox.length === 0 && ineligible.length === 0 ? (
-            <p className="text-xs text-slate-400">No other layout has print areas of this size yet.</p>
+            <p className="text-xs text-slate-500">No other layout has print areas of this size yet.</p>
           ) : (
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2" aria-label="Layouts with print areas of the same size">
               {sameBox.map(c => (
@@ -584,7 +584,7 @@ export default function TemplateEditorPage() {
                     />
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-slate-800 truncate">{c.displayName}</span>
-                      <span className="block text-[10px] text-slate-400 font-mono truncate">
+                      <span className="block text-[10px] text-slate-500 font-mono truncate">
                         {c.name}{c.turned ? ` · drawn ${shownFacing === 'portrait' ? 'landscape' : 'portrait'}, shown turned` : ''}
                       </span>
                     </span>
@@ -628,7 +628,7 @@ export default function TemplateEditorPage() {
                 Layouts page and they will appear above.
               </p>
               <ul className="list-disc pl-4">
-                {nearMisses.map(c => <li key={c.name}>{c.displayName} <span className="text-slate-400">({sizeLabel(c)})</span></li>)}
+                {nearMisses.map(c => <li key={c.name}>{c.displayName} <span className="text-slate-500">({sizeLabel(c)})</span></li>)}
               </ul>
             </div>
           )}
@@ -644,14 +644,14 @@ export default function TemplateEditorPage() {
                       {s.dataUrl ? (
                         <img src={s.dataUrl} alt="" className="w-full h-full object-contain" />
                       ) : (
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{previewLoading ? 'Drawing…' : 'Not drawn'}</span>
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{previewLoading ? 'Drawing…' : 'Not drawn'}</span>
                       )}
                     </div>
                     <div className="p-3 text-xs font-bold text-slate-800 truncate">{s.label || s.key}</div>
                   </li>
                 ))}
               </ul>
-              <p className="text-[10px] text-slate-400">Edits happen on this layout&rsquo;s sides above; the preview follows them.</p>
+              <p className="text-[10px] text-slate-500">Edits happen on this layout&rsquo;s sides above; the preview follows them.</p>
             </div>
           )}
         </section>
