@@ -7,6 +7,7 @@ import tempfile
 import logging
 from typing import List, Optional
 
+from celery.exceptions import SoftTimeLimitExceeded
 from PIL import Image, ImageOps, ImageDraw, ImageChops, ImageFilter
 
 from services.arc_text import ArcTextError
@@ -1131,6 +1132,9 @@ class LayoutEngine:
             return [out_path]
 
         outputs = []
+        # What a card was drawn from -> its print file. An order of 500 copies
+        # is drawn once; drawing each again ran past the worker's time limit.
+        drawn: dict = {}
         frames_per_canvas = len(surface_def.get("frames", []))
         for batch_n, (batch, n) in enumerate(self._iter_batches(surface_def, image_paths)):
             # Slice the per-frame transform list to match this canvas's frames.
@@ -1158,6 +1162,28 @@ class LayoutEngine:
             if backgrounds_per_canvas and batch_n < len(backgrounds_per_canvas):
                 batch_bg = backgrounds_per_canvas[batch_n] or None
 
+            # Stem resolution:
+            #   - display_label set + first batch  →  "{label}"
+            #   - display_label set + batch n > 1  →  "{label}_{n}"
+            #     (calendar normally has one batch per surface; the suffix
+            #      guards against an unexpected multi-batch case.)
+            #   - no display_label                 →  "{layout_name}{suffix}_{n}"
+            if use_label:
+                stem = sanitized_label if n == 1 else f"{sanitized_label}_{n}"
+            else:
+                stem = f"{layout_name}{suffix}_{n}"
+            ext = "pdf" if export_format in ("pdf", "vector") else "png"
+            out_path = os.path.join(self.exports_dir, f"{stem}.{ext}")
+
+            card = json.dumps(
+                [batch, batch_transforms, [{**o, "id": None} for o in merged_overlays or []], batch_bg],
+                sort_keys=True, default=str,
+            )
+            if card in drawn:
+                self._link_output(drawn[card], out_path)
+                outputs.append(out_path)
+                continue
+
             drawn_overlays = merged_overlays
             if export_format == "vector" and merged_overlays and shaping_available():
                 drawn_overlays = [{**o, "_shaped": True} for o in merged_overlays]
@@ -1170,25 +1196,12 @@ class LayoutEngine:
                 transparent=transparent,
             )
 
-            # Stem resolution:
-            #   - display_label set + first batch  →  "{label}"
-            #   - display_label set + batch n > 1  →  "{label}_{n}"
-            #     (calendar normally has one batch per surface; the suffix
-            #      guards against an unexpected multi-batch case.)
-            #   - no display_label                 →  "{layout_name}{suffix}_{n}"
-            if use_label:
-                stem = sanitized_label if n == 1 else f"{sanitized_label}_{n}"
-            else:
-                stem = f"{layout_name}{suffix}_{n}"
-            ext = "pdf" if export_format == "pdf" else "png"
-            out_path = os.path.join(self.exports_dir, f"{stem}.{ext}")
             # The mock is the customer preview — the full canvas with the
             # frame picture on top — taken before the print is cropped.
             mock = self._mock_image(canvas, frame_mask_img, print_box)
             if panels:
                 outputs.extend(self._write_panels(canvas, surface_def, panels, stem, ext, mock, dpi))
             elif export_format == "vector":
-                out_path = os.path.join(self.exports_dir, f"{stem}.pdf")
                 self._write_vector(surface_def["canvas"], merged_overlays, uploaded_files, print_box, out_path, mock)
                 outputs.append(out_path)
             else:
@@ -1197,6 +1210,8 @@ class LayoutEngine:
                     canvas = add_production_marks(canvas, surface_def, print_box, self.order_id)
                 self._write_output_atomic(canvas, out_path, mock_image=mock, dpi=dpi)
                 outputs.append(out_path)
+            if not panels:  # a split card writes several files
+                drawn[card] = out_path
             mock.close()
 
             canvas.close()
@@ -1209,6 +1224,20 @@ class LayoutEngine:
             frame_mask_img.close()
 
         return outputs
+
+    @staticmethod
+    def _link_output(source: str, out_path: str) -> None:
+        """An identical card's files under its own name: hard links, so they
+        take no disk and each name is still deleted on its own."""
+        pairs = [(source, out_path)]
+        pairs.append(tuple(f"{os.path.splitext(p)[0]}_preview.jpg" for p in pairs[0]))
+        for src, dst in pairs:
+            if not os.path.exists(src):
+                continue  # a PNG preview that could not be made
+            # A redelivered job writes into the same folder again.
+            if os.path.exists(dst):
+                os.remove(dst)
+            os.link(src, dst)
 
     def _write_panels(self, canvas, surface_def, panels, stem, ext, mock, dpi) -> list:
         """
@@ -1350,7 +1379,7 @@ class LayoutEngine:
                             backgrounds_per_canvas=(b["backgrounds"] or None) if b else None,
                         )
                     )
-                except (MemoryError, SystemExit, KeyboardInterrupt):
+                except (MemoryError, SystemExit, KeyboardInterrupt, SoftTimeLimitExceeded):
                     self._cleanup_partial_outputs(all_outputs)
                     raise
                 except Exception as exc:
@@ -1507,7 +1536,7 @@ class LayoutEngine:
                             backgrounds_per_canvas=surface_backgrounds,
                         )
                     )
-                except (MemoryError, SystemExit, KeyboardInterrupt):
+                except (MemoryError, SystemExit, KeyboardInterrupt, SoftTimeLimitExceeded):
                     # Don't swallow these — propagate immediately. Cleanup
                     # is still useful so we attempt it before re-raising.
                     self._cleanup_partial_outputs(all_outputs)
@@ -1634,7 +1663,7 @@ class LayoutEngine:
                             backgrounds_per_canvas=surf_bgs,
                         )
                     )
-                except (MemoryError, SystemExit, KeyboardInterrupt):
+                except (MemoryError, SystemExit, KeyboardInterrupt, SoftTimeLimitExceeded):
                     self._cleanup_partial_outputs(all_outputs)
                     raise
                 except Exception as exc:
