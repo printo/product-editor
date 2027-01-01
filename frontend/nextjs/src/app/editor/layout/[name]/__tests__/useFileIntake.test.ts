@@ -12,6 +12,7 @@ import type { CanvasItem, FitMode, FrameState, SurfaceState } from '../types';
 // JPEG; "cut" in a name is an incomplete download.
 jest.mock('@/lib/heic-convert', () => ({
   isHeicFile: (f: File) => /\.heic$/i.test(f.name),
+  isHeicPhoto: async (f: File) => /\.heic$/i.test(f.name),
   convertHeicFileIfNeeded: jest.fn(async (f: File) => f),
   convertAndPartitionFiles: jest.fn(async (files: File[]) => ({
     accepted: files.filter(f => !/\.svg$/i.test(f.name)),

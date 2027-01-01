@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } fr
 import type React from 'react';
 import { getCanvasSpec, getFrames, type NormalizedLayout } from '@/lib/layout-utils';
 import { getImageMetadata } from '@/lib/image-utils';
-import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
+import { convertAndPartitionFiles, isHeicPhoto } from '@/lib/heic-convert';
 import { checkOrderQty } from '@/lib/submit-guards';
 import { filesMatchCards, isWaitingFrame, photosOnCards, withCardsSwapped, withoutCards, strayRepeats } from './card-photos';
 import { markFilesOnCards } from './files-on-cards';
@@ -482,7 +482,7 @@ export function useCardActions({
       // image/svg+xml is an image MIME the renderer can't accept. HEIC/HEIF
       // are converted to JPEG first — drag-and-drop ignores <input accept>,
       // so an iPhone HEIC can arrive here directly (see heic-convert.ts).
-      const heicPresent = droppedFiles.some(isHeicFile);
+      const heicPresent = (await Promise.all(droppedFiles.map(isHeicPhoto))).some(Boolean);
       if (heicPresent) setHeicConverting(true);
       const { accepted: okFiles, warning } = await convertAndPartitionFiles(droppedFiles, serverHeicConvert);
       if (heicPresent) setHeicConverting(false);

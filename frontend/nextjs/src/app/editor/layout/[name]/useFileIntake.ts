@@ -4,7 +4,7 @@ import { hasGap, reportPhotoListGap, withoutGaps } from './photo-list-gaps';
 import { sideCount } from '@/lib/calendar-covers';
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
 import type React from 'react';
-import { convertAndPartitionFiles, convertHeicFileIfNeeded, isHeicFile } from '@/lib/heic-convert';
+import { convertAndPartitionFiles, convertHeicFileIfNeeded, isHeicPhoto } from '@/lib/heic-convert';
 import { detectJpegColorSpace, isImageComplete } from '@/lib/image-utils';
 import { checkOrderQty, duplicateFingerprint } from '@/lib/submit-guards';
 import { isAllowedImageFile, unsupportedFilesMessage } from '@/lib/upload-utils';
@@ -154,7 +154,7 @@ export function useFileIntake({
     // pdf-import.ts) — before HEIC conversion, so its downstream checks
     // never need to know a file originated from a PDF.
     const rawFiles = await expandPdfPages(Array.from(e.target.files), { maxSelectable: null });
-    const heicPresent = rawFiles.some(isHeicFile);
+    const heicPresent = (await Promise.all(rawFiles.map(isHeicPhoto))).some(Boolean);
     if (heicPresent) setHeicConverting(true);
     const { accepted: newlyPicked, warning } = await convertAndPartitionFiles(rawFiles, serverHeicConvert);
     if (heicPresent) setHeicConverting(false);
@@ -585,7 +585,7 @@ export function useFileIntake({
     const [expandedFile] = await expandPdfPages([file], { maxSelectable: 1 });
     if (!expandedFile) return; // PDF picker was cancelled
     file = expandedFile;
-    const wasHeic = isHeicFile(file);
+    const wasHeic = await isHeicPhoto(file);
     if (wasHeic) setHeicConverting(true);
     try {
       file = await convertHeicFileIfNeeded(file, serverHeicConvert);

@@ -150,7 +150,7 @@ describe('uploadCalendarCellImage', () => {
     });
 
     // Both should have started before we release either.
-    await Promise.resolve(); // microtask flush
+    await new Promise(r => setTimeout(r, 0)); // the file is read before the upload starts
     expect(uploadStarted).toHaveBeenCalled();
     expect(saveStarted).toHaveBeenCalled();
     releaseUpload();

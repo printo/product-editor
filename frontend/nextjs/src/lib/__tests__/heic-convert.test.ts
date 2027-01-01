@@ -138,3 +138,28 @@ describe('a dropped server conversion', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a HEIC photo named .jpeg', () => {
+  const named = (head: string) =>
+    new File([`\0\0\0 ${head}`, new Uint8Array(64)], 'IMG_1182_Original.jpeg', { type: 'image/jpeg' });
+
+  it('is converted by what is inside it', async () => {
+    global.createImageBitmap = jest.fn(() => Promise.reject(new Error('no codec'))) as never;
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const server: ServerHeicConverter = jest.fn(async () => new File(['jpg'], 'IMG_1182_Original.jpg'));
+    const out = await convertHeicFileIfNeeded(named('ftypheic'), server);
+    expect(server).toHaveBeenCalled();
+    expect(out.name).toBe('IMG_1182_Original.jpg');
+  });
+
+  it('passes a photo that cannot be read on unchanged', async () => {
+    const file = named('ftypheic');
+    file.slice = () => { throw new Error('unreadable'); };
+    await expect(convertHeicFileIfNeeded(file)).resolves.toBe(file);
+  });
+
+  it('leaves a real JPEG alone', async () => {
+    const file = named('JFIF');
+    await expect(convertHeicFileIfNeeded(file)).resolves.toBe(file);
+  });
+});
