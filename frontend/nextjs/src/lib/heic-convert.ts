@@ -25,6 +25,18 @@ export function isHeicFile(file: File): boolean {
   );
 }
 
+/** iPhone "Original" exports can be HEIC inside a file named .jpeg, so the
+ * first bytes are read too: `....ftyp<brand>`. */
+export async function isHeicPhoto(file: File): Promise<boolean> {
+  if (isHeicFile(file)) return true;
+  try {
+    const head = new Uint8Array(await file.slice(4, 12).arrayBuffer());
+    return /^ftyp(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(String.fromCharCode(...head));
+  } catch {
+    return false; // unreadable: left to the checks that follow, as before
+  }
+}
+
 export class HeicConversionError extends Error {
   /** Which half of the conversion failed — see reportHeicFailure. */
   readonly stage: HeicFailureStage;
@@ -196,7 +208,7 @@ async function fetchJpeg(
 }
 
 function jpegName(name: string): string {
-  return name.replace(/\.(heic|heif)$/i, '') + '.jpg';
+  return name.replace(/\.(heic|heif|jpe?g|png)$/i, '') + '.jpg';
 }
 
 async function decodeHeicViaBrowser(file: File): Promise<Blob> {
@@ -235,7 +247,7 @@ export async function convertHeicFileIfNeeded(
   file: File,
   serverConvert?: ServerHeicConverter,
 ): Promise<File> {
-  if (!isHeicFile(file)) return file;
+  if (!(await isHeicPhoto(file))) return file;
 
   let result: Blob | Blob[] | null = null;
   // Kept for the report if every decoder fails: the FIRST failure describes

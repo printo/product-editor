@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useCardActions } from '../useCardActions';
 import { filesAreOnCards } from '../files-on-cards';
 import { calculateSmartCropOffsets } from '../fabric-renderer';
-import { convertAndPartitionFiles, isHeicFile } from '@/lib/heic-convert';
+import { convertAndPartitionFiles, isHeicPhoto } from '@/lib/heic-convert';
 import type { LayoutTemplate } from '../layout-template';
 import type { CanvasItem, FrameState, SurfaceState } from '../types';
 
 jest.mock('../fabric-renderer', () => ({ calculateSmartCropOffsets: jest.fn(async () => ({ x: 7, y: -3 })) }));
 jest.mock('@/lib/image-utils', () => ({ getImageMetadata: jest.fn(async () => ({ element: {}, width: 3000, height: 4000 })) }));
 jest.mock('@/lib/heic-convert', () => ({
-  isHeicFile: jest.fn((f: File) => /\.heic$/i.test(f.name)),
+  isHeicPhoto: jest.fn(async (f: File) => /\.heic$/i.test(f.name)),
   convertAndPartitionFiles: jest.fn(async (files: File[]) => ({
     accepted: files.filter(f => !/\.svg$/i.test(f.name)),
     warning: files.some(f => /\.svg$/i.test(f.name)) ? 'skipped logo.svg' : null,
@@ -303,7 +303,7 @@ describe('useCardActions — swap and drag', () => {
     act(() => { dropped = result.current.handleDrop(dragEvent({}, [heic]), 0); });
     await waitFor(() => expect(result.current.heicConverting).toBe(true));
     await act(async () => { finish(); await dropped; });
-    expect(jest.mocked(isHeicFile).mock.calls[0][0]).toBe(heic);
+    expect(jest.mocked(isHeicPhoto).mock.calls[0][0]).toBe(heic);
     expect(result.current.heicConverting).toBe(false);
     expect(names(result.current.files)[0]).toBe('IMG_1.HEIC');
   });

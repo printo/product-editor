@@ -52,6 +52,7 @@ jest.mock('@/lib/heic-convert', () => ({
   convertHeicFileIfNeeded: jest.fn(async (f: File) => f),
   convertAndPartitionFiles: jest.fn(async (files: File[]) => ({ accepted: files, warning: null })),
   isHeicFile: () => false,
+  isHeicPhoto: async () => false,
   createServerHeicConverter: () => async (f: File) => f,
 }));
 jest.mock('@/lib/pdf-import', () => ({ pdfDerivedFiles: new WeakSet<File>() }));

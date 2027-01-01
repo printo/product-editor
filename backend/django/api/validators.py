@@ -105,7 +105,8 @@ def validate_image_file(file_obj, max_size_mb=MAX_FILE_SIZE_MB):
         # message is not double-wrapped as "Invalid image file: [...]".
         raise
     except Exception as e:
-        logger.error(f"Image validation error: {e}")
+        # A file we cannot read is the customer's, answered with a 400: no alert.
+        logger.warning(f"Image validation error: {e}")
         raise ValidationError(f"Invalid image file: {str(e)}")
 
 
