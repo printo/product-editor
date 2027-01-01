@@ -30,14 +30,14 @@ export function BookPageCount({ isBookProduct, bookPageBounds, bookPageCount, ha
           via the generic multi-surface grid below the moment the count
           is set, same as any other multi-surface product. */}
       {isBookProduct && bookPageBounds && (
-        <div className="flex items-center justify-between gap-4 bg-white rounded-xl border-2 border-slate-100 px-4 py-3 mx-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-xl border-2 border-slate-100 px-4 py-3 mx-4">
           <div>
             <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">Pages</p>
             <p className="text-[10px] text-slate-500 font-medium">
               {bookPageBounds[0]}–{bookPageBounds[1]} pages, in steps of {bookPageBounds[2]}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => handleBookPageCountChange(bookPageCount - bookPageBounds[2])}

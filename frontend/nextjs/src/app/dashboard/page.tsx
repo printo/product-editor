@@ -238,7 +238,7 @@ function DashboardContent() {
 
   return (
     <div className="min-h-screen bg-transparent flex flex-col">
-      <main className="w-full px-8 pt-3 pb-8 flex-1">
+      <main className="w-full px-4 sm:px-8 pt-3 pb-8 flex-1">
         <div className="max-w-[1440px] mx-auto">
 
           {error && (
@@ -261,7 +261,7 @@ function DashboardContent() {
                 : 'No layouts match your search.'}
             </div>
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-6">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-6">
               {filtered.map((layout) => {
                 const templateCount = templateCountFor(layout.templateCount, layout.templateCounts, orientationChoice[layout.id] ?? null, layout.orientationInfo);
                 return (
@@ -276,7 +276,7 @@ function DashboardContent() {
                   <a href={layoutEditorHref(layout.id, orientationChoice[layout.id] ?? null, layout.orientationInfo)} className="block">
                   <LayoutPreview layout={layout} />
                   <div className="p-3 sm:p-5 pb-0 sm:pb-0">
-                    <h3 className={`${ubuntu.className} text-base font-bold text-slate-900/90 uppercase tracking-tight truncate group-hover:text-indigo-600 group-active:text-indigo-600 transition-colors`}>
+                    <h3 className={`${ubuntu.className} text-base font-bold text-slate-900/90 uppercase tracking-tight line-clamp-2 break-words group-hover:text-indigo-600 group-active:text-indigo-600 transition-colors`}>
                       {layout.displayName}
                     </h3>
                     {layout.dimensions && (

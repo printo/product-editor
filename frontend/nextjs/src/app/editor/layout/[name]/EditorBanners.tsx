@@ -22,23 +22,18 @@ type Props = {
   unsupportedWarning: string | null;
   setUnsupportedWarning: Dispatch<SetStateAction<string | null>>;
   qtyUnder: { uploaded: number; needed: number } | null;
-  setQtyUnder: Dispatch<SetStateAction<{ uploaded: number; needed: number } | null>>;
-  headerHeight: number;
-  toolbarHeight: number;
-  setShowAutoFillPicker: Dispatch<SetStateAction<boolean>>;
-  setPickerSelected: Dispatch<SetStateAction<Set<number>>>;
-  uploadInputRef: RefObject<HTMLInputElement | null>;
 };
 
 const STORAGE_BLOCKED_TEXT = "Your browser is blocking local storage — your photos stay safe in this tab, but refreshing will remove them. Finish and submit in one session.";
 const STORAGE_FULL_TEXT = "This device's storage is full, so your photos can't be backed up for recovery. Don't refresh or close this tab before submitting.";
 
 /** The floating notices at the top of the editor: tap-to-swap, storage,
- *  upload, colour and unsupported-file warnings, and the under-quantity banner. */
+ *  upload, colour and unsupported-file warnings. Also reads out the under-quantity
+ *  banner (`QtyUnderBanner`, in the page above the cards). */
 export function EditorBanners({
   swapSource, setSwapSource, persistDegraded, setPersistDegraded, storageBlocked, setStorageBlocked,
   uploadWarning, sidesNotice = null, onDismissSidesNotice, setUploadWarning, colorWarning, setColorWarning, unsupportedWarning, setUnsupportedWarning,
-  qtyUnder, setQtyUnder, headerHeight, toolbarHeight, setShowAutoFillPicker, setPickerSelected, uploadInputRef,
+  qtyUnder,
 }: Props) {
   // Read out by the page's announcer (lib/announcer.tsx): a banner that mounts
   // with its words already in it is often not spoken, so none of them carries
@@ -129,65 +124,70 @@ export function EditorBanners({
           </button>
         </div>
       )}
-      {/* ── Under-upload banner ─────────────────────────────────────────────── */}
-      {/* Offset by the MEASURED header height rather than a hardcoded `top-24`:
-          the mobile header is two rows (72 + 56 px), so the old 96 px offset
-          parked this card on top of it. Full-bleed with gutters on phones,
-          centred card from `sm` up. */}
-      {qtyUnder && (
-        <div
-          data-testid="qty-under-banner"
-          style={{ top: headerHeight + toolbarHeight + 12 }}
-          className="fixed left-3 right-3 sm:left-1/2 sm:right-auto sm:w-full sm:max-w-lg sm:-translate-x-1/2 z-[200002] bg-white/95 backdrop-blur-2xl border border-indigo-200/60 rounded-xl shadow-2xl shadow-indigo-900/10 p-4 sm:p-5"
-        >
-          <div className="flex items-start gap-3 sm:gap-4">
-            <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-              <ImagePlus className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-[13px] sm:text-sm font-black text-slate-900 uppercase tracking-tight leading-tight">
-                {qtyUnder.uploaded} of {qtyUnder.needed} images uploaded
-              </p>
-              <p className="text-[12px] text-slate-500 mt-1.5 leading-relaxed">
-                Upload {qtyUnder.needed - qtyUnder.uploaded} more photo{qtyUnder.needed - qtyUnder.uploaded !== 1 ? 's' : ''}, or repeat from the images already uploaded.
-              </p>
-            </div>
-            <button
-              onClick={() => setQtyUnder(null)}
-              aria-label="Dismiss"
-              className="w-11 h-11 -mt-1 -mr-1 flex items-center justify-center border border-slate-200 hover:bg-slate-100 rounded-lg transition-all shrink-0"
-            >
-              <X className="w-5 h-5 text-slate-700" />
-            </button>
-          </div>
-
-          {/* The count IS the message, so show it as a bar too. */}
-          <div className="mt-4 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-indigo-600 transition-all duration-500"
-              style={{ width: `${Math.min(100, Math.round((qtyUnder.uploaded / qtyUnder.needed) * 100))}%` }}
-            />
-          </div>
-
-          {/* Stacked on phones — side by side, these two labels wrap to three
-              lines each inside a 375 px viewport. */}
-          <div className="mt-4 flex flex-col sm:flex-row items-stretch gap-2">
-            <button
-              onClick={() => { setShowAutoFillPicker(true); setPickerSelected(new Set()); }}
-              className="flex-1 min-h-[44px] px-4 py-3 text-[11px] font-black uppercase tracking-widest bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-all motion-safe:active:scale-95"
-            >
-              Choose which to repeat
-            </button>
-            <button
-              onClick={() => uploadInputRef.current?.click()}
-              className="flex-1 min-h-[44px] px-4 py-3 text-[11px] font-black uppercase tracking-widest bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all motion-safe:active:scale-95"
-            >
-              Upload More
-            </button>
-          </div>
-        </div>
-      )}
     </>
+  );
+}
+
+/** "2 of 3 images uploaded". In the page flow, so it never covers a card. */
+export function QtyUnderBanner({ qtyUnder, setQtyUnder, setShowAutoFillPicker, setPickerSelected, uploadInputRef }: {
+  qtyUnder: Props['qtyUnder'];
+  setQtyUnder: Dispatch<SetStateAction<Props['qtyUnder']>>;
+  setShowAutoFillPicker: Dispatch<SetStateAction<boolean>>;
+  setPickerSelected: Dispatch<SetStateAction<Set<number>>>;
+  uploadInputRef: RefObject<HTMLInputElement | null>;
+}) {
+  if (!qtyUnder) return null;
+  return (
+    <div
+      data-testid="qty-under-banner"
+      className="w-full sm:max-w-lg mx-auto bg-white border border-indigo-200/60 rounded-xl shadow-sm p-4 sm:p-5"
+    >
+      <div className="flex items-start gap-3 sm:gap-4">
+        <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <ImagePlus className="w-5 h-5" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-[13px] sm:text-sm font-black text-slate-900 uppercase tracking-tight leading-tight">
+            {qtyUnder.uploaded} of {qtyUnder.needed} images uploaded
+          </p>
+          <p className="text-[12px] text-slate-500 mt-1.5 leading-relaxed">
+            Upload {qtyUnder.needed - qtyUnder.uploaded} more photo{qtyUnder.needed - qtyUnder.uploaded !== 1 ? 's' : ''}, or repeat from the images already uploaded.
+          </p>
+        </div>
+        <button
+          onClick={() => setQtyUnder(null)}
+          aria-label="Dismiss"
+          className="w-11 h-11 -mt-1 -mr-1 flex items-center justify-center border border-slate-200 hover:bg-slate-100 rounded-lg transition-all shrink-0"
+        >
+          <X className="w-5 h-5 text-slate-700" />
+        </button>
+      </div>
+
+      {/* The count IS the message, so show it as a bar too. */}
+      <div className="mt-4 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+        <div
+          className="h-full rounded-full bg-indigo-600 transition-all duration-500"
+          style={{ width: `${Math.min(100, Math.round((qtyUnder.uploaded / qtyUnder.needed) * 100))}%` }}
+        />
+      </div>
+
+      {/* Stacked on phones — side by side, these two labels wrap to three
+          lines each inside a 375 px viewport. */}
+      <div className="mt-4 flex flex-col sm:flex-row items-stretch gap-2">
+        <button
+          onClick={() => { setShowAutoFillPicker(true); setPickerSelected(new Set()); }}
+          className="flex-1 min-h-[44px] px-4 py-3 text-[11px] font-black uppercase tracking-widest bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-all motion-safe:active:scale-95"
+        >
+          Choose which to repeat
+        </button>
+        <button
+          onClick={() => uploadInputRef.current?.click()}
+          className="flex-1 min-h-[44px] px-4 py-3 text-[11px] font-black uppercase tracking-widest bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all motion-safe:active:scale-95"
+        >
+          Upload More
+        </button>
+      </div>
+    </div>
   );
 }
 

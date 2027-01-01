@@ -33,7 +33,7 @@ import { ImpositionModal } from './ImpositionModal';
 import { useImposition } from './useImposition';
 import { useStickyToolbar } from './useStickyToolbar';
 import { EditorToolbar, useDashboardHeader } from './EditorToolbar';
-import { EditorBanners, ErrorBanner } from './EditorBanners';
+import { EditorBanners, ErrorBanner, QtyUnderBanner } from './EditorBanners';
 import { everySideFull } from './surface-allocation';
 import { ProcessingOverlay } from './ProcessingOverlay';
 import { BookPageCount, BookSpreadPreview } from './BookSpreadPreview';
@@ -701,7 +701,9 @@ export default function LayoutEditorPage() {
       <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Loading template…</p>
     </div>
   );
-  if (!layout) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="text-center"><p className="text-slate-600 font-medium">{error ?? 'Layout not found.'}</p></div></div>;
+  if (!layout) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="text-center"><p className="text-slate-600 font-medium">{error ?? 'Layout not found.'}</p>{embedToken && <button type="button" onClick={() => window.parent.postMessage({ type: 'pe:back', orderID: orderId }, parentOrigin)} className="mt-4 min-h-[44px] px-6 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Back</button>}</div></div>;
+
+  const shownQtyUnder = showEmbedDisclaimer || showDownloadModal || showImpositionModal || showTemplatePicker ? null : qtyUnder;
 
   return (
     <div className="min-h-screen bg-slate-50/50 flex flex-col">
@@ -714,8 +716,7 @@ export default function LayoutEditorPage() {
         sidesNotice={sidesNotice} onDismissSidesNotice={dismissSidesNotice}
         colorWarning={colorWarning} setColorWarning={setColorWarning}
         unsupportedWarning={unsupportedWarning} setUnsupportedWarning={setUnsupportedWarning}
-        qtyUnder={showEmbedDisclaimer || showDownloadModal || showImpositionModal || showTemplatePicker ? null : qtyUnder} setQtyUnder={setQtyUnder} headerHeight={headerHeight} toolbarHeight={toolbarHeight}
-        setShowAutoFillPicker={setShowAutoFillPicker} setPickerSelected={setPickerSelected} uploadInputRef={uploadInputRef}
+        qtyUnder={shownQtyUnder}
       />
 
       {/* ── Auto-fill picker modal ──────────────────────────────────────────── */}
@@ -846,7 +847,8 @@ export default function LayoutEditorPage() {
           horizontal bleed (the toolbar's own -mx-4/-mx-8) without pairing
           the Y axis into 'auto'. */}
       <main className="w-full px-4 md:px-8 pt-0 pb-6 md:pb-8 flex-1 overflow-x-clip">
-        <div className="max-w-[1440px] mx-auto space-y-6 md:space-y-8">
+        {/* [&>.fixed]:!mt-0: space-y would push the dialogs' fixed backdrops down, leaving the top of the page live. */}
+        <div className="max-w-[1440px] mx-auto space-y-6 md:space-y-8 [&>.fixed]:!mt-0">
           <EditorToolbar
             setToolbarSentinel={setToolbarSentinel} isToolbarStuck={isToolbarStuck} toolbarHeight={toolbarHeight}
             setToolbarEl={setToolbarEl} headerHeight={headerHeight}
@@ -886,6 +888,8 @@ export default function LayoutEditorPage() {
           />}
 
           <RestoreNotice notice={restoreNotice} progress={restoreProgress} onDismiss={dismissRestoreNotice} />
+
+          <QtyUnderBanner qtyUnder={shownQtyUnder} setQtyUnder={setQtyUnder} setShowAutoFillPicker={setShowAutoFillPicker} setPickerSelected={setPickerSelected} uploadInputRef={uploadInputRef} />
 
           {canPickColour && <DesignColour disabled={matching || isDownloading} onPick={pickColour} />}
 

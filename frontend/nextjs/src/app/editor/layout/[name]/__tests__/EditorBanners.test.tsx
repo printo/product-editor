@@ -1,8 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { EditorBanners, ErrorBanner } from '../EditorBanners';
+import { EditorBanners, ErrorBanner, QtyUnderBanner } from '../EditorBanners';
 
 type Props = ComponentProps<typeof EditorBanners>;
+
+function setupQty(qtyUnder: { uploaded: number; needed: number }) {
+  const input = document.createElement('input');
+  const props = {
+    qtyUnder, setQtyUnder: jest.fn(), setShowAutoFillPicker: jest.fn(), setPickerSelected: jest.fn(),
+    uploadInputRef: { current: input },
+  };
+  const click = jest.spyOn(input, 'click').mockImplementation(() => {});
+  return { ...render(<QtyUnderBanner {...props} />), props, click };
+}
 
 function setup(overrides: Partial<Props> = {}) {
   const input = document.createElement('input');
@@ -10,8 +20,7 @@ function setup(overrides: Partial<Props> = {}) {
     swapSource: null, setSwapSource: jest.fn(), persistDegraded: false, setPersistDegraded: jest.fn(),
     storageBlocked: false, setStorageBlocked: jest.fn(), uploadWarning: null, setUploadWarning: jest.fn(),
     colorWarning: null, setColorWarning: jest.fn(), unsupportedWarning: null, setUnsupportedWarning: jest.fn(),
-    qtyUnder: null, setQtyUnder: jest.fn(), headerHeight: 80, toolbarHeight: 64,
-    setShowAutoFillPicker: jest.fn(), setPickerSelected: jest.fn(), uploadInputRef: { current: input },
+    qtyUnder: null,
     ...overrides,
   };
   const click = jest.spyOn(input, 'click').mockImplementation(() => {});
@@ -61,12 +70,12 @@ describe('EditorBanners', () => {
   });
 
   it('under the ordered quantity: counts, a progress bar, and the two ways to fill the gap', () => {
-    const { props, click } = setup({ qtyUnder: { uploaded: 3, needed: 12 } });
+    const { props, click } = setupQty({ uploaded: 3, needed: 12 });
     const banner = screen.getByTestId('qty-under-banner');
     expect(banner).toHaveTextContent('3 of 12 images uploaded');
     expect(banner).toHaveTextContent('Upload 9 more photos, or repeat from the images already uploaded.');
-    // Below both bars: the top bar and the toolbar, plus a gap.
-    expect(banner.style.top).toBe('156px');
+    // In the page flow: floating, it covered the cards it asks about.
+    expect(banner.className).not.toMatch(/\bfixed\b/);
     expect((banner.querySelector('.bg-indigo-600.h-full') as HTMLElement).style.width).toBe('25%');
     fireEvent.click(screen.getByRole('button', { name: 'Choose which to repeat' }));
     expect(props.setShowAutoFillPicker).toHaveBeenCalledWith(true);
@@ -78,7 +87,7 @@ describe('EditorBanners', () => {
   });
 
   it('says "photo" for one missing', () => {
-    setup({ qtyUnder: { uploaded: 11, needed: 12 } });
+    setupQty({ uploaded: 11, needed: 12 });
     expect(screen.getByTestId('qty-under-banner')).toHaveTextContent('Upload 1 more photo, or');
   });
 });
