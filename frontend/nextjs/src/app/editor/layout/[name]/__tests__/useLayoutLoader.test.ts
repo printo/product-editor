@@ -143,6 +143,14 @@ describe('useLayoutLoader', () => {
     expect(p.setLayout).not.toHaveBeenCalled();
   });
 
+  it('an expired embed link says what to do', async () => {
+    serve({}, 401);
+    const p = props({ embedToken: 'tok' });
+    renderHook(() => useLayoutLoader(p));
+    await loaded(p);
+    expect(p.setError).toHaveBeenCalledWith(expect.stringContaining('open the editor again'));
+  });
+
   it('a network failure says so too, and still stops loading', async () => {
     global.fetch = jest.fn(async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     const p = props();

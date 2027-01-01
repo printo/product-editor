@@ -38,8 +38,9 @@ export function OrientationToggle({ value, onChange, locked = null, disabled = {
             title={reason ?? undefined}
             onClick={() => onChange(choice)}
             className={clsx(
-              'flex-1 rounded-full font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed',
-              size === 'sm' ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-[11px]',
+              'rounded-full font-black uppercase transition-colors disabled:cursor-not-allowed',
+              // sm sits on a narrow dashboard card: each side takes its own label's width so LANDSCAPE fits.
+              size === 'sm' ? 'flex-auto px-0.5 py-1 text-[10px] tracking-tight' : 'flex-1 tracking-widest px-3 py-1.5 text-[11px]',
               pressed ? 'bg-indigo-600 text-white' : 'text-indigo-600 hover:bg-indigo-50 disabled:text-slate-400 disabled:hover:bg-transparent',
             )}
           >

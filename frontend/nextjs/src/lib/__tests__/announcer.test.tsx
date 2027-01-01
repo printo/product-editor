@@ -69,8 +69,7 @@ describe('announcer', () => {
           swapSource={null} setSwapSource={noop} persistDegraded={false} setPersistDegraded={noop}
           storageBlocked={false} setStorageBlocked={noop} uploadWarning="Too many files" setUploadWarning={noop}
           colorWarning={null} setColorWarning={noop} unsupportedWarning={null} setUnsupportedWarning={noop}
-          qtyUnder={null} setQtyUnder={noop} headerHeight={0} toolbarHeight={0}
-          setShowAutoFillPicker={noop} setPickerSelected={noop} uploadInputRef={{ current: null }}
+          qtyUnder={null}
         />
         <ErrorBanner error="Upload failed" setError={noop} />
         <Toast message="Template saved" tone="success" onDismiss={noop} />

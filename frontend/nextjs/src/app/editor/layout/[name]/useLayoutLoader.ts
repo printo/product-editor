@@ -102,6 +102,7 @@ export function useLayoutLoader({
         }
         if (!res.ok) {
           if (res.status === 404) setError('Layout not found.');
+          else if (res.status === 401 && embedToken) setError('This editing session has expired or the link is not valid. Please open the editor again from your order.');
           else setError((res.status === 400 && (await res.json().catch(() => null))?.detail) || 'Failed to load layout.');
           return;
         }

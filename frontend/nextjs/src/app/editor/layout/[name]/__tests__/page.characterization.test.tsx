@@ -310,7 +310,7 @@ describe('editor page — embed mode', () => {
   it('under the ordered quantity: warns with the counts but still allows submitting', async () => {
     backend.editorInit = { order_id: ORDER_ID, qty: 3 };
     await openEditorWithPhotos(['a.jpg']);
-    await waitFor(() => expect(document.body.textContent).toMatch(/\b1\b[^\d]{1,40}\b3\b/));
+    expect(await screen.findByTestId('qty-under-banner')).toHaveTextContent('1 of 3 images uploaded');
     expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled();
   });
 
