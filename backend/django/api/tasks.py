@@ -2,6 +2,7 @@
 Celery tasks for asynchronous image generation.
 """
 import os
+import shutil
 import time
 import logging
 from celery import shared_task
@@ -663,8 +664,13 @@ def render_canvas_task(self, canvas_data_id: str, job_id: str):
             return
 
         except SoftTimeLimitExceeded:
-            error_msg = f"Render timed out after {settings.CELERY_TASK_SOFT_TIME_LIMIT or 570}s"
-            logger.error("Job %s hit soft time limit", job_id)
+            error_msg = f"Render timed out after {self.soft_time_limit}s"
+            logger.error(
+                "Job %s hit soft time limit (order_id=%s, layout=%s)",
+                job_id, canvas.order_id, canvas.layout_name,
+            )
+            # Nothing registers a failed job's files for cleanup, so remove them here.
+            shutil.rmtree(job_exports_dir, ignore_errors=True)
             job.status = 'failed'
             job.completed_at = timezone.now()
             job.error_message = error_msg
