@@ -95,9 +95,9 @@
     "semantic_hash": "b9a4220af9d7b0908ae6cea337f2444f"
   },
   "backend/django/api/models.py": {
-    "mtime": 1797319699.8351116,
-    "ast_hash": "4798b848ca22079989fb3abcc837d65f",
-    "semantic_hash": "4798b848ca22079989fb3abcc837d65f"
+    "mtime": 1798313974.9876256,
+    "ast_hash": "60e6fd11494f0ed69dda6a63b2bca733",
+    "semantic_hash": "60e6fd11494f0ed69dda6a63b2bca733"
   },
   "backend/django/api/permissions.py": {
     "mtime": 1780143284.539341,
@@ -125,9 +125,9 @@
     "semantic_hash": "41edc153fa7dbd16a54401774e994f30"
   },
   "backend/django/api/tasks.py": {
-    "mtime": 1797516561.5497615,
-    "ast_hash": "08868a8e0150bf17f148655cf0e18441",
-    "semantic_hash": "08868a8e0150bf17f148655cf0e18441"
+    "mtime": 1798781949.9902346,
+    "ast_hash": "213c4a59294b924e4183bc135a898af1",
+    "semantic_hash": "213c4a59294b924e4183bc135a898af1"
   },
   "backend/django/api/tests/__init__.py": {
     "mtime": 1789494229.7274122,
@@ -143,6 +143,11 @@
     "mtime": 1790694529.5975883,
     "ast_hash": "61b0bfb682e4e462acb906ec222b41a3",
     "semantic_hash": "61b0bfb682e4e462acb906ec222b41a3"
+  },
+  "backend/django/api/tests/test_arc_text_submit.py": {
+    "mtime": 1798112224.5015075,
+    "ast_hash": "6f6fdb3a5c26fa091a1fddb87c2218d2",
+    "semantic_hash": "6f6fdb3a5c26fa091a1fddb87c2218d2"
   },
   "backend/django/api/tests/test_bleed_wrap_save.py": {
     "mtime": 1797516561.550478,
@@ -254,6 +259,11 @@
     "ast_hash": "021e3ec6f3f9eba4ff6f37c513cd3baa",
     "semantic_hash": "021e3ec6f3f9eba4ff6f37c513cd3baa"
   },
+  "backend/django/api/tests/test_print_marks.py": {
+    "mtime": 1798731048.512354,
+    "ast_hash": "db811e39e1ab172227803627a7d46a36",
+    "semantic_hash": "db811e39e1ab172227803627a7d46a36"
+  },
   "backend/django/api/tests/test_purge_ledger_replay.py": {
     "mtime": 1791874092.0284152,
     "ast_hash": "63408f64acafb54c42f56fd6bfa32d15",
@@ -274,6 +284,11 @@
     "ast_hash": "d04ff09240718159d1d335f97f9365ce",
     "semantic_hash": "d04ff09240718159d1d335f97f9365ce"
   },
+  "backend/django/api/tests/test_render_timeout.py": {
+    "mtime": 1798781949.9906142,
+    "ast_hash": "350f861e82e54ee2ba660e65682d3920",
+    "semantic_hash": "350f861e82e54ee2ba660e65682d3920"
+  },
   "backend/django/api/tests/test_restore_manifest_api.py": {
     "mtime": 1793884259.8588872,
     "ast_hash": "a1fee45e7236bd95890f36da67d1901f",
@@ -285,14 +300,24 @@
     "semantic_hash": "62227493061c641dbde73d1c0e35e8ab"
   },
   "backend/django/api/tests/test_runtime_config.py": {
-    "mtime": 1796467018.9323637,
-    "ast_hash": "415afda42e992b2cef29a8051c3e59d4",
-    "semantic_hash": "415afda42e992b2cef29a8051c3e59d4"
+    "mtime": 1798731048.513201,
+    "ast_hash": "4c054e30b7417b435dfe0f38ee39bb14",
+    "semantic_hash": "4c054e30b7417b435dfe0f38ee39bb14"
+  },
+  "backend/django/api/tests/test_single_design_layout.py": {
+    "mtime": 1798116185.1334505,
+    "ast_hash": "0eea4a09594b673ffcb774af00fdf248",
+    "semantic_hash": "0eea4a09594b673ffcb774af00fdf248"
+  },
+  "backend/django/api/tests/test_split_canvas.py": {
+    "mtime": 1798731048.5136285,
+    "ast_hash": "f66ae087cc677f5eecb9d199a6eff946",
+    "semantic_hash": "f66ae087cc677f5eecb9d199a6eff946"
   },
   "backend/django/api/tests/test_text_printable.py": {
-    "mtime": 1793884259.8596365,
-    "ast_hash": "18273312d4f1f332776f224c4763d22f",
-    "semantic_hash": "18273312d4f1f332776f224c4763d22f"
+    "mtime": 1797771650.3684742,
+    "ast_hash": "4ae6b3d0ae8da90d16899dcdd6183dea",
+    "semantic_hash": "4ae6b3d0ae8da90d16899dcdd6183dea"
   },
   "backend/django/api/tests/test_transparent_print_sheet.py": {
     "mtime": 1796022196.497787,
@@ -303,6 +328,11 @@
     "mtime": 1795945254.1748972,
     "ast_hash": "469b34a317dcb8fbd205e0d994394e8f",
     "semantic_hash": "469b34a317dcb8fbd205e0d994394e8f"
+  },
+  "backend/django/api/tests/test_upload_long_names.py": {
+    "mtime": 1798116185.1339529,
+    "ast_hash": "efc739e0657140c12108311d5ebea74f",
+    "semantic_hash": "efc739e0657140c12108311d5ebea74f"
   },
   "backend/django/api/tests/test_upload_orientation_limits.py": {
     "mtime": 1794975828.305148,
@@ -315,9 +345,9 @@
     "semantic_hash": "904db5cea38c99cf6a4759817dd213e8"
   },
   "backend/django/api/tests/test_vector_layout.py": {
-    "mtime": 1797325009.3228986,
-    "ast_hash": "5b0d076233b2e24838a3216b6350dcf4",
-    "semantic_hash": "5b0d076233b2e24838a3216b6350dcf4"
+    "mtime": 1798313974.9907777,
+    "ast_hash": "df2ca6c64f0fa6a8f7003d773e9e2ee9",
+    "semantic_hash": "df2ca6c64f0fa6a8f7003d773e9e2ee9"
   },
   "backend/django/api/urls.py": {
     "mtime": 1797529577.9055016,
@@ -325,9 +355,9 @@
     "semantic_hash": "5150f49c0dffe63c1d3c32d3f18e168c"
   },
   "backend/django/api/validators.py": {
-    "mtime": 1794975828.305699,
-    "ast_hash": "7aa8375b090187a796f7481d5a7a35f0",
-    "semantic_hash": "7aa8375b090187a796f7481d5a7a35f0"
+    "mtime": 1798785700.7178402,
+    "ast_hash": "3a440fdb96f42806a5322124d8ef2c8f",
+    "semantic_hash": "3a440fdb96f42806a5322124d8ef2c8f"
   },
   "backend/django/api/views/__init__.py": {
     "mtime": 1797529577.906019,
@@ -340,9 +370,9 @@
     "semantic_hash": "fa3fb182fd59a6a726dbbf45d2fd9a93"
   },
   "backend/django/api/views/calendar_assets.py": {
-    "mtime": 1795024176.4289808,
-    "ast_hash": "d1ebfcbb0dfe786425628c72393e2670",
-    "semantic_hash": "d1ebfcbb0dfe786425628c72393e2670"
+    "mtime": 1797771650.368931,
+    "ast_hash": "02b4a507a4164fa0d11609d3a47b30fb",
+    "semantic_hash": "02b4a507a4164fa0d11609d3a47b30fb"
   },
   "backend/django/api/views/design_import.py": {
     "mtime": 1793959004.791581,
@@ -350,14 +380,14 @@
     "semantic_hash": "ac8c5265011f61148b9de70b0a543902"
   },
   "backend/django/api/views/downloads.py": {
-    "mtime": 1796022196.4988418,
-    "ast_hash": "6e104870d8fb8f82c50c776ce2d207a0",
-    "semantic_hash": "6e104870d8fb8f82c50c776ce2d207a0"
+    "mtime": 1798731048.514709,
+    "ast_hash": "d82e71ad3ef2f486dc8dfdce8d8f7ae6",
+    "semantic_hash": "d82e71ad3ef2f486dc8dfdce8d8f7ae6"
   },
   "backend/django/api/views/embed.py": {
-    "mtime": 1797516561.5539854,
-    "ast_hash": "45a14ecacab2491168925bc9ba73020a",
-    "semantic_hash": "45a14ecacab2491168925bc9ba73020a"
+    "mtime": 1798731048.515548,
+    "ast_hash": "05b693860c7fe1f8cc5417146cfacf08",
+    "semantic_hash": "05b693860c7fe1f8cc5417146cfacf08"
   },
   "backend/django/api/views/icons.py": {
     "mtime": 1796964937.1745298,
@@ -365,9 +395,9 @@
     "semantic_hash": "963dd76928d71f30116dd87d709615da"
   },
   "backend/django/api/views/layout_admin.py": {
-    "mtime": 1797516561.5544465,
-    "ast_hash": "471db8b565cfbdd00f19725e328edebf",
-    "semantic_hash": "471db8b565cfbdd00f19725e328edebf"
+    "mtime": 1798731048.5182014,
+    "ast_hash": "386b5659d89eccd356aac59633933fff",
+    "semantic_hash": "386b5659d89eccd356aac59633933fff"
   },
   "backend/django/api/views/layout_tags.py": {
     "mtime": 1792935193.5738597,
@@ -380,9 +410,9 @@
     "semantic_hash": "2ae83fb0a3180882561467c2bc6d6415"
   },
   "backend/django/api/views/media.py": {
-    "mtime": 1797529577.906938,
-    "ast_hash": "fcba79d21b14e18295c9ec4f3a32423e",
-    "semantic_hash": "fcba79d21b14e18295c9ec4f3a32423e"
+    "mtime": 1798531865.2862754,
+    "ast_hash": "f9869ecd1b74d2328e750422dbb26f2a",
+    "semantic_hash": "f9869ecd1b74d2328e750422dbb26f2a"
   },
   "backend/django/api/views/ops.py": {
     "mtime": 1796480952.558002,
@@ -390,14 +420,14 @@
     "semantic_hash": "72f07c85c8eca1c41e9c50fbc0c0e812"
   },
   "backend/django/api/views/render.py": {
-    "mtime": 1797516561.5553238,
-    "ast_hash": "244ac91f78bb8cc2defdc58f12b6c8e9",
-    "semantic_hash": "244ac91f78bb8cc2defdc58f12b6c8e9"
+    "mtime": 1798731048.519048,
+    "ast_hash": "3381081b238e453319b2166dfa964d6e",
+    "semantic_hash": "3381081b238e453319b2166dfa964d6e"
   },
   "backend/django/api/views/system.py": {
-    "mtime": 1796964937.175085,
-    "ast_hash": "981cb141b1807ca49056124eb534b151",
-    "semantic_hash": "981cb141b1807ca49056124eb534b151"
+    "mtime": 1798731048.519769,
+    "ast_hash": "eb9a199cbf505ed8b381f73d412b66da",
+    "semantic_hash": "eb9a199cbf505ed8b381f73d412b66da"
   },
   "backend/django/api/views/templates.py": {
     "mtime": 1793281529.3671598,
@@ -405,9 +435,9 @@
     "semantic_hash": "df7963980c1e38d867d621264870a35f"
   },
   "backend/django/api/views/uploads.py": {
-    "mtime": 1795945254.1757596,
-    "ast_hash": "328028dc6af014094c5da683d859ade9",
-    "semantic_hash": "328028dc6af014094c5da683d859ade9"
+    "mtime": 1798116185.136093,
+    "ast_hash": "d8adac96463b98c298a665c81c118f76",
+    "semantic_hash": "d8adac96463b98c298a665c81c118f76"
   },
   "backend/django/api/views/user_roles.py": {
     "mtime": 1797319699.8363438,
@@ -425,9 +455,9 @@
     "semantic_hash": "68b329da9893e34099c7d8ad5cb9c940"
   },
   "backend/django/layout_engine/engine.py": {
-    "mtime": 1797516561.5557973,
-    "ast_hash": "799e2cd27872daf11b75fc10cd40961d",
-    "semantic_hash": "799e2cd27872daf11b75fc10cd40961d"
+    "mtime": 1798794891.3777733,
+    "ast_hash": "ccca4eac7fd5df8f35b6fae5e09a41ae",
+    "semantic_hash": "ccca4eac7fd5df8f35b6fae5e09a41ae"
   },
   "backend/django/manage.py": {
     "mtime": 1780143284.540735,
@@ -465,9 +495,9 @@
     "semantic_hash": "6e6ed800037672f23df5de0c50474993"
   },
   "backend/django/product_editor/settings.py": {
-    "mtime": 1796480952.5583873,
-    "ast_hash": "213df2767e2cfc0548b8a97115a3c015",
-    "semantic_hash": "213df2767e2cfc0548b8a97115a3c015"
+    "mtime": 1798112224.505238,
+    "ast_hash": "1b633d8d87af4314c201378cd1b41df9",
+    "semantic_hash": "1b633d8d87af4314c201378cd1b41df9"
   },
   "backend/django/product_editor/urls.py": {
     "mtime": 1791307155.6135275,
@@ -483,6 +513,11 @@
     "mtime": 1780143284.5417466,
     "ast_hash": "68b329da9893e34099c7d8ad5cb9c940",
     "semantic_hash": "68b329da9893e34099c7d8ad5cb9c940"
+  },
+  "backend/django/services/arc_text.py": {
+    "mtime": 1798112224.5054128,
+    "ast_hash": "fdcf0134ff4faa4421419efe77313534",
+    "semantic_hash": "fdcf0134ff4faa4421419efe77313534"
   },
   "backend/django/services/asset_store.py": {
     "mtime": 1790701435.7949307,
@@ -519,6 +554,11 @@
     "ast_hash": "2a1387cb54a2bff739584cbfdaa43532",
     "semantic_hash": "2a1387cb54a2bff739584cbfdaa43532"
   },
+  "backend/django/services/colour_art.py": {
+    "mtime": 1798313974.9992409,
+    "ast_hash": "e284feb1eb51f5eb13d766fd1c971618",
+    "semantic_hash": "e284feb1eb51f5eb13d766fd1c971618"
+  },
   "backend/django/services/design_import.py": {
     "mtime": 1793959004.7957485,
     "ast_hash": "cc3444db3e64ddff5b33e3c892646923",
@@ -545,9 +585,9 @@
     "semantic_hash": "d2d471d972e4ae766fe482855e2182cf"
   },
   "backend/django/services/google_fonts.py": {
-    "mtime": 1797325009.3276846,
-    "ast_hash": "67c2f3e5e7b9156556d158a0df0979c0",
-    "semantic_hash": "67c2f3e5e7b9156556d158a0df0979c0"
+    "mtime": 1797771650.3693273,
+    "ast_hash": "9883a067d4fbdd6536c373333a723928",
+    "semantic_hash": "9883a067d4fbdd6536c373333a723928"
   },
   "backend/django/services/heic.py": {
     "mtime": 1795204888.565756,
@@ -565,9 +605,9 @@
     "semantic_hash": "2fef06014001eadb46847515b578c8c3"
   },
   "backend/django/services/image_loader.py": {
-    "mtime": 1794975828.3095772,
-    "ast_hash": "0746f80dd664c01875c24a7301fc912c",
-    "semantic_hash": "0746f80dd664c01875c24a7301fc912c"
+    "mtime": 1797927519.265355,
+    "ast_hash": "b9c0d38d06353a485ecc5cf6b219ac93",
+    "semantic_hash": "b9c0d38d06353a485ecc5cf6b219ac93"
   },
   "backend/django/services/jobs_per_day.py": {
     "mtime": 1791305279.4820523,
@@ -585,9 +625,9 @@
     "semantic_hash": "6aae07b6875ac6389d89b37b0695d142"
   },
   "backend/django/services/layout_size.py": {
-    "mtime": 1796467018.9346979,
-    "ast_hash": "682b865f09c1df5d1e3fddb3968ba936",
-    "semantic_hash": "682b865f09c1df5d1e3fddb3968ba936"
+    "mtime": 1798731048.5215964,
+    "ast_hash": "97a6e3fbf7a4ff04c8a4b9c995494bdf",
+    "semantic_hash": "97a6e3fbf7a4ff04c8a4b9c995494bdf"
   },
   "backend/django/services/layout_tags.py": {
     "mtime": 1792935193.5749123,
@@ -595,9 +635,9 @@
     "semantic_hash": "4b304acc0c55f93bfae3dc8a5dee0caa"
   },
   "backend/django/services/line_art.py": {
-    "mtime": 1797529577.907354,
-    "ast_hash": "914ae9566d968f6b0577c96c15eeb9a1",
-    "semantic_hash": "914ae9566d968f6b0577c96c15eeb9a1"
+    "mtime": 1798531865.2865725,
+    "ast_hash": "fe262868381c8a1d5846bd03566ee7de",
+    "semantic_hash": "fe262868381c8a1d5846bd03566ee7de"
   },
   "backend/django/services/ops_config_backup.py": {
     "mtime": 1791874092.0294378,
@@ -605,14 +645,14 @@
     "semantic_hash": "a1151391f5a2420330fcc364a067c369"
   },
   "backend/django/services/order_qty.py": {
-    "mtime": 1794818707.8917413,
-    "ast_hash": "e494715b7e837ea0d69a86102e184479",
-    "semantic_hash": "e494715b7e837ea0d69a86102e184479"
+    "mtime": 1798116185.1370025,
+    "ast_hash": "e02e037c8d5eaa7e7db7da783e5fc2a6",
+    "semantic_hash": "e02e037c8d5eaa7e7db7da783e5fc2a6"
   },
   "backend/django/services/orientation.py": {
-    "mtime": 1795204888.567888,
-    "ast_hash": "d9ba7ca7b82eff792ac542b44c5de01b",
-    "semantic_hash": "d9ba7ca7b82eff792ac542b44c5de01b"
+    "mtime": 1797927519.2658055,
+    "ast_hash": "4e75a1df00b56fc4224d042bd27cfeb0",
+    "semantic_hash": "4e75a1df00b56fc4224d042bd27cfeb0"
   },
   "backend/django/services/orphan_exports.py": {
     "mtime": 1791914863.6955457,
@@ -620,19 +660,24 @@
     "semantic_hash": "0cd4f2ecdd5328700d6764c48491a4fe"
   },
   "backend/django/services/overlay_renderer.py": {
-    "mtime": 1797325009.3279603,
-    "ast_hash": "2ce2972e500ccd9e314997c8f97a0850",
-    "semantic_hash": "2ce2972e500ccd9e314997c8f97a0850"
+    "mtime": 1798112224.506368,
+    "ast_hash": "9fb4848a01025b0616c6e07576445e59",
+    "semantic_hash": "9fb4848a01025b0616c6e07576445e59"
   },
   "backend/django/services/photo_fetch.py": {
     "mtime": 1795945254.1764066,
     "ast_hash": "1e3066be432e5937fbfb7b6cd947b9eb",
     "semantic_hash": "1e3066be432e5937fbfb7b6cd947b9eb"
   },
+  "backend/django/services/print_marks.py": {
+    "mtime": 1798731048.5219054,
+    "ast_hash": "221ac08858152d9dd33dc31c4e42fcd1",
+    "semantic_hash": "221ac08858152d9dd33dc31c4e42fcd1"
+  },
   "backend/django/services/print_sheet.py": {
-    "mtime": 1796467018.9356067,
-    "ast_hash": "02920af9d96f676849bc19c4473b7638",
-    "semantic_hash": "02920af9d96f676849bc19c4473b7638"
+    "mtime": 1798731048.5225976,
+    "ast_hash": "c6cfa73c684908321c6f112234cb8cc3",
+    "semantic_hash": "c6cfa73c684908321c6f112234cb8cc3"
   },
   "backend/django/services/purge_ledger.py": {
     "mtime": 1791874092.0296943,
@@ -650,14 +695,24 @@
     "semantic_hash": "5609dbe1a54d74139953f9af2d477397"
   },
   "backend/django/services/restore_manifest.py": {
-    "mtime": 1793884259.8690877,
-    "ast_hash": "f3947d23eff95d6c453633eddd3e6e12",
-    "semantic_hash": "f3947d23eff95d6c453633eddd3e6e12"
+    "mtime": 1798116185.1373782,
+    "ast_hash": "56f3db89c43919fd9cde1a8fa9a580f1",
+    "semantic_hash": "56f3db89c43919fd9cde1a8fa9a580f1"
+  },
+  "backend/django/services/shaded_art.py": {
+    "mtime": 1798531865.2868507,
+    "ast_hash": "fc482c74a796104ccf41f2346b7e7d5b",
+    "semantic_hash": "fc482c74a796104ccf41f2346b7e7d5b"
   },
   "backend/django/services/shape_catalog.py": {
     "mtime": 1791881869.8043985,
     "ast_hash": "e7f234e47ba118ec6f55321624b451b1",
     "semantic_hash": "e7f234e47ba118ec6f55321624b451b1"
+  },
+  "backend/django/services/split_canvas.py": {
+    "mtime": 1798731048.522973,
+    "ast_hash": "0b3b6a9c447099d4a9a8c7fe288c420c",
+    "semantic_hash": "0b3b6a9c447099d4a9a8c7fe288c420c"
   },
   "backend/django/services/storage.py": {
     "mtime": 1793959004.7970042,
@@ -688,6 +743,11 @@
     "mtime": 1788544791.0054832,
     "ast_hash": "664b0aefaa58077f6e28a11fe967c9a9",
     "semantic_hash": "664b0aefaa58077f6e28a11fe967c9a9"
+  },
+  "backend/django/services/tests/test_arc_text.py": {
+    "mtime": 1798112224.5067537,
+    "ast_hash": "7d3addd879cec9eb818ed213638b5b92",
+    "semantic_hash": "7d3addd879cec9eb818ed213638b5b92"
   },
   "backend/django/services/tests/test_audit_middleware.py": {
     "mtime": 1793959004.797962,
@@ -845,9 +905,9 @@
     "semantic_hash": "56af1af537eed484632a5dcc5ad4b1dd"
   },
   "backend/django/services/tests/test_google_fonts.py": {
-    "mtime": 1793963458.4561696,
-    "ast_hash": "3f9cf03fc5c687776ed1b2e21749d604",
-    "semantic_hash": "3f9cf03fc5c687776ed1b2e21749d604"
+    "mtime": 1797771650.3696668,
+    "ast_hash": "82bd679e85a09eb5de4d2f493f60a82b",
+    "semantic_hash": "82bd679e85a09eb5de4d2f493f60a82b"
   },
   "backend/django/services/tests/test_heic.py": {
     "mtime": 1795204888.5683513,
@@ -864,10 +924,15 @@
     "ast_hash": "ec3182c9a51c98f98c6a5e9b3f552cab",
     "semantic_hash": "ec3182c9a51c98f98c6a5e9b3f552cab"
   },
+  "backend/django/services/tests/test_identical_cards.py": {
+    "mtime": 1798794891.3779917,
+    "ast_hash": "a76936a8c64ae07ac8530ee6975a37be",
+    "semantic_hash": "a76936a8c64ae07ac8530ee6975a37be"
+  },
   "backend/django/services/tests/test_image_loader.py": {
-    "mtime": 1784128613.1318815,
-    "ast_hash": "21c8909102d272aaf5476437d7b501ae",
-    "semantic_hash": "21c8909102d272aaf5476437d7b501ae"
+    "mtime": 1797927519.2667308,
+    "ast_hash": "f39377d75964c19d99dba209db2d3edd",
+    "semantic_hash": "f39377d75964c19d99dba209db2d3edd"
   },
   "backend/django/services/tests/test_image_pixel_cap.py": {
     "mtime": 1794975828.3115063,
@@ -890,9 +955,9 @@
     "semantic_hash": "cf60224ff2787c1f5405487d3b078d92"
   },
   "backend/django/services/tests/test_layout_frames.py": {
-    "mtime": 1795331952.1290445,
-    "ast_hash": "ba8f511bbd87ea96a7c66aa623cddd86",
-    "semantic_hash": "ba8f511bbd87ea96a7c66aa623cddd86"
+    "mtime": 1798112224.5072935,
+    "ast_hash": "e16be0f65fd5f469114937812328836c",
+    "semantic_hash": "e16be0f65fd5f469114937812328836c"
   },
   "backend/django/services/tests/test_layout_orientation.py": {
     "mtime": 1797516561.557117,
@@ -910,9 +975,9 @@
     "semantic_hash": "f6f76f55d476a1f65348719a246f21ff"
   },
   "backend/django/services/tests/test_line_art.py": {
-    "mtime": 1797529577.9075773,
-    "ast_hash": "d99f9448aa6e77fb73008c404c400cc8",
-    "semantic_hash": "d99f9448aa6e77fb73008c404c400cc8"
+    "mtime": 1798531865.2873983,
+    "ast_hash": "124a040f4e802121aa7c859d461a32a8",
+    "semantic_hash": "124a040f4e802121aa7c859d461a32a8"
   },
   "backend/django/services/tests/test_mask_loading.py": {
     "mtime": 1791828944.2816832,
@@ -940,9 +1005,9 @@
     "semantic_hash": "0f14bea8bd556cb3ea0968bb06a9c5c7"
   },
   "backend/django/services/tests/test_order_qty.py": {
-    "mtime": 1792763727.2220263,
-    "ast_hash": "a3f333500eb9114941ddea4535a84739",
-    "semantic_hash": "a3f333500eb9114941ddea4535a84739"
+    "mtime": 1798116185.1378562,
+    "ast_hash": "e50b55e0d8d658ba0d527c8555877f64",
+    "semantic_hash": "e50b55e0d8d658ba0d527c8555877f64"
   },
   "backend/django/services/tests/test_orientation_render.py": {
     "mtime": 1792935193.5758395,
@@ -999,10 +1064,20 @@
     "ast_hash": "058c93ddde04e9e3b361c89fa7fd8033",
     "semantic_hash": "058c93ddde04e9e3b361c89fa7fd8033"
   },
+  "backend/django/services/tests/test_print_dpi.py": {
+    "mtime": 1798731048.5233455,
+    "ast_hash": "e0d8046d7e772f4922880f9e0e922fbb",
+    "semantic_hash": "e0d8046d7e772f4922880f9e0e922fbb"
+  },
   "backend/django/services/tests/test_print_golden.py": {
-    "mtime": 1796467018.9372547,
-    "ast_hash": "7bd3aee7481fa0604cfb102d18d6372a",
-    "semantic_hash": "7bd3aee7481fa0604cfb102d18d6372a"
+    "mtime": 1798112224.508082,
+    "ast_hash": "b01ed0ccc2e6ddc76bb76e3152483234",
+    "semantic_hash": "b01ed0ccc2e6ddc76bb76e3152483234"
+  },
+  "backend/django/services/tests/test_print_marks.py": {
+    "mtime": 1798731048.5236752,
+    "ast_hash": "333a5cd856f1d826e8c82df21956021e",
+    "semantic_hash": "333a5cd856f1d826e8c82df21956021e"
   },
   "backend/django/services/tests/test_print_sheet.py": {
     "mtime": 1794818707.8948975,
@@ -1050,9 +1125,9 @@
     "semantic_hash": "80e3664d562db31cf217ce9d114e99cf"
   },
   "backend/django/services/tests/test_restore_manifest.py": {
-    "mtime": 1793884259.870954,
-    "ast_hash": "7decaaa2dd7872a27fef4e2bcbfa0280",
-    "semantic_hash": "7decaaa2dd7872a27fef4e2bcbfa0280"
+    "mtime": 1798116185.1381462,
+    "ast_hash": "6eed3a9070199c141e827fe56083bf24",
+    "semantic_hash": "6eed3a9070199c141e827fe56083bf24"
   },
   "backend/django/services/tests/test_shape_catalog_parity.py": {
     "mtime": 1791881869.8090413,
@@ -1063,6 +1138,11 @@
     "mtime": 1784128613.1339848,
     "ast_hash": "162708b9ac533b490583cec7cf4f7c4c",
     "semantic_hash": "162708b9ac533b490583cec7cf4f7c4c"
+  },
+  "backend/django/services/tests/test_split_canvas.py": {
+    "mtime": 1798731048.5241218,
+    "ast_hash": "69e660b40fda4caba427765d248ac1e1",
+    "semantic_hash": "69e660b40fda4caba427765d248ac1e1"
   },
   "backend/django/services/tests/test_submit_preserves_autosave.py": {
     "mtime": 1791914863.6963208,
@@ -1105,9 +1185,9 @@
     "semantic_hash": "1b73262665683d62555f6af57a158dde"
   },
   "backend/django/services/tests/test_vector_print.py": {
-    "mtime": 1797325009.328358,
-    "ast_hash": "d20fa0e9f5771939c735ddd39af54e04",
-    "semantic_hash": "d20fa0e9f5771939c735ddd39af54e04"
+    "mtime": 1798531865.2878177,
+    "ast_hash": "ca8ecba3b7fac1e45fdcd3fc328b225d",
+    "semantic_hash": "ca8ecba3b7fac1e45fdcd3fc328b225d"
   },
   "backend/django/services/tests/test_view_path_guards.py": {
     "mtime": 1791399580.5891304,
@@ -1130,9 +1210,9 @@
     "semantic_hash": "38a2b8407f905e7a40fe3f66a989a82d"
   },
   "backend/django/services/vector_print.py": {
-    "mtime": 1797325009.3286502,
-    "ast_hash": "fd8bda1ee1fda0d2bb5cb4e85da2734e",
-    "semantic_hash": "fd8bda1ee1fda0d2bb5cb4e85da2734e"
+    "mtime": 1798531865.2881343,
+    "ast_hash": "fd125cef4fb44ce416d19b9d0c7f244e",
+    "semantic_hash": "fd125cef4fb44ce416d19b9d0c7f244e"
   },
   "backend/scripts/export_layout_catalogue.py": {
     "mtime": 1788500090.8037,
@@ -1180,9 +1260,9 @@
     "semantic_hash": "2b2f6fd13cba25c3c8fd402f43d009b6"
   },
   "frontend/nextjs/e2e/embed.spec.ts": {
-    "mtime": 1796506394.1535318,
-    "ast_hash": "91bdebcb317938b4ce6475a73cb3dd45",
-    "semantic_hash": "91bdebcb317938b4ce6475a73cb3dd45"
+    "mtime": 1798874944.1354008,
+    "ast_hash": "45ccfc7a6441ea8363f408ea709223fc",
+    "semantic_hash": "45ccfc7a6441ea8363f408ea709223fc"
   },
   "frontend/nextjs/e2e/global-setup.ts": {
     "mtime": 1796480952.562004,
@@ -1220,9 +1300,9 @@
     "semantic_hash": "cffba803fe41cd77a9d9ecfd135a7c2e"
   },
   "frontend/nextjs/e2e/support/editor.ts": {
-    "mtime": 1796480952.564328,
-    "ast_hash": "685978153232c6d81e5b6c764b7a946a",
-    "semantic_hash": "685978153232c6d81e5b6c764b7a946a"
+    "mtime": 1798874944.1362517,
+    "ast_hash": "834f27f1fef59a8e1c470edac3204098",
+    "semantic_hash": "834f27f1fef59a8e1c470edac3204098"
   },
   "frontend/nextjs/e2e/support/env.ts": {
     "mtime": 1791352487.441258,
@@ -1260,9 +1340,9 @@
     "semantic_hash": "7c07fc1b8ee012967f62257923af2910"
   },
   "frontend/nextjs/e2e/wrap.spec.ts": {
-    "mtime": 1796467018.9421725,
-    "ast_hash": "3f8c1863676e69a913041a561c78b60f",
-    "semantic_hash": "3f8c1863676e69a913041a561c78b60f"
+    "mtime": 1798737271.1268406,
+    "ast_hash": "a20347898b811a3238bd09c87297a88f",
+    "semantic_hash": "a20347898b811a3238bd09c87297a88f"
   },
   "frontend/nextjs/eslint.config.mjs": {
     "mtime": 1789066918.9363194,
@@ -1310,9 +1390,9 @@
     "semantic_hash": "193cba7f34e9b35b74b587a718f79782"
   },
   "frontend/nextjs/src/app/api/embed/proxy/[...path]/route.ts": {
-    "mtime": 1797529577.9090786,
-    "ast_hash": "3539536f09d3178805142391c224bd45",
-    "semantic_hash": "3539536f09d3178805142391c224bd45"
+    "mtime": 1798116185.1417587,
+    "ast_hash": "d35577d2edc9678e95aa2c8cc86249b3",
+    "semantic_hash": "d35577d2edc9678e95aa2c8cc86249b3"
   },
   "frontend/nextjs/src/app/api/embed/proxy/__tests__/allowlist.test.ts": {
     "mtime": 1797529577.9094915,
@@ -1354,10 +1434,15 @@
     "ast_hash": "c0e73fc14226490fe48762c3f3ee135d",
     "semantic_hash": "c0e73fc14226490fe48762c3f3ee135d"
   },
+  "frontend/nextjs/src/app/dashboard/layout.tsx": {
+    "mtime": 1798874944.1364684,
+    "ast_hash": "1b42fdb5a4e0672b8e764dd8ad5d63a4",
+    "semantic_hash": "1b42fdb5a4e0672b8e764dd8ad5d63a4"
+  },
   "frontend/nextjs/src/app/dashboard/page.tsx": {
-    "mtime": 1795422939.1827667,
-    "ast_hash": "ae4244877c9387f4a0977c1df240b311",
-    "semantic_hash": "ae4244877c9387f4a0977c1df240b311"
+    "mtime": 1798874944.1370828,
+    "ast_hash": "dfede7eb542bfe2ade2709c0eb880ff6",
+    "semantic_hash": "dfede7eb542bfe2ade2709c0eb880ff6"
   },
   "frontend/nextjs/src/app/dev/calendar-preview/calendar-preview-client.tsx": {
     "mtime": 1790694530.6226518,
@@ -1380,9 +1465,9 @@
     "semantic_hash": "5ccd069173d3f958c7f94b849bfb6781"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/BookSpreadPreview.tsx": {
-    "mtime": 1795204888.574483,
-    "ast_hash": "a634b9ef3b05a1a52adffc337ebff8f5",
-    "semantic_hash": "a634b9ef3b05a1a52adffc337ebff8f5"
+    "mtime": 1798794891.3792977,
+    "ast_hash": "4aa4f909f663365317045ca9af238b2f",
+    "semantic_hash": "4aa4f909f663365317045ca9af238b2f"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/CalendarCards.tsx": {
     "mtime": 1795204888.5752466,
@@ -1400,39 +1485,59 @@
     "semantic_hash": "58018af1c84c609586b637595f7a7909"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/CanvasCard.tsx": {
-    "mtime": 1797517618.6096463,
-    "ast_hash": "9f23bc26509a8d9ae0cdafc033de9761",
-    "semantic_hash": "9f23bc26509a8d9ae0cdafc033de9761"
+    "mtime": 1798874944.1376085,
+    "ast_hash": "b820d72271868c1cc2d9f77eb1a232c7",
+    "semantic_hash": "b820d72271868c1cc2d9f77eb1a232c7"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/CanvasEditorModal.tsx": {
-    "mtime": 1797516561.5615873,
-    "ast_hash": "f06e8ccf3356aaec88aff1b28656c7b1",
-    "semantic_hash": "f06e8ccf3356aaec88aff1b28656c7b1"
+    "mtime": 1798731048.5285408,
+    "ast_hash": "ae9757b79f917074fb27629a44f9a3b3",
+    "semantic_hash": "ae9757b79f917074fb27629a44f9a3b3"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/CanvasEditorSidebar.tsx": {
-    "mtime": 1797529577.9102924,
-    "ast_hash": "273e3222b5f4dd10a0feb5bccb559473",
-    "semantic_hash": "273e3222b5f4dd10a0feb5bccb559473"
+    "mtime": 1798731048.5294178,
+    "ast_hash": "5143c9dad7cb71e866f80f5130313db7",
+    "semantic_hash": "5143c9dad7cb71e866f80f5130313db7"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/CanvasGrid.tsx": {
-    "mtime": 1797517618.6102836,
-    "ast_hash": "78d8b3af450dea59d9ade56e1d965a6a",
-    "semantic_hash": "78d8b3af450dea59d9ade56e1d965a6a"
+    "mtime": 1798116185.1440706,
+    "ast_hash": "58c28ae342d3f9af304be14ca864ae34",
+    "semantic_hash": "58c28ae342d3f9af304be14ca864ae34"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/ColourVersions.tsx": {
+    "mtime": 1798534726.1222267,
+    "ast_hash": "8dd51efbadf45c81f2fccca1c8c6adcb",
+    "semantic_hash": "8dd51efbadf45c81f2fccca1c8c6adcb"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/CurveIcons.tsx": {
+    "mtime": 1798112224.511626,
+    "ast_hash": "20e38ae98907fcf402232d6e76e65fa9",
+    "semantic_hash": "20e38ae98907fcf402232d6e76e65fa9"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/CurvePanel.tsx": {
+    "mtime": 1798313975.0169258,
+    "ast_hash": "59a0c6f5224250e758b8c21cb4762bdc",
+    "semantic_hash": "59a0c6f5224250e758b8c21cb4762bdc"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/DesignColour.tsx": {
+    "mtime": 1798531865.2900152,
+    "ast_hash": "7f4e7ec275597ddfc933833ad739b020",
+    "semantic_hash": "7f4e7ec275597ddfc933833ad739b020"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/EditorBanners.tsx": {
-    "mtime": 1797516561.562689,
-    "ast_hash": "b04b7cad35d66395a9d73d3846b143cd",
-    "semantic_hash": "b04b7cad35d66395a9d73d3846b143cd"
+    "mtime": 1798794891.3799965,
+    "ast_hash": "8bed30a593f8db80f405a27d90eb3f5a",
+    "semantic_hash": "8bed30a593f8db80f405a27d90eb3f5a"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/EditorNotices.tsx": {
-    "mtime": 1797516561.5630956,
-    "ast_hash": "3b395652946298f392712804be332eed",
-    "semantic_hash": "3b395652946298f392712804be332eed"
+    "mtime": 1798112224.51221,
+    "ast_hash": "8ba24d6d43351cb1119f323a343338d9",
+    "semantic_hash": "8ba24d6d43351cb1119f323a343338d9"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/EditorToolbar.tsx": {
-    "mtime": 1797325009.3308494,
-    "ast_hash": "4315f15117a20dfdef5bb4e3f329d490",
-    "semantic_hash": "4315f15117a20dfdef5bb4e3f329d490"
+    "mtime": 1798794891.3808231,
+    "ast_hash": "256bcbb27217a4d75f2346c86b5eb031",
+    "semantic_hash": "256bcbb27217a4d75f2346c86b5eb031"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/EmbedSubmittedOverlay.tsx": {
     "mtime": 1795204888.579644,
@@ -1445,9 +1550,9 @@
     "semantic_hash": "e83219e7318ed33f98d885793f29fe8a"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/FabricEditor.tsx": {
-    "mtime": 1797517618.6108372,
-    "ast_hash": "a5b4b6c2f7be1048a5a83987b3f45f8c",
-    "semantic_hash": "a5b4b6c2f7be1048a5a83987b3f45f8c"
+    "mtime": 1798731048.5307443,
+    "ast_hash": "1541e38dbd027f37c03c073017d82088",
+    "semantic_hash": "1541e38dbd027f37c03c073017d82088"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/IconBrowser.tsx": {
     "mtime": 1795204888.5812035,
@@ -1460,14 +1565,14 @@
     "semantic_hash": "f9519144a396763e411cb4f6a815a66e"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/LayersPanel.tsx": {
-    "mtime": 1796506394.1590998,
-    "ast_hash": "88d2e29c3971b04b7324f831b482eff5",
-    "semantic_hash": "88d2e29c3971b04b7324f831b482eff5"
+    "mtime": 1798112224.5138228,
+    "ast_hash": "32774e7b2d074a082b6e570739f3113a",
+    "semantic_hash": "32774e7b2d074a082b6e570739f3113a"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/ProcessingOverlay.tsx": {
-    "mtime": 1795204888.5822756,
-    "ast_hash": "e933e7fb9e178c8bc6447d361407a3ea",
-    "semantic_hash": "e933e7fb9e178c8bc6447d361407a3ea"
+    "mtime": 1798313975.018585,
+    "ast_hash": "0e79feba7581ec6c454714b297f32e9a",
+    "semantic_hash": "0e79feba7581ec6c454714b297f32e9a"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/RestoreNotice.tsx": {
     "mtime": 1793959004.8083484,
@@ -1485,34 +1590,34 @@
     "semantic_hash": "a375552a1277b88381aca33c57e1be70"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/CanvasEditorModal.save.test.tsx": {
-    "mtime": 1797516561.5640674,
-    "ast_hash": "9315ddcea6fa1d06cac3f0096aa19bbd",
-    "semantic_hash": "9315ddcea6fa1d06cac3f0096aa19bbd"
+    "mtime": 1798112224.5142865,
+    "ast_hash": "9936f9f8b93864576966ce2d57f3322f",
+    "semantic_hash": "9936f9f8b93864576966ce2d57f3322f"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/CanvasEditorModal.undo.test.tsx": {
-    "mtime": 1796506394.1594477,
-    "ast_hash": "90b75f3ba3807060aab52fd2705d2a96",
-    "semantic_hash": "90b75f3ba3807060aab52fd2705d2a96"
+    "mtime": 1798731048.5318093,
+    "ast_hash": "0750e802b0c90445a9c62cf63805e133",
+    "semantic_hash": "0750e802b0c90445a9c62cf63805e133"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/CanvasEditorSidebar.test.tsx": {
-    "mtime": 1797529577.910734,
-    "ast_hash": "e7d322dbec223dc019592ec4060b5c06",
-    "semantic_hash": "e7d322dbec223dc019592ec4060b5c06"
+    "mtime": 1798731048.5327094,
+    "ast_hash": "838eef719ff1fbbc2b89782b36d730b2",
+    "semantic_hash": "838eef719ff1fbbc2b89782b36d730b2"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/CanvasGrid.test.tsx": {
-    "mtime": 1796022196.507961,
-    "ast_hash": "6e36b23ab285c49c58e856a888c8dcb7",
-    "semantic_hash": "6e36b23ab285c49c58e856a888c8dcb7"
+    "mtime": 1798874944.1382732,
+    "ast_hash": "e986e6d651367babe84b8cb0b85ec249",
+    "semantic_hash": "e986e6d651367babe84b8cb0b85ec249"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/EditorBanners.test.tsx": {
-    "mtime": 1795204888.5833292,
-    "ast_hash": "cd9f9967307d550a2cea0ed792d8ca7c",
-    "semantic_hash": "cd9f9967307d550a2cea0ed792d8ca7c"
+    "mtime": 1798794891.3813062,
+    "ast_hash": "7cac732982b97b08b089437fcd72026d",
+    "semantic_hash": "7cac732982b97b08b089437fcd72026d"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/EditorNotices.test.tsx": {
-    "mtime": 1797516561.565531,
-    "ast_hash": "80d8e9d1a2e8aaf1b2e4bc7f86f6c8b8",
-    "semantic_hash": "80d8e9d1a2e8aaf1b2e4bc7f86f6c8b8"
+    "mtime": 1798112224.5151935,
+    "ast_hash": "dcfa949bb3c1a7e168181d10bcc813c7",
+    "semantic_hash": "dcfa949bb3c1a7e168181d10bcc813c7"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/EditorToolbar.test.tsx": {
     "mtime": 1796480952.5683105,
@@ -1530,9 +1635,9 @@
     "semantic_hash": "2291762f2a4b26691e2684c329810a42"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/FabricEditor.drag.test.tsx": {
-    "mtime": 1796506394.1604056,
-    "ast_hash": "235a8540cd1bb50ce22e2fc96b25d117",
-    "semantic_hash": "235a8540cd1bb50ce22e2fc96b25d117"
+    "mtime": 1798112224.515567,
+    "ast_hash": "2433ba75cc78b93986f3ba7cb7863829",
+    "semantic_hash": "2433ba75cc78b93986f3ba7cb7863829"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/IconBrowser.test.tsx": {
     "mtime": 1793959004.810184,
@@ -1559,6 +1664,11 @@
     "ast_hash": "0f7ce85e4c9481cbf6334ebe406f171a",
     "semantic_hash": "0f7ce85e4c9481cbf6334ebe406f171a"
   },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/blank-design.test.ts": {
+    "mtime": 1798112224.5156894,
+    "ast_hash": "b6ec96c19e700d42975722e1e34f59a2",
+    "semantic_hash": "b6ec96c19e700d42975722e1e34f59a2"
+  },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/bleed-wrap.test.ts": {
     "mtime": 1796467018.9452896,
     "ast_hash": "cad841ef050083db18770f23e3208789",
@@ -1570,14 +1680,14 @@
     "semantic_hash": "32a0f9e6e47dfe80c9723a32e70838a9"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/canvas-merge.test.ts": {
-    "mtime": 1784128613.1506736,
-    "ast_hash": "1a4622f52a59ad1a4996329bd7f58c5b",
-    "semantic_hash": "1a4622f52a59ad1a4996329bd7f58c5b"
+    "mtime": 1798112224.516024,
+    "ast_hash": "373b1fa227ce766f68e7dddbb725c625",
+    "semantic_hash": "373b1fa227ce766f68e7dddbb725c625"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/card-photos.test.ts": {
-    "mtime": 1797516561.5659099,
-    "ast_hash": "201f80652290429fd7af763a95284f03",
-    "semantic_hash": "201f80652290429fd7af763a95284f03"
+    "mtime": 1798212820.2382972,
+    "ast_hash": "6bc1d9d7f7fdcff1f708793c761e1662",
+    "semantic_hash": "6bc1d9d7f7fdcff1f708793c761e1662"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/card-sizing.test.ts": {
     "mtime": 1792935193.5818548,
@@ -1585,9 +1695,9 @@
     "semantic_hash": "9ed73f774cbab52dcd45645a8535308d"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/dialogs.test.tsx": {
-    "mtime": 1796301573.4377635,
-    "ast_hash": "cc18c8a05a2465b21f825965441c09fc",
-    "semantic_hash": "cc18c8a05a2465b21f825965441c09fc"
+    "mtime": 1798112224.516851,
+    "ast_hash": "771935fe357f86ee305216904db2bec7",
+    "semantic_hash": "771935fe357f86ee305216904db2bec7"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/editor-page-harness.tsx": {
     "mtime": 1796480952.5702972,
@@ -1595,14 +1705,24 @@
     "semantic_hash": "381544bc8d79f8a7f878bc0b1df16009"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/editor-utils.test.ts": {
-    "mtime": 1793281529.3890116,
-    "ast_hash": "aa3e8fc1cd7bae7d5908485825cac5a3",
-    "semantic_hash": "aa3e8fc1cd7bae7d5908485825cac5a3"
+    "mtime": 1798874944.140593,
+    "ast_hash": "14526698cb9be3711f0ea26aca78fe05",
+    "semantic_hash": "14526698cb9be3711f0ea26aca78fe05"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/extra-image-names.test.ts": {
     "mtime": 1795419291.9264567,
     "ast_hash": "db682a5c7040e7daa8056ce2233fe6ee",
     "semantic_hash": "db682a5c7040e7daa8056ce2233fe6ee"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/fabric-renderer.bleed.test.ts": {
+    "mtime": 1798737271.1273377,
+    "ast_hash": "ebef8532f1e0379c5787c0651ae58d09",
+    "semantic_hash": "ebef8532f1e0379c5787c0651ae58d09"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/fabric-renderer.vector.test.ts": {
+    "mtime": 1798533431.28979,
+    "ast_hash": "0ae2f01ba006d77d2de91b103161cc2e",
+    "semantic_hash": "0ae2f01ba006d77d2de91b103161cc2e"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/file-refs.test.ts": {
     "mtime": 1790697734.680938,
@@ -1630,39 +1750,54 @@
     "semantic_hash": "785850d11ebd863e707e44372f457169"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.characterization.test.tsx": {
-    "mtime": 1797516561.5663326,
-    "ast_hash": "944807011938b917cddd4bae337251e2",
-    "semantic_hash": "944807011938b917cddd4bae337251e2"
+    "mtime": 1798874944.1411126,
+    "ast_hash": "ecbc5851310533f4438cc5def9e334dc",
+    "semantic_hash": "ecbc5851310533f4438cc5def9e334dc"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.lostPhoto.test.tsx": {
-    "mtime": 1796506394.1615434,
-    "ast_hash": "17d177621a47f0bcb575b4983921e866",
-    "semantic_hash": "17d177621a47f0bcb575b4983921e866"
+    "mtime": 1798874944.1416144,
+    "ast_hash": "cdfc323b48023cff0a667ab882c361fd",
+    "semantic_hash": "cdfc323b48023cff0a667ab882c361fd"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.multisurface.test.tsx": {
-    "mtime": 1796301573.4403093,
-    "ast_hash": "8a6a6f0db5d99cb17beddfd8d471fd59",
-    "semantic_hash": "8a6a6f0db5d99cb17beddfd8d471fd59"
+    "mtime": 1798874944.1420248,
+    "ast_hash": "af3cf9349f15bed3f2a71d1247e4ff4d",
+    "semantic_hash": "af3cf9349f15bed3f2a71d1247e4ff4d"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.openCanvas.test.tsx": {
+    "mtime": 1798874944.1426084,
+    "ast_hash": "b372603872ad41b242b92575f0c03803",
+    "semantic_hash": "b372603872ad41b242b92575f0c03803"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.restore.test.tsx": {
-    "mtime": 1795024176.4413278,
-    "ast_hash": "4d9fafa4e0bfb16e9d0e2e72475c38c1",
-    "semantic_hash": "4d9fafa4e0bfb16e9d0e2e72475c38c1"
+    "mtime": 1798874944.1431172,
+    "ast_hash": "554b393946f1de92a281d8b183284977",
+    "semantic_hash": "554b393946f1de92a281d8b183284977"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.secondPhoto.test.tsx": {
+    "mtime": 1798874944.1435158,
+    "ast_hash": "34a5b504a0c6cd267874172df3d245cb",
+    "semantic_hash": "34a5b504a0c6cd267874172df3d245cb"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.serverCopy.test.tsx": {
-    "mtime": 1796480952.5706315,
-    "ast_hash": "a5f4b34d0ab39a5a50b9824a5f11d789",
-    "semantic_hash": "a5f4b34d0ab39a5a50b9824a5f11d789"
+    "mtime": 1798874944.1437812,
+    "ast_hash": "5b6bcefb2607295d566c3ff9d1520425",
+    "semantic_hash": "5b6bcefb2607295d566c3ff9d1520425"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.sidePreviews.test.tsx": {
-    "mtime": 1796514975.499888,
-    "ast_hash": "2310885e2f9da7c83bc797e2274d7656",
-    "semantic_hash": "2310885e2f9da7c83bc797e2274d7656"
+    "mtime": 1798874944.1440496,
+    "ast_hash": "bae7184896e8940139d5ebc0b2940aac",
+    "semantic_hash": "bae7184896e8940139d5ebc0b2940aac"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.splitRestore.test.tsx": {
+    "mtime": 1798785700.7269936,
+    "ast_hash": "9e6fdef6f868f8328d2cc978093d1eb6",
+    "semantic_hash": "9e6fdef6f868f8328d2cc978093d1eb6"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/page.swapSides.test.tsx": {
-    "mtime": 1797516561.56705,
-    "ast_hash": "efec8927c454e80b66792ebd8ff5c17e",
-    "semantic_hash": "efec8927c454e80b66792ebd8ff5c17e"
+    "mtime": 1798874944.1443782,
+    "ast_hash": "4ab9ea85e26a31a8bb3dffa2ccf15b80",
+    "semantic_hash": "4ab9ea85e26a31a8bb3dffa2ccf15b80"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/photo-list-gaps.test.ts": {
     "mtime": 1796964937.1785903,
@@ -1704,6 +1839,16 @@
     "ast_hash": "bceb1a03ee6f7790a3a1baaa34c9b7a2",
     "semantic_hash": "bceb1a03ee6f7790a3a1baaa34c9b7a2"
   },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/upload-prompt.test.ts": {
+    "mtime": 1798731048.5344326,
+    "ast_hash": "d25d49ea306edb72f085ba9d3908a8b0",
+    "semantic_hash": "d25d49ea306edb72f085ba9d3908a8b0"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useBlankCards.test.ts": {
+    "mtime": 1798112224.5184042,
+    "ast_hash": "a7b295244bffb1887df39a10f920695b",
+    "semantic_hash": "a7b295244bffb1887df39a10f920695b"
+  },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useBookPages.test.ts": {
     "mtime": 1796301573.4410284,
     "ast_hash": "2d7d7fae06c83cf485409a3d55e0a0ff",
@@ -1720,9 +1865,14 @@
     "semantic_hash": "aa4262701aee3ca21059d1f884d24b0b"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useCardActions.test.ts": {
-    "mtime": 1797516561.5690274,
-    "ast_hash": "d17c594a27939ed768aac5c3ce08b01f",
-    "semantic_hash": "d17c594a27939ed768aac5c3ce08b01f"
+    "mtime": 1798785700.730363,
+    "ast_hash": "bd51752d61d101a78ac19ba29938a83a",
+    "semantic_hash": "bd51752d61d101a78ac19ba29938a83a"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useColourLimit.test.ts": {
+    "mtime": 1798534726.123461,
+    "ast_hash": "99afdc57a1af2db4d49be01e9c3cdf51",
+    "semantic_hash": "99afdc57a1af2db4d49be01e9c3cdf51"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useDesignPersistence.test.ts": {
     "mtime": 1796506394.1632016,
@@ -1735,9 +1885,9 @@
     "semantic_hash": "ab5b4d2b77b401947da48293e11039dd"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useFileIntake.test.ts": {
-    "mtime": 1797516561.5695546,
-    "ast_hash": "600cf335865353cfc2277964bd1a680f",
-    "semantic_hash": "600cf335865353cfc2277964bd1a680f"
+    "mtime": 1798785700.7313342,
+    "ast_hash": "2d609f7623625cd395e434482efd3aac",
+    "semantic_hash": "2d609f7623625cd395e434482efd3aac"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useImposition.test.ts": {
     "mtime": 1791394515.0925064,
@@ -1745,9 +1895,9 @@
     "semantic_hash": "3421a5b935d28338bb9c8f67bc477cc5"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useLayoutLoader.test.ts": {
-    "mtime": 1793963458.4721217,
-    "ast_hash": "0c1955e1de7ae3188109ff60d28fd544",
-    "semantic_hash": "0c1955e1de7ae3188109ff60d28fd544"
+    "mtime": 1798794891.3824503,
+    "ast_hash": "ccea39d168ee9fee4bb72e1c2cb5a29d",
+    "semantic_hash": "ccea39d168ee9fee4bb72e1c2cb5a29d"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useLayoutTemplates.test.ts": {
     "mtime": 1793281529.3915236,
@@ -1780,14 +1930,14 @@
     "semantic_hash": "bd3ed1d23a0a0d31ab339f9241b46280"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useUnprintableText.test.ts": {
-    "mtime": 1795204888.5865026,
-    "ast_hash": "c13377dd57360193481e99a6c4fe1cb1",
-    "semantic_hash": "c13377dd57360193481e99a6c4fe1cb1"
+    "mtime": 1798112224.5192828,
+    "ast_hash": "4661010965a6c6e2eae15dd08671887d",
+    "semantic_hash": "4661010965a6c6e2eae15dd08671887d"
   },
-  "frontend/nextjs/src/app/editor/layout/[name]/__tests__/useVectorCards.test.ts": {
-    "mtime": 1797325009.330961,
-    "ast_hash": "f9a1201cb69dac2caf0064e8ba77ce9e",
-    "semantic_hash": "f9a1201cb69dac2caf0064e8ba77ce9e"
+  "frontend/nextjs/src/app/editor/layout/[name]/blank-design.ts": {
+    "mtime": 1798112224.5195382,
+    "ast_hash": "35b95b86546cae0f41a1af6a3f413aec",
+    "semantic_hash": "35b95b86546cae0f41a1af6a3f413aec"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/book-pages.ts": {
     "mtime": 1793169476.2729564,
@@ -1795,14 +1945,19 @@
     "semantic_hash": "cf94bb6dee21501fb1e230f2a5a467f2"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/canvas-merge.ts": {
-    "mtime": 1791881869.8212426,
-    "ast_hash": "dfaf4a6fcc502857de81e76a8026f8b6",
-    "semantic_hash": "dfaf4a6fcc502857de81e76a8026f8b6"
+    "mtime": 1798112224.5201225,
+    "ast_hash": "52d09de28a6d917931248a062f4a4662",
+    "semantic_hash": "52d09de28a6d917931248a062f4a4662"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/card-photos.ts": {
-    "mtime": 1797516561.5710204,
-    "ast_hash": "b6f6ab1c29165f06d52b49b2bdc8c86f",
-    "semantic_hash": "b6f6ab1c29165f06d52b49b2bdc8c86f"
+    "mtime": 1798212820.2400641,
+    "ast_hash": "e00260168c875e0722d96956d6bd618d",
+    "semantic_hash": "e00260168c875e0722d96956d6bd618d"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/colour-versions.ts": {
+    "mtime": 1798531865.2934432,
+    "ast_hash": "c4a9cf653a81b9bab3aceb1c6ccfc7e9",
+    "semantic_hash": "c4a9cf653a81b9bab3aceb1c6ccfc7e9"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/dialogs/AutoFillPickerDialog.tsx": {
     "mtime": 1795204888.5867953,
@@ -1814,15 +1969,20 @@
     "ast_hash": "41bd4c5896f2db4e35025a95b31f7c9a",
     "semantic_hash": "41bd4c5896f2db4e35025a95b31f7c9a"
   },
+  "frontend/nextjs/src/app/editor/layout/[name]/dialogs/ColourCountDialog.tsx": {
+    "mtime": 1798531865.2940106,
+    "ast_hash": "ff973d9e44831e4f8e8be56c23d088fd",
+    "semantic_hash": "ff973d9e44831e4f8e8be56c23d088fd"
+  },
   "frontend/nextjs/src/app/editor/layout/[name]/dialogs/DeleteConfirmDialog.tsx": {
     "mtime": 1795204888.5872612,
     "ast_hash": "c5095c222707f5de117a2f327fc9bc41",
     "semantic_hash": "c5095c222707f5de117a2f327fc9bc41"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/dialogs/DownloadOptionsDialog.tsx": {
-    "mtime": 1795204888.5876102,
-    "ast_hash": "34b4a78b7ccb861cec83533af849914b",
-    "semantic_hash": "34b4a78b7ccb861cec83533af849914b"
+    "mtime": 1797927519.2730548,
+    "ast_hash": "8f4fa1c3dadf4db2292825f0cd390f5e",
+    "semantic_hash": "8f4fa1c3dadf4db2292825f0cd390f5e"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/dialogs/EmbedDisclaimerDialog.tsx": {
     "mtime": 1795204888.587833,
@@ -1830,9 +1990,9 @@
     "semantic_hash": "b799cbfa64cb48cbdccc2c8c9ad256cf"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/dialogs/OverQuantityDialog.tsx": {
-    "mtime": 1796127987.126893,
-    "ast_hash": "d35491f74e63559e175847951a5b3919",
-    "semantic_hash": "d35491f74e63559e175847951a5b3919"
+    "mtime": 1798112224.521086,
+    "ast_hash": "44eaf58ddf776c006d6705757dfb5073",
+    "semantic_hash": "44eaf58ddf776c006d6705757dfb5073"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/dialogs/RepickConfirmDialog.tsx": {
     "mtime": 1795204888.5884545,
@@ -1844,20 +2004,30 @@
     "ast_hash": "cb69723f1450a4f2cf8e519ab53de437",
     "semantic_hash": "cb69723f1450a4f2cf8e519ab53de437"
   },
+  "frontend/nextjs/src/app/editor/layout/[name]/dialogs/TooManyCardsDialog.tsx": {
+    "mtime": 1798212820.240222,
+    "ast_hash": "f0cebb3548b09ff9ef57a7a671843246",
+    "semantic_hash": "f0cebb3548b09ff9ef57a7a671843246"
+  },
   "frontend/nextjs/src/app/editor/layout/[name]/dialogs/TruncatedImagesDialog.tsx": {
     "mtime": 1795204888.5890937,
     "ast_hash": "12baded5979e0ddeb9c341b8801f3ab7",
     "semantic_hash": "12baded5979e0ddeb9c341b8801f3ab7"
   },
+  "frontend/nextjs/src/app/editor/layout/[name]/dialogs/UnsavedSideDialog.tsx": {
+    "mtime": 1798212820.2405436,
+    "ast_hash": "e0acc542500bcc1ffb03f2e21292a5c3",
+    "semantic_hash": "e0acc542500bcc1ffb03f2e21292a5c3"
+  },
   "frontend/nextjs/src/app/editor/layout/[name]/editor-utils.ts": {
-    "mtime": 1795419291.9274478,
-    "ast_hash": "f1bd5a7911e51913191ca6e9eae518ae",
-    "semantic_hash": "f1bd5a7911e51913191ca6e9eae518ae"
+    "mtime": 1798874944.1450799,
+    "ast_hash": "487e6a07403333f96b68a738a4199b23",
+    "semantic_hash": "487e6a07403333f96b68a738a4199b23"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/fabric-renderer.ts": {
-    "mtime": 1797517618.6113772,
-    "ast_hash": "5e2ebc3ef7ef673c12964aa36c253262",
-    "semantic_hash": "5e2ebc3ef7ef673c12964aa36c253262"
+    "mtime": 1798737271.1276667,
+    "ast_hash": "7c6c3a79353a72d50fd67f0d5480b56d",
+    "semantic_hash": "7c6c3a79353a72d50fd67f0d5480b56d"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/file-refs.ts": {
     "mtime": 1790697734.6812415,
@@ -1870,9 +2040,9 @@
     "semantic_hash": "1875281816fc813396d8f700befdb16c"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/frame-cut-shade.ts": {
-    "mtime": 1796127987.1277893,
-    "ast_hash": "efa8ae4267c20b93dcafb233f181dceb",
-    "semantic_hash": "efa8ae4267c20b93dcafb233f181dceb"
+    "mtime": 1798737271.128059,
+    "ast_hash": "4c94584b515479a0a13c6b97b5614add",
+    "semantic_hash": "4c94584b515479a0a13c6b97b5614add"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/frame-display.ts": {
     "mtime": 1795204888.5902486,
@@ -1885,9 +2055,9 @@
     "semantic_hash": "3c36929ceb4acf94a5487c7de315ed44"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/group-selection.ts": {
-    "mtime": 1796506394.1643689,
-    "ast_hash": "6a591fe6653a10cc8d6fce1d70aefdb9",
-    "semantic_hash": "6a591fe6653a10cc8d6fce1d70aefdb9"
+    "mtime": 1798112224.5217571,
+    "ast_hash": "b0b0637a86dda0141a541444ad485a2c",
+    "semantic_hash": "b0b0637a86dda0141a541444ad485a2c"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/imposition.ts": {
     "mtime": 1796305334.9726732,
@@ -1895,9 +2065,14 @@
     "semantic_hash": "e50df381eb4f5a862f4bf460da27a044"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/layout-template.ts": {
-    "mtime": 1793281529.3975294,
-    "ast_hash": "b73596b5a4c5d6a902a0c098e2d5eb7a",
-    "semantic_hash": "b73596b5a4c5d6a902a0c098e2d5eb7a"
+    "mtime": 1798112224.5222692,
+    "ast_hash": "c7dee80865c9b6c85220edd66cd32b54",
+    "semantic_hash": "c7dee80865c9b6c85220edd66cd32b54"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/layout.tsx": {
+    "mtime": 1798874944.1452463,
+    "ast_hash": "f3aadf0762e499d154a6d5f92594fd45",
+    "semantic_hash": "f3aadf0762e499d154a6d5f92594fd45"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/orientation.ts": {
     "mtime": 1792935193.5830803,
@@ -1905,9 +2080,9 @@
     "semantic_hash": "2680faea6c463c96df5f5205418c2054"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/page.tsx": {
-    "mtime": 1797517618.6116884,
-    "ast_hash": "5ffa712f2651e3ce6e53b7ebac43ee83",
-    "semantic_hash": "5ffa712f2651e3ce6e53b7ebac43ee83"
+    "mtime": 1798794891.3830922,
+    "ast_hash": "36d4317b81f425039e610f688020a313",
+    "semantic_hash": "36d4317b81f425039e610f688020a313"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/photo-list-gaps.ts": {
     "mtime": 1796964937.1799316,
@@ -1930,9 +2105,9 @@
     "semantic_hash": "0369332d9d5247c6d7062e0fdfd21c51"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/side-cards.ts": {
-    "mtime": 1797516561.5728662,
-    "ast_hash": "e78bea7612663cb12557f1342f3d701f",
-    "semantic_hash": "e78bea7612663cb12557f1342f3d701f"
+    "mtime": 1798112224.522682,
+    "ast_hash": "05e4461d836ad0d80d66baaf198c5f60",
+    "semantic_hash": "05e4461d836ad0d80d66baaf198c5f60"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/surface-allocation.ts": {
     "mtime": 1796301573.4429452,
@@ -1945,9 +2120,19 @@
     "semantic_hash": "19c2490157a28349dad2f266cbeaebb4"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/types.ts": {
-    "mtime": 1797529577.911126,
-    "ast_hash": "876df76051b1609ffb7f65615c9705ef",
-    "semantic_hash": "876df76051b1609ffb7f65615c9705ef"
+    "mtime": 1798531865.295543,
+    "ast_hash": "b630bcd7c58efc67efef93073e50ddc4",
+    "semantic_hash": "b630bcd7c58efc67efef93073e50ddc4"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/upload-prompt.ts": {
+    "mtime": 1798731048.5358052,
+    "ast_hash": "5553864b145160fc3d9f6107b005a07a",
+    "semantic_hash": "5553864b145160fc3d9f6107b005a07a"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/useBlankCards.ts": {
+    "mtime": 1798112224.5232108,
+    "ast_hash": "2daed8318fccbd9633a7b15e1506dbc1",
+    "semantic_hash": "2daed8318fccbd9633a7b15e1506dbc1"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useBookPages.ts": {
     "mtime": 1796301573.4432528,
@@ -1965,19 +2150,24 @@
     "semantic_hash": "f7b61a5cdbd1991192ae0a54e39a73c2"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useCanvasGeneration.ts": {
-    "mtime": 1797516561.5739691,
-    "ast_hash": "c51511c1e32435d7971f98207d576034",
-    "semantic_hash": "c51511c1e32435d7971f98207d576034"
+    "mtime": 1798116185.148465,
+    "ast_hash": "2ea3fe59f5ebd30a6fbbb4a660cfc0bf",
+    "semantic_hash": "2ea3fe59f5ebd30a6fbbb4a660cfc0bf"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useCardActions.ts": {
-    "mtime": 1797516561.5744436,
-    "ast_hash": "6aea92f281fc0b90d27a80f9169c4f81",
-    "semantic_hash": "6aea92f281fc0b90d27a80f9169c4f81"
+    "mtime": 1798785700.7320328,
+    "ast_hash": "0ec7593153061e8d9a591986ec7465ce",
+    "semantic_hash": "0ec7593153061e8d9a591986ec7465ce"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/useColourLimit.ts": {
+    "mtime": 1798534726.1238134,
+    "ast_hash": "dc579babce5db584456f5733ffc58b63",
+    "semantic_hash": "dc579babce5db584456f5733ffc58b63"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useDesignPersistence.ts": {
-    "mtime": 1797325009.3320549,
-    "ast_hash": "ff85d4084ebdb17be97ccce6f934f362",
-    "semantic_hash": "ff85d4084ebdb17be97ccce6f934f362"
+    "mtime": 1798731048.538159,
+    "ast_hash": "2c9d63609e87c0be1b8cf1819d5926de",
+    "semantic_hash": "2c9d63609e87c0be1b8cf1819d5926de"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useEditorEnvironment.ts": {
     "mtime": 1795204888.5927544,
@@ -1985,24 +2175,29 @@
     "semantic_hash": "dd691ea0a0dede67a0d701a8cad626fe"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useFileIntake.ts": {
-    "mtime": 1796964937.180485,
-    "ast_hash": "713eee25222430cfc6d39262422e4325",
-    "semantic_hash": "713eee25222430cfc6d39262422e4325"
+    "mtime": 1798785700.7330596,
+    "ast_hash": "61a91077df770107b0c9392de1cb375e",
+    "semantic_hash": "61a91077df770107b0c9392de1cb375e"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useImposition.ts": {
-    "mtime": 1795422939.1857035,
-    "ast_hash": "6e0d665ad31034e276582e44039479e2",
-    "semantic_hash": "6e0d665ad31034e276582e44039479e2"
+    "mtime": 1798737271.1284118,
+    "ast_hash": "29095b1519b495155a041d698fc933b2",
+    "semantic_hash": "29095b1519b495155a041d698fc933b2"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useLayoutLoader.ts": {
-    "mtime": 1797516561.574792,
-    "ast_hash": "cd15b37b1c50afff91081250ca9d7139",
-    "semantic_hash": "cd15b37b1c50afff91081250ca9d7139"
+    "mtime": 1798794891.3835762,
+    "ast_hash": "f73f34fec3b8d2b9cad2f060a97d33cd",
+    "semantic_hash": "f73f34fec3b8d2b9cad2f060a97d33cd"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useLayoutTemplates.ts": {
     "mtime": 1793281529.4001331,
     "ast_hash": "809d59f7376c7da9bfc279b4acd3a627",
     "semantic_hash": "809d59f7376c7da9bfc279b4acd3a627"
+  },
+  "frontend/nextjs/src/app/editor/layout/[name]/useOpenCanvasFirst.ts": {
+    "mtime": 1798112224.5247586,
+    "ast_hash": "40dd3c1b274c375ac02d0e8b9f2ba28d",
+    "semantic_hash": "40dd3c1b274c375ac02d0e8b9f2ba28d"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/usePanGesture.ts": {
     "mtime": 1796467018.94968,
@@ -2010,9 +2205,9 @@
     "semantic_hash": "28536e41651a94016ed1d7d74754a2fe"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useParentRestore.ts": {
-    "mtime": 1796480952.5737193,
-    "ast_hash": "c905b3d3abf0f11ee44a1e5e665c35ee",
-    "semantic_hash": "c905b3d3abf0f11ee44a1e5e665c35ee"
+    "mtime": 1798116185.1502984,
+    "ast_hash": "dcb43a044004dd12204a953dbe82fd46",
+    "semantic_hash": "dcb43a044004dd12204a953dbe82fd46"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useQuickRailBelow.ts": {
     "mtime": 1795331952.1357615,
@@ -2025,9 +2220,9 @@
     "semantic_hash": "ce2d39e0a89c794b180ef503a9fb4165"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useServerRender.ts": {
-    "mtime": 1797516561.575389,
-    "ast_hash": "cbd0fa021154be3136aeb380ad21cd9b",
-    "semantic_hash": "cbd0fa021154be3136aeb380ad21cd9b"
+    "mtime": 1798313975.0304053,
+    "ast_hash": "8ecf49b6b4905c4642fc9067af54c65b",
+    "semantic_hash": "8ecf49b6b4905c4642fc9067af54c65b"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useStickyToolbar.ts": {
     "mtime": 1791394515.1025388,
@@ -2040,29 +2235,24 @@
     "semantic_hash": "6ddea7346ca256d4d9014b68f11cfaad"
   },
   "frontend/nextjs/src/app/editor/layout/[name]/useUnprintableText.ts": {
-    "mtime": 1795422939.186262,
-    "ast_hash": "28dfdbd1bb697e5626a942ece0ed0836",
-    "semantic_hash": "28dfdbd1bb697e5626a942ece0ed0836"
-  },
-  "frontend/nextjs/src/app/editor/layout/[name]/useVectorCards.ts": {
-    "mtime": 1797325009.333831,
-    "ast_hash": "6043a71edc5ff0cfb0cea33eef9a077a",
-    "semantic_hash": "6043a71edc5ff0cfb0cea33eef9a077a"
+    "mtime": 1798112224.5255883,
+    "ast_hash": "fb83efa171afb5bedbd1bef742d30721",
+    "semantic_hash": "fb83efa171afb5bedbd1bef742d30721"
   },
   "frontend/nextjs/src/app/editor/layouts/CreateLayoutCards.tsx": {
-    "mtime": 1795286644.1065376,
-    "ast_hash": "3d3541bb3afeef9ba302534f1cc03885",
-    "semantic_hash": "3d3541bb3afeef9ba302534f1cc03885"
+    "mtime": 1798874944.1459472,
+    "ast_hash": "e4f2d2613188b07600ece1dc970ad972",
+    "semantic_hash": "e4f2d2613188b07600ece1dc970ad972"
   },
   "frontend/nextjs/src/app/editor/layouts/LayoutCard.tsx": {
-    "mtime": 1795286644.1069274,
-    "ast_hash": "176b6c1ccd6e886f2c5d9964091d4c83",
-    "semantic_hash": "176b6c1ccd6e886f2c5d9964091d4c83"
+    "mtime": 1798874944.1464014,
+    "ast_hash": "da929ad89a7b40e89fd3d51a45368864",
+    "semantic_hash": "da929ad89a7b40e89fd3d51a45368864"
   },
   "frontend/nextjs/src/app/editor/layouts/LayoutEditorModal.tsx": {
-    "mtime": 1797516561.5758348,
-    "ast_hash": "d4aa36c7d92a4563c9d7a75cc1e2f708",
-    "semantic_hash": "d4aa36c7d92a4563c9d7a75cc1e2f708"
+    "mtime": 1798874944.14698,
+    "ast_hash": "167274eda018fceab9407abccd9a9887",
+    "semantic_hash": "167274eda018fceab9407abccd9a9887"
   },
   "frontend/nextjs/src/app/editor/layouts/LayoutFabricPreview.tsx": {
     "mtime": 1797516561.5762758,
@@ -2085,19 +2275,19 @@
     "semantic_hash": "d406b7775e404426e4583f885c88b953"
   },
   "frontend/nextjs/src/app/editor/layouts/__tests__/layout-form-utils.test.ts": {
-    "mtime": 1797516561.577867,
-    "ast_hash": "ca47b5b607cc048e517c0e6f8d173670",
-    "semantic_hash": "ca47b5b607cc048e517c0e6f8d173670"
+    "mtime": 1798731048.5417614,
+    "ast_hash": "09a417960dcebcbd8da1a7e1d5eaa770",
+    "semantic_hash": "09a417960dcebcbd8da1a7e1d5eaa770"
   },
   "frontend/nextjs/src/app/editor/layouts/__tests__/layouts-page-harness.tsx": {
-    "mtime": 1797516561.5784173,
-    "ast_hash": "54bf5978e7c79d7bc0095db7a86ec79d",
-    "semantic_hash": "54bf5978e7c79d7bc0095db7a86ec79d"
+    "mtime": 1798731048.5427134,
+    "ast_hash": "27d09446cf754e05604eeb2475674b44",
+    "semantic_hash": "27d09446cf754e05604eeb2475674b44"
   },
   "frontend/nextjs/src/app/editor/layouts/__tests__/page.characterization.test.tsx": {
-    "mtime": 1796387588.4086647,
-    "ast_hash": "1d8994b93ccef1dd80ca4dd5a395a3ad",
-    "semantic_hash": "1d8994b93ccef1dd80ca4dd5a395a3ad"
+    "mtime": 1798731048.5434673,
+    "ast_hash": "8a24ed7b2da5b08b684cda36174e5361",
+    "semantic_hash": "8a24ed7b2da5b08b684cda36174e5361"
   },
   "frontend/nextjs/src/app/editor/layouts/__tests__/useLayoutForm.test.tsx": {
     "mtime": 1797324028.19386,
@@ -2105,24 +2295,34 @@
     "semantic_hash": "a0ac26a23a523b751342f56ab210db51"
   },
   "frontend/nextjs/src/app/editor/layouts/book/[name]/__tests__/page.test.tsx": {
-    "mtime": 1791828944.2894876,
-    "ast_hash": "940b3de6d4a2e2dd51b617eaddedefbd",
-    "semantic_hash": "940b3de6d4a2e2dd51b617eaddedefbd"
+    "mtime": 1798212820.2432485,
+    "ast_hash": "2256c1dea69b2b88d81af48b235b8667",
+    "semantic_hash": "2256c1dea69b2b88d81af48b235b8667"
+  },
+  "frontend/nextjs/src/app/editor/layouts/book/[name]/layout.tsx": {
+    "mtime": 1798874944.147228,
+    "ast_hash": "498b7773f8aef1cbb6437cb4c7bca114",
+    "semantic_hash": "498b7773f8aef1cbb6437cb4c7bca114"
   },
   "frontend/nextjs/src/app/editor/layouts/book/[name]/page.tsx": {
-    "mtime": 1792935193.5858746,
-    "ast_hash": "ea9af036df36e86d178e2466343cbb84",
-    "semantic_hash": "ea9af036df36e86d178e2466343cbb84"
+    "mtime": 1798212820.2437837,
+    "ast_hash": "70ea7d46b041005f54907a4212179d5c",
+    "semantic_hash": "70ea7d46b041005f54907a4212179d5c"
   },
   "frontend/nextjs/src/app/editor/layouts/calendar/[name]/__tests__/page.test.tsx": {
-    "mtime": 1791828944.2910376,
-    "ast_hash": "a5714196191dfdc946083257b198c9c9",
-    "semantic_hash": "a5714196191dfdc946083257b198c9c9"
+    "mtime": 1798212820.2443764,
+    "ast_hash": "c678c20e3688aae26b1f78c17b16293b",
+    "semantic_hash": "c678c20e3688aae26b1f78c17b16293b"
+  },
+  "frontend/nextjs/src/app/editor/layouts/calendar/[name]/layout.tsx": {
+    "mtime": 1798874944.1475403,
+    "ast_hash": "b7761406bfb349a001c62917daa18b08",
+    "semantic_hash": "b7761406bfb349a001c62917daa18b08"
   },
   "frontend/nextjs/src/app/editor/layouts/calendar/[name]/page.tsx": {
-    "mtime": 1794818707.9089384,
-    "ast_hash": "b7f22394270e799def73dfb4a23a1364",
-    "semantic_hash": "b7f22394270e799def73dfb4a23a1364"
+    "mtime": 1798212820.2451117,
+    "ast_hash": "fd9d732e4d44e301f1eb76b012ab8ce7",
+    "semantic_hash": "fd9d732e4d44e301f1eb76b012ab8ce7"
   },
   "frontend/nextjs/src/app/editor/layouts/dialogs/DeleteLayoutDialog.tsx": {
     "mtime": 1795234739.8541045,
@@ -2169,25 +2369,40 @@
     "ast_hash": "6ee272a93d8102eed8d1e9452f194cf5",
     "semantic_hash": "6ee272a93d8102eed8d1e9452f194cf5"
   },
+  "frontend/nextjs/src/app/editor/layouts/holidays/layout.tsx": {
+    "mtime": 1798874944.1476977,
+    "ast_hash": "867ed77206c7b09d8c749a2d2b40e882",
+    "semantic_hash": "867ed77206c7b09d8c749a2d2b40e882"
+  },
   "frontend/nextjs/src/app/editor/layouts/holidays/page.tsx": {
     "mtime": 1791828944.2926505,
     "ast_hash": "e531fa856713d9538f1c6a7f7c6e41d9",
     "semantic_hash": "e531fa856713d9538f1c6a7f7c6e41d9"
   },
   "frontend/nextjs/src/app/editor/layouts/layout-form-utils.ts": {
-    "mtime": 1797516561.5793328,
-    "ast_hash": "bd770edc76dc7fe37fb262bd6d123f0d",
-    "semantic_hash": "bd770edc76dc7fe37fb262bd6d123f0d"
+    "mtime": 1798731048.5442264,
+    "ast_hash": "e91bf2326c95adc07ed621054742dc5d",
+    "semantic_hash": "e91bf2326c95adc07ed621054742dc5d"
+  },
+  "frontend/nextjs/src/app/editor/layouts/layout.tsx": {
+    "mtime": 1798874944.147833,
+    "ast_hash": "78e83c0c5d4cdf775a76821bbf8fbca3",
+    "semantic_hash": "78e83c0c5d4cdf775a76821bbf8fbca3"
   },
   "frontend/nextjs/src/app/editor/layouts/page.tsx": {
-    "mtime": 1797516561.5797317,
-    "ast_hash": "c8aca2807f96fdce130477b829aaaad3",
-    "semantic_hash": "c8aca2807f96fdce130477b829aaaad3"
+    "mtime": 1798874944.1484969,
+    "ast_hash": "acf625eaf2eecef8babbbed7ec757e6a",
+    "semantic_hash": "acf625eaf2eecef8babbbed7ec757e6a"
   },
   "frontend/nextjs/src/app/editor/layouts/tags/TagManager.tsx": {
     "mtime": 1793281529.403074,
     "ast_hash": "c252243e57a1cb914f5b7df6465107e0",
     "semantic_hash": "c252243e57a1cb914f5b7df6465107e0"
+  },
+  "frontend/nextjs/src/app/editor/layouts/tags/layout.tsx": {
+    "mtime": 1798874944.14877,
+    "ast_hash": "6d75c13e1e6e34bc311dc5e116a1b9be",
+    "semantic_hash": "6d75c13e1e6e34bc311dc5e116a1b9be"
   },
   "frontend/nextjs/src/app/editor/layouts/tags/page.tsx": {
     "mtime": 1792935193.5880053,
@@ -2195,19 +2410,24 @@
     "semantic_hash": "0c252021419a41afe2620b033e0006bd"
   },
   "frontend/nextjs/src/app/editor/layouts/templates/[layout]/[id]/page.tsx": {
-    "mtime": 1797516561.580357,
-    "ast_hash": "ec240ba8a552d127cb58baf8c8a40cae",
-    "semantic_hash": "ec240ba8a552d127cb58baf8c8a40cae"
+    "mtime": 1798874944.149419,
+    "ast_hash": "77bf776bf14fa2b5782cb798d4c996cb",
+    "semantic_hash": "77bf776bf14fa2b5782cb798d4c996cb"
   },
   "frontend/nextjs/src/app/editor/layouts/templates/[layout]/page.tsx": {
     "mtime": 1795422939.188404,
     "ast_hash": "c637f9afdebcbdc559a3c90ab7be7d0b",
     "semantic_hash": "c637f9afdebcbdc559a3c90ab7be7d0b"
   },
+  "frontend/nextjs/src/app/editor/layouts/templates/layout.tsx": {
+    "mtime": 1798874944.1495867,
+    "ast_hash": "955cee1535e861651ab6accded30fb33",
+    "semantic_hash": "955cee1535e861651ab6accded30fb33"
+  },
   "frontend/nextjs/src/app/editor/layouts/templates/page.tsx": {
-    "mtime": 1795422939.1890209,
-    "ast_hash": "ad4c5130819b93cc90fffedfa6f7c925",
-    "semantic_hash": "ad4c5130819b93cc90fffedfa6f7c925"
+    "mtime": 1798874944.1502612,
+    "ast_hash": "62eba1c7317585451221ca77732f6145",
+    "semantic_hash": "62eba1c7317585451221ca77732f6145"
   },
   "frontend/nextjs/src/app/editor/layouts/useEditFromAddress.ts": {
     "mtime": 1796127987.133243,
@@ -2215,24 +2435,24 @@
     "semantic_hash": "fca7764f81bc7a4520c58fcd9afa9fa8"
   },
   "frontend/nextjs/src/app/editor/layouts/useEditInAddress.ts": {
-    "mtime": 1796127987.1335433,
-    "ast_hash": "5e2ffc20daa02a7a58c934f0301e58f8",
-    "semantic_hash": "5e2ffc20daa02a7a58c934f0301e58f8"
+    "mtime": 1798212820.2493575,
+    "ast_hash": "e799d671d85293b32e7b812926ef76ce",
+    "semantic_hash": "e799d671d85293b32e7b812926ef76ce"
   },
   "frontend/nextjs/src/app/editor/layouts/useLayoutForm.ts": {
-    "mtime": 1797516561.580685,
-    "ast_hash": "8320f9711bac9e39b4673168f52db4bc",
-    "semantic_hash": "8320f9711bac9e39b4673168f52db4bc"
+    "mtime": 1798313975.050665,
+    "ast_hash": "9e0e39daad0208e8ee0c9dfc0e8c5ac0",
+    "semantic_hash": "9e0e39daad0208e8ee0c9dfc0e8c5ac0"
   },
   "frontend/nextjs/src/app/editor/layouts/useLayoutList.ts": {
-    "mtime": 1795422939.190481,
-    "ast_hash": "b6cbc4cb57e8d7c147cd47a79ccf2b39",
-    "semantic_hash": "b6cbc4cb57e8d7c147cd47a79ccf2b39"
+    "mtime": 1798731048.5448303,
+    "ast_hash": "acc9df9e0b4f347b4f7df6e08898a1fc",
+    "semantic_hash": "acc9df9e0b4f347b4f7df6e08898a1fc"
   },
   "frontend/nextjs/src/app/editor/layouts/useLayoutsHeader.tsx": {
-    "mtime": 1795331952.138898,
-    "ast_hash": "53240a0833767cb34c71852584641df9",
-    "semantic_hash": "53240a0833767cb34c71852584641df9"
+    "mtime": 1798212820.2502487,
+    "ast_hash": "8237bb03f701c64f6ead04a5aff7cba7",
+    "semantic_hash": "8237bb03f701c64f6ead04a5aff7cba7"
   },
   "frontend/nextjs/src/app/editor/layouts/useModalScrollRestore.ts": {
     "mtime": 1795286644.1099105,
@@ -2245,14 +2465,19 @@
     "semantic_hash": "1de74ea42d100cbb6bcf79581460b13c"
   },
   "frontend/nextjs/src/app/layout.tsx": {
-    "mtime": 1795204888.5951843,
-    "ast_hash": "fb8c5cdfd92ab790989261c891d364c9",
-    "semantic_hash": "fb8c5cdfd92ab790989261c891d364c9"
+    "mtime": 1798874944.1507633,
+    "ast_hash": "ab6a2bf43ef4e4fe0eb1973e8ba6b5b0",
+    "semantic_hash": "ab6a2bf43ef4e4fe0eb1973e8ba6b5b0"
   },
   "frontend/nextjs/src/app/login/__tests__/page.test.tsx": {
     "mtime": 1795204888.5954678,
     "ast_hash": "40f2f794241f2f8a578fd73fe10db2f4",
     "semantic_hash": "40f2f794241f2f8a578fd73fe10db2f4"
+  },
+  "frontend/nextjs/src/app/login/layout.tsx": {
+    "mtime": 1798874944.151027,
+    "ast_hash": "046737becc70cd2129394384d7948353",
+    "semantic_hash": "046737becc70cd2129394384d7948353"
   },
   "frontend/nextjs/src/app/login/page.tsx": {
     "mtime": 1795204888.5957494,
@@ -2280,9 +2505,9 @@
     "semantic_hash": "0f782fc9bcc1c5e1a02f4e958bf92a18"
   },
   "frontend/nextjs/src/components/BookLayoutEditor.tsx": {
-    "mtime": 1792935193.5885804,
-    "ast_hash": "aa09b0af60b2124d3defc1c13a4fa58a",
-    "semantic_hash": "aa09b0af60b2124d3defc1c13a4fa58a"
+    "mtime": 1798212820.2506788,
+    "ast_hash": "b3cb13b5048e118c244cbba28397feed",
+    "semantic_hash": "b3cb13b5048e118c244cbba28397feed"
   },
   "frontend/nextjs/src/components/CalendarCellPhoto.tsx": {
     "mtime": 1793963458.4777284,
@@ -2315,9 +2540,9 @@
     "semantic_hash": "f117b166ca899df044c31e4e1794a17a"
   },
   "frontend/nextjs/src/components/CalendarLayoutEditor.tsx": {
-    "mtime": 1795204888.598229,
-    "ast_hash": "8ad9fe6e3c9b9c5b8d1cdd762487f53a",
-    "semantic_hash": "8ad9fe6e3c9b9c5b8d1cdd762487f53a"
+    "mtime": 1798212820.2514277,
+    "ast_hash": "e6e4cc6c34b9c30fdf2d8b23b0423e07",
+    "semantic_hash": "e6e4cc6c34b9c30fdf2d8b23b0423e07"
   },
   "frontend/nextjs/src/components/CalendarMmRectFields.tsx": {
     "mtime": 1794818707.9123433,
@@ -2360,9 +2585,9 @@
     "semantic_hash": "153f0eb1413f25dd0a4699b9f6c4238a"
   },
   "frontend/nextjs/src/components/ImportDesignDialog.tsx": {
-    "mtime": 1795422939.1925724,
-    "ast_hash": "cbe1bc8ca73e3c28e21ec1a5a1e3d5b4",
-    "semantic_hash": "cbe1bc8ca73e3c28e21ec1a5a1e3d5b4"
+    "mtime": 1798731048.545376,
+    "ast_hash": "3d29fd15be90debb953b54eb2c656601",
+    "semantic_hash": "3d29fd15be90debb953b54eb2c656601"
   },
   "frontend/nextjs/src/components/LayoutSVG.tsx": {
     "mtime": 1796351756.2651532,
@@ -2390,9 +2615,9 @@
     "semantic_hash": "04f9e186a817ddff8985796fc0eb14e4"
   },
   "frontend/nextjs/src/components/TemplateCard.tsx": {
-    "mtime": 1795204888.601187,
-    "ast_hash": "5d283d4ee17793a4df4c765250f33649",
-    "semantic_hash": "5d283d4ee17793a4df4c765250f33649"
+    "mtime": 1798874944.1515305,
+    "ast_hash": "b6c0fc118913faaa6927388e1d5ce6a8",
+    "semantic_hash": "b6c0fc118913faaa6927388e1d5ce6a8"
   },
   "frontend/nextjs/src/components/TemplateSizePicker.tsx": {
     "mtime": 1794818707.9136,
@@ -2460,9 +2685,9 @@
     "semantic_hash": "1c3a559332217022d3d313c1a7d80812"
   },
   "frontend/nextjs/src/components/__tests__/ImportDesignDialog.test.tsx": {
-    "mtime": 1794818707.916232,
-    "ast_hash": "617f546ee85c9ed808fe04a551bebeb0",
-    "semantic_hash": "617f546ee85c9ed808fe04a551bebeb0"
+    "mtime": 1798731048.5460646,
+    "ast_hash": "ec1c7944eb010338575cdb870bfd1e7f",
+    "semantic_hash": "ec1c7944eb010338575cdb870bfd1e7f"
   },
   "frontend/nextjs/src/components/__tests__/LayoutSVG.test.tsx": {
     "mtime": 1796387588.4104,
@@ -2495,9 +2720,9 @@
     "semantic_hash": "c7d57914c1e7a6ef016e762e8bf97165"
   },
   "frontend/nextjs/src/components/ui/OrientationToggle.tsx": {
-    "mtime": 1793281529.4134705,
-    "ast_hash": "c8e235e2cd9b8bffc633a0ee2ea4f1f3",
-    "semantic_hash": "c8e235e2cd9b8bffc633a0ee2ea4f1f3"
+    "mtime": 1798794891.3839996,
+    "ast_hash": "9e84772034475355ffbe9f1ba74e9c0e",
+    "semantic_hash": "9e84772034475355ffbe9f1ba74e9c0e"
   },
   "frontend/nextjs/src/components/ui/SearchInput.tsx": {
     "mtime": 1795204888.6037464,
@@ -2550,14 +2775,34 @@
     "semantic_hash": "8ea0db8b403c5cebc87f1926a1e5c580"
   },
   "frontend/nextjs/src/lib/__tests__/announcer.test.tsx": {
-    "mtime": 1795204888.6053994,
-    "ast_hash": "89752319e5e2c3fd7690d7ed16217586",
-    "semantic_hash": "89752319e5e2c3fd7690d7ed16217586"
+    "mtime": 1798794891.3843417,
+    "ast_hash": "fd1e140d028392a0617efcbadb1cd349",
+    "semantic_hash": "fd1e140d028392a0617efcbadb1cd349"
   },
   "frontend/nextjs/src/lib/__tests__/app-role.test.ts": {
     "mtime": 1797319699.8366246,
     "ast_hash": "9edc5e1a0e218af0709c0f7599e61077",
     "semantic_hash": "9edc5e1a0e218af0709c0f7599e61077"
+  },
+  "frontend/nextjs/src/lib/__tests__/arc-text-edit.test.ts": {
+    "mtime": 1798112224.5274158,
+    "ast_hash": "cf4e8275f2f1b931a9731b7e605510ac",
+    "semantic_hash": "cf4e8275f2f1b931a9731b7e605510ac"
+  },
+  "frontend/nextjs/src/lib/__tests__/arc-text-fit.test.ts": {
+    "mtime": 1798112224.5275288,
+    "ast_hash": "c8a537859ea7ca3f16d9dd434519e735",
+    "semantic_hash": "c8a537859ea7ca3f16d9dd434519e735"
+  },
+  "frontend/nextjs/src/lib/__tests__/arc-text-object.test.ts": {
+    "mtime": 1798112224.5276356,
+    "ast_hash": "0600ea6a9ce368f7029967320eb29183",
+    "semantic_hash": "0600ea6a9ce368f7029967320eb29183"
+  },
+  "frontend/nextjs/src/lib/__tests__/arc-text.test.ts": {
+    "mtime": 1798112224.5277386,
+    "ast_hash": "362f9d09a32f8f0724f939d89b30ae42",
+    "semantic_hash": "362f9d09a32f8f0724f939d89b30ae42"
   },
   "frontend/nextjs/src/lib/__tests__/book-layout.parity.test.ts": {
     "mtime": 1786714653.6119483,
@@ -2580,9 +2825,9 @@
     "semantic_hash": "6ab42a98800d0ed33a18aa4022861e35"
   },
   "frontend/nextjs/src/lib/__tests__/calendar-cell-upload.test.ts": {
-    "mtime": 1786730667.3485935,
-    "ast_hash": "eaa467669a641760285ff5af967dbc42",
-    "semantic_hash": "eaa467669a641760285ff5af967dbc42"
+    "mtime": 1798785700.7337296,
+    "ast_hash": "6021d3fb46af914097c3bae6f36276f7",
+    "semantic_hash": "6021d3fb46af914097c3bae6f36276f7"
   },
   "frontend/nextjs/src/lib/__tests__/calendar-covers.parity.test.ts": {
     "mtime": 1794818707.9166434,
@@ -2604,6 +2849,21 @@
     "ast_hash": "6ee322d7cecc837dd0059dfa6b963cfb",
     "semantic_hash": "6ee322d7cecc837dd0059dfa6b963cfb"
   },
+  "frontend/nextjs/src/lib/__tests__/colour-match.test.ts": {
+    "mtime": 1798313975.054738,
+    "ast_hash": "eaa53cc739e1fb93b539a40ca6ff6b57",
+    "semantic_hash": "eaa53cc739e1fb93b539a40ca6ff6b57"
+  },
+  "frontend/nextjs/src/lib/__tests__/curved-text.test.ts": {
+    "mtime": 1798112224.5278432,
+    "ast_hash": "090a7c274806b515f459982a1eaf254b",
+    "semantic_hash": "090a7c274806b515f459982a1eaf254b"
+  },
+  "frontend/nextjs/src/lib/__tests__/dark-product.test.ts": {
+    "mtime": 1798534726.1240594,
+    "ast_hash": "bebcdd77fb6a42b3b67d6271af18d4c7",
+    "semantic_hash": "bebcdd77fb6a42b3b67d6271af18d4c7"
+  },
   "frontend/nextjs/src/lib/__tests__/dashboard-filter.test.ts": {
     "mtime": 1793281529.4149566,
     "ast_hash": "ec85f47ea83bc7e57961233d801a6d7f",
@@ -2620,9 +2880,9 @@
     "semantic_hash": "b8ec21b0f878f3969b97357d82c46dc3"
   },
   "frontend/nextjs/src/lib/__tests__/fabric-gesture.test.ts": {
-    "mtime": 1796506394.1669583,
-    "ast_hash": "8354b61f9fdd89cd260be4a29944dd85",
-    "semantic_hash": "8354b61f9fdd89cd260be4a29944dd85"
+    "mtime": 1798112224.5283797,
+    "ast_hash": "f696f09d1bf47a9a65541f9d38753c6d",
+    "semantic_hash": "f696f09d1bf47a9a65541f9d38753c6d"
   },
   "frontend/nextjs/src/lib/__tests__/fabric-selection.test.ts": {
     "mtime": 1797516561.581461,
@@ -2660,9 +2920,9 @@
     "semantic_hash": "050f245eab5c4e35df79bb223c478d2b"
   },
   "frontend/nextjs/src/lib/__tests__/heic-convert.test.ts": {
-    "mtime": 1797516561.5818994,
-    "ast_hash": "86d790d28ec1e1349ec939f4074ff260",
-    "semantic_hash": "86d790d28ec1e1349ec939f4074ff260"
+    "mtime": 1798785700.7342637,
+    "ast_hash": "e9f39f22599473eaeb0fcc570100b0d6",
+    "semantic_hash": "e9f39f22599473eaeb0fcc570100b0d6"
   },
   "frontend/nextjs/src/lib/__tests__/icon-raster.test.ts": {
     "mtime": 1791881869.833907,
@@ -2679,15 +2939,20 @@
     "ast_hash": "b43217204f3a5fcb2a2cf184bf9f2465",
     "semantic_hash": "b43217204f3a5fcb2a2cf184bf9f2465"
   },
+  "frontend/nextjs/src/lib/__tests__/layout-search.test.ts": {
+    "mtime": 1798731048.5463862,
+    "ast_hash": "2d5b7c48e20b075cd7c4afca816eb087",
+    "semantic_hash": "2d5b7c48e20b075cd7c4afca816eb087"
+  },
   "frontend/nextjs/src/lib/__tests__/layout-tags.test.ts": {
     "mtime": 1792935193.5916433,
     "ast_hash": "f3373ed077e8ac8820b8a45c64d2dcdf",
     "semantic_hash": "f3373ed077e8ac8820b8a45c64d2dcdf"
   },
   "frontend/nextjs/src/lib/__tests__/line-art.test.ts": {
-    "mtime": 1797529577.9113464,
-    "ast_hash": "fc98d06ace92a519bee7878623064dec",
-    "semantic_hash": "fc98d06ace92a519bee7878623064dec"
+    "mtime": 1798313975.0594406,
+    "ast_hash": "307e489486b1d13ccec7424633e4fce6",
+    "semantic_hash": "307e489486b1d13ccec7424633e4fce6"
   },
   "frontend/nextjs/src/lib/__tests__/mask-shape.test.ts": {
     "mtime": 1796301573.4488022,
@@ -2789,10 +3054,15 @@
     "ast_hash": "c1550da260030d06a0f1eb1a7f7a819e",
     "semantic_hash": "c1550da260030d06a0f1eb1a7f7a819e"
   },
+  "frontend/nextjs/src/lib/__tests__/split-canvas.test.ts": {
+    "mtime": 1798731048.5466852,
+    "ast_hash": "2383859b0c06d797eb37572490750185",
+    "semantic_hash": "2383859b0c06d797eb37572490750185"
+  },
   "frontend/nextjs/src/lib/__tests__/submit-guards.test.ts": {
-    "mtime": 1795204888.607116,
-    "ast_hash": "1161d839ae72dea45fb0a837e38cc581",
-    "semantic_hash": "1161d839ae72dea45fb0a837e38cc581"
+    "mtime": 1798112224.5290816,
+    "ast_hash": "0db59fe0f3a9aaeb84f675a9d5ee24e2",
+    "semantic_hash": "0db59fe0f3a9aaeb84f675a9d5ee24e2"
   },
   "frontend/nextjs/src/lib/__tests__/svg-mask-size.test.ts": {
     "mtime": 1796127987.13448,
@@ -2814,6 +3084,11 @@
     "ast_hash": "6f3f575e46598d304c3fdb7a12e23291",
     "semantic_hash": "6f3f575e46598d304c3fdb7a12e23291"
   },
+  "frontend/nextjs/src/lib/__tests__/use-back-closes.test.ts": {
+    "mtime": 1798212820.2519448,
+    "ast_hash": "a2ff30eb9de48184177dc91fd08c780b",
+    "semantic_hash": "a2ff30eb9de48184177dc91fd08c780b"
+  },
   "frontend/nextjs/src/lib/__tests__/use-modal-a11y.test.tsx": {
     "mtime": 1795204888.607726,
     "ast_hash": "4b18088e7c65caf1e9d580b1dedca015",
@@ -2833,6 +3108,31 @@
     "mtime": 1797319699.836845,
     "ast_hash": "b7a2c39598102b2c631984c054dc01dd",
     "semantic_hash": "b7a2c39598102b2c631984c054dc01dd"
+  },
+  "frontend/nextjs/src/lib/arc-text-edit.ts": {
+    "mtime": 1798112224.529223,
+    "ast_hash": "93ae62a00d167eaadd60fbb73425336a",
+    "semantic_hash": "93ae62a00d167eaadd60fbb73425336a"
+  },
+  "frontend/nextjs/src/lib/arc-text-env.ts": {
+    "mtime": 1798112224.529585,
+    "ast_hash": "59822caaab0a9fd03cc517cd1bbdcd7f",
+    "semantic_hash": "59822caaab0a9fd03cc517cd1bbdcd7f"
+  },
+  "frontend/nextjs/src/lib/arc-text-fit.ts": {
+    "mtime": 1798112224.5297241,
+    "ast_hash": "54a77c0fb363f90f46801971a22502e8",
+    "semantic_hash": "54a77c0fb363f90f46801971a22502e8"
+  },
+  "frontend/nextjs/src/lib/arc-text-object.ts": {
+    "mtime": 1798112224.529861,
+    "ast_hash": "3e056bf773beaafcde0c55bbc4cfd77d",
+    "semantic_hash": "3e056bf773beaafcde0c55bbc4cfd77d"
+  },
+  "frontend/nextjs/src/lib/arc-text.ts": {
+    "mtime": 1798112224.5299778,
+    "ast_hash": "e9959711b7666cfa79fb48d28cffc08c",
+    "semantic_hash": "e9959711b7666cfa79fb48d28cffc08c"
   },
   "frontend/nextjs/src/lib/book-layout.ts": {
     "mtime": 1797516561.5893276,
@@ -2869,6 +3169,21 @@
     "ast_hash": "3770946ef1b61020117d27ff7a8cb698",
     "semantic_hash": "3770946ef1b61020117d27ff7a8cb698"
   },
+  "frontend/nextjs/src/lib/colour-match.ts": {
+    "mtime": 1798313975.0600123,
+    "ast_hash": "c21784bb841bddb5fe9795a2bcae9e29",
+    "semantic_hash": "c21784bb841bddb5fe9795a2bcae9e29"
+  },
+  "frontend/nextjs/src/lib/curved-text.ts": {
+    "mtime": 1798112224.5300562,
+    "ast_hash": "08515edc99ce259ba35d52636a4ec9b0",
+    "semantic_hash": "08515edc99ce259ba35d52636a4ec9b0"
+  },
+  "frontend/nextjs/src/lib/dark-product.ts": {
+    "mtime": 1798534726.1244724,
+    "ast_hash": "eee857eba77113aa31909ffc95bf6612",
+    "semantic_hash": "eee857eba77113aa31909ffc95bf6612"
+  },
   "frontend/nextjs/src/lib/dashboard-filter.ts": {
     "mtime": 1793281529.418116,
     "ast_hash": "fde30a2acaef7ae7c5498000008f47b3",
@@ -2885,9 +3200,9 @@
     "semantic_hash": "3c9ea9bb4e4e5c79d7ac68351c942f4f"
   },
   "frontend/nextjs/src/lib/fabric-selection.ts": {
-    "mtime": 1797516561.589712,
-    "ast_hash": "57393e638ce49532dec3ed15076b92e1",
-    "semantic_hash": "57393e638ce49532dec3ed15076b92e1"
+    "mtime": 1798112224.5306282,
+    "ast_hash": "17d68617d577baf653bbb2045bfea50a",
+    "semantic_hash": "17d68617d577baf653bbb2045bfea50a"
   },
   "frontend/nextjs/src/lib/fabric-utils.ts": {
     "mtime": 1796467018.955485,
@@ -2915,9 +3230,9 @@
     "semantic_hash": "cf521c261fd45f87dc2020c0771161f6"
   },
   "frontend/nextjs/src/lib/heic-convert.ts": {
-    "mtime": 1797516561.5901175,
-    "ast_hash": "e0b316fcb3d0e4828c64b4249968ada2",
-    "semantic_hash": "e0b316fcb3d0e4828c64b4249968ada2"
+    "mtime": 1798785700.734759,
+    "ast_hash": "aa962dbab65e1a56269c37fa10f10d25",
+    "semantic_hash": "aa962dbab65e1a56269c37fa10f10d25"
   },
   "frontend/nextjs/src/lib/icon-raster.ts": {
     "mtime": 1791881869.8356686,
@@ -2944,6 +3259,11 @@
     "ast_hash": "76a57de07ac8e7dec452b036f6820747",
     "semantic_hash": "76a57de07ac8e7dec452b036f6820747"
   },
+  "frontend/nextjs/src/lib/layout-search.ts": {
+    "mtime": 1798731048.547012,
+    "ast_hash": "100d9b2b731737e45969f48b21a31c6f",
+    "semantic_hash": "100d9b2b731737e45969f48b21a31c6f"
+  },
   "frontend/nextjs/src/lib/layout-tags.ts": {
     "mtime": 1792935193.5935984,
     "ast_hash": "c280a1eb733a1f7b2cf91f1526e0a3bc",
@@ -2955,9 +3275,9 @@
     "semantic_hash": "d80a53fe0d541078475a76152cf6393e"
   },
   "frontend/nextjs/src/lib/line-art.ts": {
-    "mtime": 1797529577.9117372,
-    "ast_hash": "c678fce79baa0e619d5e862e7089d005",
-    "semantic_hash": "c678fce79baa0e619d5e862e7089d005"
+    "mtime": 1798313975.0606132,
+    "ast_hash": "a2fab010ac4e24e83b213636f2ad0ad0",
+    "semantic_hash": "a2fab010ac4e24e83b213636f2ad0ad0"
   },
   "frontend/nextjs/src/lib/mask-shape.ts": {
     "mtime": 1796301573.4507675,
@@ -2980,9 +3300,9 @@
     "semantic_hash": "e5b6fd6845966bb564efbcef3344b8ad"
   },
   "frontend/nextjs/src/lib/online-canvas-import.ts": {
-    "mtime": 1797516561.592801,
-    "ast_hash": "4eecd5e202ee42fb46f54abf8f744810",
-    "semantic_hash": "4eecd5e202ee42fb46f54abf8f744810"
+    "mtime": 1798731048.5477695,
+    "ast_hash": "55ff21bd7c08d61f255d6b9371a9fdb7",
+    "semantic_hash": "55ff21bd7c08d61f255d6b9371a9fdb7"
   },
   "frontend/nextjs/src/lib/ops-guard.ts": {
     "mtime": 1790694530.6314237,
@@ -2990,9 +3310,9 @@
     "semantic_hash": "578bb469110b693520be2576baca4cfe"
   },
   "frontend/nextjs/src/lib/overlay-fonts.ts": {
-    "mtime": 1793963458.4843059,
-    "ast_hash": "d2b7f65f5646d8044ae9d86ed7835248",
-    "semantic_hash": "d2b7f65f5646d8044ae9d86ed7835248"
+    "mtime": 1798112224.531156,
+    "ast_hash": "f4abc86f0cd8a593684d8bb47a86d192",
+    "semantic_hash": "f4abc86f0cd8a593684d8bb47a86d192"
   },
   "frontend/nextjs/src/lib/overlay-geometry.ts": {
     "mtime": 1795419291.9336817,
@@ -3035,9 +3355,9 @@
     "semantic_hash": "63cb7562ff9aac27409d6588531646e7"
   },
   "frontend/nextjs/src/lib/print-sheet.ts": {
-    "mtime": 1796467018.9566374,
-    "ast_hash": "abac098cc51d44983013cf9c4e388b01",
-    "semantic_hash": "abac098cc51d44983013cf9c4e388b01"
+    "mtime": 1798731048.548396,
+    "ast_hash": "5ae95b529ec8aa88529f4e4af963029e",
+    "semantic_hash": "5ae95b529ec8aa88529f4e4af963029e"
   },
   "frontend/nextjs/src/lib/proxy-path.ts": {
     "mtime": 1794851614.2219768,
@@ -3060,9 +3380,9 @@
     "semantic_hash": "448b1dad0e6d7e90c015b7a866891a61"
   },
   "frontend/nextjs/src/lib/runtime-config.ts": {
-    "mtime": 1796467018.956816,
-    "ast_hash": "67a04fd236bcdc1379fac9e61832a6d5",
-    "semantic_hash": "67a04fd236bcdc1379fac9e61832a6d5"
+    "mtime": 1798731048.5488377,
+    "ast_hash": "1d60e16faa78c1e76f63d13653fa68c8",
+    "semantic_hash": "1d60e16faa78c1e76f63d13653fa68c8"
   },
   "frontend/nextjs/src/lib/server-copy.ts": {
     "mtime": 1796467018.9571297,
@@ -3079,10 +3399,15 @@
     "ast_hash": "002de022d5d8590afbbd6a4c608610e2",
     "semantic_hash": "002de022d5d8590afbbd6a4c608610e2"
   },
+  "frontend/nextjs/src/lib/split-canvas.ts": {
+    "mtime": 1798731048.549131,
+    "ast_hash": "3eee2bea83329e5ea562387895886fd0",
+    "semantic_hash": "3eee2bea83329e5ea562387895886fd0"
+  },
   "frontend/nextjs/src/lib/submit-guards.ts": {
-    "mtime": 1795204888.6098125,
-    "ast_hash": "2c5382ef1c8be7d4a43e067bb061f1e9",
-    "semantic_hash": "2c5382ef1c8be7d4a43e067bb061f1e9"
+    "mtime": 1798112224.5316882,
+    "ast_hash": "7e2c6f50e4bc1e6b25e3095e24c41d3a",
+    "semantic_hash": "7e2c6f50e4bc1e6b25e3095e24c41d3a"
   },
   "frontend/nextjs/src/lib/svg-mask-size.ts": {
     "mtime": 1796127987.1347764,
@@ -3099,15 +3424,25 @@
     "ast_hash": "080a967bb81a0f09b7ff624469f9da8a",
     "semantic_hash": "080a967bb81a0f09b7ff624469f9da8a"
   },
+  "frontend/nextjs/src/lib/use-ask-before-leaving.ts": {
+    "mtime": 1798212820.252118,
+    "ast_hash": "30f38c214bedabe47520a251e9e152de",
+    "semantic_hash": "30f38c214bedabe47520a251e9e152de"
+  },
+  "frontend/nextjs/src/lib/use-back-closes.ts": {
+    "mtime": 1798212820.2522855,
+    "ast_hash": "e0a2fde04525ee32472e5d74de3f39c8",
+    "semantic_hash": "e0a2fde04525ee32472e5d74de3f39c8"
+  },
   "frontend/nextjs/src/lib/use-is-phone.ts": {
     "mtime": 1795204888.6100128,
     "ast_hash": "99122868d9e891645e4c77f0452a5592",
     "semantic_hash": "99122868d9e891645e4c77f0452a5592"
   },
   "frontend/nextjs/src/lib/use-modal-a11y.ts": {
-    "mtime": 1795204888.6105742,
-    "ast_hash": "ee803e1f74bbc139074dadb0fa3a83d1",
-    "semantic_hash": "ee803e1f74bbc139074dadb0fa3a83d1"
+    "mtime": 1798212820.2528784,
+    "ast_hash": "9a6ea6b88f5d533fff2f00648ec58794",
+    "semantic_hash": "9a6ea6b88f5d533fff2f00648ec58794"
   },
   "frontend/nextjs/src/lib/zip-utils.ts": {
     "mtime": 1791394515.1065116,
@@ -3130,9 +3465,9 @@
     "semantic_hash": "1eec4f214da5c5fd0d9a791b7a782234"
   },
   "frontend/nextjs/src/types/fabric-augmentation.d.ts": {
-    "mtime": 1797516561.5933874,
-    "ast_hash": "ce2aaac8ebe115ba66c2844331304c77",
-    "semantic_hash": "ce2aaac8ebe115ba66c2844331304c77"
+    "mtime": 1798731048.549768,
+    "ast_hash": "3c7871df8e2b2668acec599726067288",
+    "semantic_hash": "3c7871df8e2b2668acec599726067288"
   },
   "frontend/nextjs/src/types/google-gsi.d.ts": {
     "mtime": 1781065105.0171032,
@@ -3259,6 +3594,11 @@
     "ast_hash": "12bc4b43894f7892f53004317eb73c76",
     "semantic_hash": "12bc4b43894f7892f53004317eb73c76"
   },
+  "storage/parity-fixtures/arc-text.json": {
+    "mtime": 1798112224.5320482,
+    "ast_hash": "6ce57857e48003d872935e478d488ad0",
+    "semantic_hash": "6ce57857e48003d872935e478d488ad0"
+  },
   "storage/parity-fixtures/bleed-wrap.json": {
     "mtime": 1796467018.972275,
     "ast_hash": "10d1eaa3e5d50d9ff6c30c13b3de51af",
@@ -3350,9 +3690,9 @@
     "semantic_hash": "913c2713a70408abd9f7f892b17a1cc1"
   },
   "CLAUDE.md": {
-    "mtime": 1797529577.904886,
-    "ast_hash": "04a01220a03c7b187c635d218dd56f75",
-    "semantic_hash": "04a01220a03c7b187c635d218dd56f75"
+    "mtime": 1798874944.1349123,
+    "ast_hash": "351dacd88d4b4814d202ac6400b1a172",
+    "semantic_hash": "351dacd88d4b4814d202ac6400b1a172"
   },
   "CSP_MONITORING_PLAN.md": {
     "mtime": 1795423571.3568804,
@@ -3360,9 +3700,9 @@
     "semantic_hash": "c2cdcc30b521bbe0c34a26e05cb9bb30"
   },
   "README.md": {
-    "mtime": 1797516561.5489755,
-    "ast_hash": "71697c13081ccdee45b09ae25ced83c6",
-    "semantic_hash": "71697c13081ccdee45b09ae25ced83c6"
+    "mtime": 1798313974.985315,
+    "ast_hash": "170d6b558c3b48b3f0667dcfe184248c",
+    "semantic_hash": "170d6b558c3b48b3f0667dcfe184248c"
   },
   "STORAGE_MIGRATION_COMPLETE.md": {
     "mtime": 1791484707.9314675,
@@ -3405,14 +3745,14 @@
     "semantic_hash": "df4adc19b339f3dff1ca215a0b607d2b"
   },
   "docker-compose.yml": {
-    "mtime": 1797325183.4407034,
-    "ast_hash": "7a7cd9caa751ed1b571ab06520694b50",
-    "semantic_hash": "7a7cd9caa751ed1b571ab06520694b50"
+    "mtime": 1798112224.5086234,
+    "ast_hash": "867d0f51648e4059b732e32d6e2f3e19",
+    "semantic_hash": "867d0f51648e4059b732e32d6e2f3e19"
   },
   "docs/AI_GUARDRAILS.md": {
-    "mtime": 1796467018.9377553,
-    "ast_hash": "dce559637de99ef825a67daaf0de270e",
-    "semantic_hash": "dce559637de99ef825a67daaf0de270e"
+    "mtime": 1798313975.0050356,
+    "ast_hash": "bd11a83ae2a621c620a4a491821ed671",
+    "semantic_hash": "bd11a83ae2a621c620a4a491821ed671"
   },
   "docs/API_SURFACE_SEPARATION_PRD.md": {
     "mtime": 1791307155.6189353,
@@ -3440,9 +3780,9 @@
     "semantic_hash": "ae7707ee307cd23aae75a05e8cc009ac"
   },
   "docs/CURVED_TEXT_PRD.md": {
-    "mtime": 1797685223.326594,
-    "ast_hash": "02351db16ff1a9aaa5910b1f540cdecf",
-    "semantic_hash": "02351db16ff1a9aaa5910b1f540cdecf"
+    "mtime": 1798313975.007006,
+    "ast_hash": "fe67d692a56c370e10e6c958843bfa13",
+    "semantic_hash": "fe67d692a56c370e10e6c958843bfa13"
   },
   "docs/DATA_LIFECYCLE.md": {
     "mtime": 1796467018.9385602,
@@ -3455,14 +3795,14 @@
     "semantic_hash": "ea7d8cae6dbfe1685dd72ff086508c44"
   },
   "docs/HISTORY.md": {
-    "mtime": 1797516561.5591104,
-    "ast_hash": "898e642733d0264ffdbb745b540305b8",
-    "semantic_hash": "898e642733d0264ffdbb745b540305b8"
+    "mtime": 1798313975.0098968,
+    "ast_hash": "344596fb97824e7a5ca10e7965a1bb66",
+    "semantic_hash": "344596fb97824e7a5ca10e7965a1bb66"
   },
   "docs/INTEGRATION.md": {
-    "mtime": 1797516561.5595262,
-    "ast_hash": "31b2f5a4d47ffc19d4d9c9fa9dba668f",
-    "semantic_hash": "31b2f5a4d47ffc19d4d9c9fa9dba668f"
+    "mtime": 1798731048.5252085,
+    "ast_hash": "e4553ad39b78a37b804cbadeb257543b",
+    "semantic_hash": "e4553ad39b78a37b804cbadeb257543b"
   },
   "docs/LARGE_FILE_SPLIT_PLAN.md": {
     "mtime": 1791399580.5908182,
@@ -3485,9 +3825,9 @@
     "semantic_hash": "5b98cfbcdc2c6ca91af348c30c4ef0a6"
   },
   "docs/README.md": {
-    "mtime": 1797516561.56049,
-    "ast_hash": "b7146a4b4e9bf217b09d9d6ca4ab2b2d",
-    "semantic_hash": "b7146a4b4e9bf217b09d9d6ca4ab2b2d"
+    "mtime": 1798313975.011827,
+    "ast_hash": "0098dd29c0159a798d880bc59ce319cf",
+    "semantic_hash": "0098dd29c0159a798d880bc59ce319cf"
   },
   "frontend/nextjs/e2e/README.md": {
     "mtime": 1796506394.1530507,
@@ -3503,6 +3843,16 @@
     "mtime": 1795204888.611299,
     "ast_hash": "5d1662c5b016a533ed6c662ee4e3220e",
     "semantic_hash": "5d1662c5b016a533ed6c662ee4e3220e"
+  },
+  "backend/django/services/tests/print_golden/a_ring_on_a_round_badge__badge_ring_1.png": {
+    "mtime": 1798112224.5064857,
+    "ast_hash": "ee5925267089011a561e1c8e1ff23cc1",
+    "semantic_hash": "ee5925267089011a561e1c8e1ff23cc1"
+  },
+  "backend/django/services/tests/print_golden/a_ring_on_a_round_badge__badge_ring_1_preview.jpg": {
+    "mtime": 1798112224.5066233,
+    "ast_hash": "cf814fb7cc0c5f3cc0a7d938f99c25a4",
+    "semantic_hash": "cf814fb7cc0c5f3cc0a7d938f99c25a4"
   },
   "backend/django/services/tests/print_golden/canvas_with_a_blurred_wrap__wrap_1.png": {
     "mtime": 1796467018.9357758,
